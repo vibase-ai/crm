@@ -51,45 +51,67 @@ a {
   outline-offset: 3px;
 }
 
-/* Toolbar: links on both sides, the logo in the middle. */
+/* Toolbar: the logo on the left, links and actions on the right. Below 720px Blog and Docs move into a drawer. */
 .toolbar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 24px;
-  padding: 20px 32px;
-  border-bottom: 1px solid var(--line);
-}
-.side {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 24px;
-}
-.side.right {
-  justify-content: flex-end;
-}
-.side a:not(.button) {
-  text-decoration: none;
-  color: var(--muted);
-  font-weight: 500;
-}
-.side a:not(.button):hover,
-.side a:not(.button)[aria-current="page"] {
-  color: var(--white);
-}
-.github {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  gap: 28px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--line);
 }
 .logo {
   display: block;
+  margin-right: auto;
   color: var(--white);
   line-height: 0;
 }
 .logo svg {
-  height: 26px;
+  height: 24px;
   width: auto;
+}
+.links {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.links a {
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.links a:hover,
+.links a[aria-current="page"] {
+  color: var(--white);
+}
+.actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.button.github {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--white);
+  cursor: pointer;
+}
+.menu .close,
+.toolbar.open .menu .open {
+  display: none;
+}
+.toolbar.open .menu .close {
+  display: inline;
 }
 
 .button {
@@ -172,6 +194,9 @@ a {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
+}
+.step > div {
+  min-width: 0; /* let a long command scroll inside its code box instead of widening the card */
 }
 .step h2 {
   margin: 6px 0 8px;
@@ -285,23 +310,56 @@ code {
   color: var(--white);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .toolbar {
-    grid-template-columns: 1fr 1fr;
-    padding: 16px 20px;
-    gap: 16px;
+    gap: 10px;
+    padding: 14px 20px;
   }
-  .logo {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
+  .logo svg {
+    height: 20px;
   }
-  .side {
-    gap: 16px;
+  .menu {
+    display: grid;
   }
-  .github .label {
+  .actions-bar {
+    gap: 8px;
+  }
+  /* GitHub keeps only its icon; Get started stays a full button. */
+  .button.github {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .button.github .label {
     display: none;
   }
+  .links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px 20px 16px;
+    background: var(--black);
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar.open .links {
+    display: flex;
+  }
+  .links a {
+    padding: 14px 0;
+    font-size: 1.1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .links a:last-child {
+    border-bottom: 0;
+  }
+
   .step {
     grid-template-columns: 1fr;
     padding: 22px;
