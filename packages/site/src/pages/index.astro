@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro'
-import { DOCS, GITHUB } from '../links'
+import { DOCS, EMAIL, GITHUB } from '../links'
 
 const site = Astro.site!.href
 const jsonLd = {
@@ -12,6 +12,7 @@ const jsonLd = {
       name: 'Vibase',
       url: site,
       logo: new URL('/og.png', site).href,
+      email: EMAIL,
       sameAs: [GITHUB],
     },
     {
