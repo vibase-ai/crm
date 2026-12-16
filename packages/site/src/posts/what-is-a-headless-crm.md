@@ -2,6 +2,8 @@
 title: What is a headless CRM?
 date: 2026-12-16
 author: Ori Ben
+image: /blog/what-is-a-headless-crm.jpg
+imageAlt: "The three layers of a headless CRM: infrastructure at the bottom, the CRM's domain and governance in the middle, experiences on top"
 description: "Isn't a headless CRM just a database? Why headless matters, and five things a CRM gives your agents that a database won't."
 ---
 

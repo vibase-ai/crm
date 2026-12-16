@@ -2,8 +2,8 @@ import type { MarkdownInstance } from 'astro'
 
 // Blog posts are Markdown files in src/posts/. The file name is the URL slug (src/posts/hello.md is /blog/hello/).
 // Front matter: `title` and `date` (YYYY-MM-DD) are required; `description` (the search snippet and the RSS summary,
-// about 150 characters), `updated` (YYYY-MM-DD), `author`, and `image` (a path under public/, the social card,
-// 1200x630) are optional. Set `draft: true` to keep a post out of the build.
+// about 150 characters), `updated` (YYYY-MM-DD), `author`, `image` (a path under public/: the cover shown under the
+// title and the social card, 1200x630 or 16:9) and `imageAlt` (its description) are optional. Set `draft: true` to keep a post out of the build.
 interface Frontmatter {
   title: string
   date: string
@@ -11,6 +11,7 @@ interface Frontmatter {
   updated?: string
   author?: string
   image?: string
+  imageAlt?: string
   draft?: boolean
 }
 
@@ -22,6 +23,7 @@ export interface Post {
   description?: string
   author?: string
   image?: string
+  imageAlt?: string
   Content: MarkdownInstance<Frontmatter>['Content']
 }
 
@@ -36,7 +38,7 @@ function parseDate(value: string, field: string, path: string): Date {
 export const posts: Post[] = Object.entries(files)
   .filter(([, file]) => !file.frontmatter.draft)
   .map(([path, file]) => {
-    const { title, date, updated, description, author, image } = file.frontmatter
+    const { title, date, updated, description, author, image, imageAlt } = file.frontmatter
     if (!title || !date) throw new Error(`${path}: front matter needs title and date`)
     return {
       slug: path.replace(/^.*\/(.*)\.md$/, '$1'),
@@ -46,6 +48,7 @@ export const posts: Post[] = Object.entries(files)
       description,
       author,
       image,
+      imageAlt,
       Content: file.Content,
     }
   })

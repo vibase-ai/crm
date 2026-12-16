@@ -21,7 +21,8 @@ date: 2026-12-16        # required, YYYY-MM-DD
 description: ...        # the search snippet and RSS summary, about 150 characters
 updated: 2026-12-20     # optional
 author: ...             # optional
-image: /blog/hello.png  # optional social card under public/, 1200x630; defaults to the logo card
+image: /blog/hello.jpg  # optional cover under public/ (shown under the title and used as the social card, 16:9); defaults to the logo card
+imageAlt: ...          # describes the image
 draft: true             # optional, keeps it out of the build
 ---
 ```

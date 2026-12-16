@@ -32,6 +32,7 @@ const longDate = (date: Date) => date.toLocaleDateString('en-GB', { dateStyle: '
   title={post.title}
   description={post.description}
   image={post.image}
+  imageAlt={post.imageAlt}
   article={{ published: post.date, updated: post.updated, author: post.author }}
   jsonLd={jsonLd}
 >
@@ -42,6 +43,11 @@ const longDate = (date: Date) => date.toLocaleDateString('en-GB', { dateStyle: '
       <time datetime={post.date.toISOString()}>{longDate(post.date)}</time>
       {post.author && <span> · {post.author}</span>}
     </p>
+    {
+      post.image && (
+        <img class="cover" src={post.image} alt={post.imageAlt ?? ''} width="1280" height="720" />
+      )
+    }
     <Content />
   </article>
 </Base>
