@@ -360,9 +360,17 @@ code {
     border-bottom: 0;
   }
 
+  /* No cards on mobile: the steps sit straight on the page. */
+  .steps {
+    gap: 44px;
+  }
   .step {
     grid-template-columns: 1fr;
-    padding: 22px;
+    gap: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
   }
 }
 
