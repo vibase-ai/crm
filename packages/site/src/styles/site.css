@@ -223,13 +223,6 @@ a {
   background: var(--blue);
   color: var(--white);
 }
-.num.red {
-  background: var(--red);
-  color: var(--white);
-}
-.num.yellow {
-  background: var(--yellow);
-}
 .deploy {
   display: inline-block;
   margin: 4px 0 16px;
