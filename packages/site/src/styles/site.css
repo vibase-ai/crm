@@ -256,7 +256,7 @@ code {
   text-decoration-color: var(--blue);
 }
 .posts time,
-.prose > time {
+.byline {
   display: block;
   color: var(--muted);
   font-size: 0.9rem;
@@ -265,8 +265,8 @@ code {
   margin: 6px 0 0;
   color: var(--muted);
 }
-.prose > time {
-  margin-bottom: 32px;
+.byline {
+  margin: 0 0 32px;
 }
 
 .footer {

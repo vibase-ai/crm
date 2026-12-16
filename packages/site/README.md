@@ -12,7 +12,23 @@ pnpm -C packages/site build
 
 ## Blog
 
-A post is a Markdown file in `src/posts/` with `title`, `date` (YYYY-MM-DD) and optional `description` front matter. The file name is the slug: `src/posts/hello.md` is served at `/blog/hello`. Set `draft: true` to keep it out of the build.
+A post is a Markdown file in `src/posts/`; the file name is the slug (`src/posts/hello.md` is served at `/blog/hello/`).
+
+```yaml
+---
+title: Hello            # required
+date: 2026-12-16        # required, YYYY-MM-DD
+description: ...        # the search snippet and RSS summary, about 150 characters
+updated: 2026-12-20     # optional
+author: ...             # optional
+image: /blog/hello.png  # optional social card under public/, 1200x630; defaults to the logo card
+draft: true             # optional, keeps it out of the build
+---
+```
+
+## Search
+
+Every page has a title, description, canonical URL and social card tags. The build also writes `sitemap-index.xml` (`@astrojs/sitemap`), `robots.txt` pointing to it, and the feed `/blog/rss.xml` (`@astrojs/rss`). Posts carry `BlogPosting` structured data and article tags; the home page carries `Organization` and `WebSite`. URLs end in a slash (`trailingSlash: 'always'`), matching how Pages serves them. After the first deploy, submit `https://vibase.ai/sitemap-index.xml` in Google Search Console.
 
 ## Deploy
 

@@ -1,9 +1,31 @@
 ---
 import Base from '../layouts/Base.astro'
-import { DOCS } from '../links'
+import { DOCS, GITHUB } from '../links'
+
+const site = Astro.site!.href
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${site}#organization`,
+      name: 'Vibase',
+      url: site,
+      logo: new URL('/og.png', site).href,
+      sameAs: [GITHUB],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${site}#website`,
+      name: 'Vibase',
+      url: site,
+      publisher: { '@id': `${site}#organization` },
+    },
+  ],
+}
 ---
 
-<Base>
+<Base jsonLd={jsonLd}>
   <section class="hero">
     <h1>Open, headless, agentic CRM</h1>
     <p class="lede">
@@ -11,7 +33,7 @@ import { DOCS } from '../links'
       infrastructure. Control their authority.
     </p>
     <div class="actions">
-      <a class="button large" href="/get-started">Get started</a>
+      <a class="button large" href="/get-started/">Get started</a>
       <a class="button large secondary" href={DOCS}>Read the docs</a>
     </div>
   </section>

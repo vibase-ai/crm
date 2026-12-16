@@ -13,8 +13,8 @@ import { posts } from '../../posts'
         <ul class="posts">
           {posts.map((post) => (
             <li>
-              <a href={`/blog/${post.slug}`}>{post.title}</a>
-              <time datetime={post.date.toISOString()}>{post.date.toLocaleDateString('en-GB', { dateStyle: 'long' })}</time>
+              <a href={`/blog/${post.slug}/`}>{post.title}</a>
+              <time datetime={post.date.toISOString()}>{post.date.toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })}</time>
               {post.description && <p>{post.description}</p>}
             </li>
           ))}
