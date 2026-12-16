@@ -1,15 +1,31 @@
+/* Brand colours, and the theme: it follows the device, cream and ink by day, ink and chalk by night. */
 :root {
-  --black: #080708;
+  --ink: #080708;
+  --chalk: #e6e8e6;
+  --cream: #f6f2e9;
   --blue: #3772ff;
   --red: #df2935;
   --yellow: #fdca40;
-  --white: #e6e8e6;
-  --muted: color-mix(in srgb, var(--white) 62%, var(--black));
-  --line: color-mix(in srgb, var(--white) 14%, var(--black));
-  --panel: color-mix(in srgb, var(--white) 5%, var(--black));
+
+  --bg: var(--cream);
+  --fg: var(--ink);
+  --strong: #000;
+  --code-bg: color-mix(in srgb, var(--ink) 5%, var(--cream));
+  --muted: color-mix(in srgb, var(--fg) 62%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --panel: color-mix(in srgb, var(--fg) 4%, var(--bg));
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color-scheme: dark;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--ink);
+    --fg: var(--chalk);
+    --strong: #fff;
+    --code-bg: color-mix(in srgb, var(--ink) 70%, #000);
+    --panel: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  }
 }
 
 * {
@@ -25,8 +41,8 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--black);
-  color: var(--white);
+  background: var(--bg);
+  color: var(--fg);
   font: 17px / 1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -44,7 +60,7 @@ a {
 }
 ::selection {
   background: var(--yellow);
-  color: var(--black);
+  color: var(--ink);
 }
 :focus-visible {
   outline: 2px solid var(--blue);
@@ -63,7 +79,7 @@ a {
 .logo {
   display: block;
   margin-right: auto;
-  color: var(--white);
+  color: var(--fg);
   line-height: 0;
 }
 .logo svg {
@@ -82,7 +98,7 @@ a {
 }
 .links a:hover,
 .links a[aria-current="page"] {
-  color: var(--white);
+  color: var(--fg);
 }
 .actions-bar {
   display: flex;
@@ -103,7 +119,7 @@ a {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: transparent;
-  color: var(--white);
+  color: var(--fg);
   cursor: pointer;
 }
 .menu .close,
@@ -118,23 +134,24 @@ a {
   display: inline-block;
   padding: 8px 16px;
   border-radius: 6px;
-  background: var(--white);
-  color: var(--black);
+  background: var(--fg);
+  color: var(--bg);
   font-weight: 600;
   text-decoration: none;
-  border: 1px solid var(--white);
+  border: 1px solid var(--fg);
 }
 .button:hover {
   background: var(--yellow);
   border-color: var(--yellow);
+  color: var(--ink);
 }
 .button.secondary {
   background: transparent;
-  color: var(--white);
+  color: var(--fg);
   border-color: var(--line);
 }
 .button.secondary:hover {
-  border-color: var(--white);
+  border-color: var(--fg);
   background: transparent;
 }
 .button.large {
@@ -204,7 +221,7 @@ a {
 }
 .step p:not(.note) {
   margin: 0 0 16px;
-  color: color-mix(in srgb, var(--white) 85%, var(--black));
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
 }
 .step p:last-child {
   margin-bottom: 0;
@@ -217,11 +234,11 @@ a {
   place-items: center;
   font-weight: 700;
   font-size: 1.15rem;
-  color: var(--black);
+  color: var(--ink);
 }
 .num.blue {
   background: var(--blue);
-  color: var(--white);
+  color: #fff;
 }
 .deploy {
   display: inline-block;
@@ -233,7 +250,7 @@ a {
   color: var(--muted);
 }
 .more a {
-  color: var(--white);
+  color: var(--fg);
   text-decoration-color: var(--blue);
   text-underline-offset: 4px;
 }
@@ -247,7 +264,7 @@ pre {
   overflow-x: auto;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--black) 70%, #000);
+  background: var(--code-bg);
   font: 0.9rem / 1.6 var(--mono);
 }
 code {
@@ -300,7 +317,7 @@ code {
   text-decoration: none;
 }
 .footer a:hover {
-  color: var(--white);
+  color: var(--fg);
 }
 
 @media (max-width: 720px) {
@@ -338,7 +355,7 @@ code {
     align-items: stretch;
     gap: 0;
     padding: 8px 20px 16px;
-    background: var(--black);
+    background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
   .toolbar.open .links {
@@ -402,7 +419,7 @@ code {
   text-decoration-color: var(--yellow);
 }
 .prose strong {
-  color: #fff;
+  color: var(--strong);
 }
 .prose :not(pre) > code {
   padding: 1px 5px;
