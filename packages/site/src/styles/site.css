@@ -105,6 +105,13 @@ a {
   align-items: center;
   gap: 12px;
 }
+/* Every toolbar control is 40px tall, the size of the GitHub and menu buttons. */
+.actions-bar .button {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+}
 .button.github {
   display: inline-flex;
   align-items: center;
