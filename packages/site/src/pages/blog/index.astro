@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro'
+import { posts } from '../../posts'
+---
+
+<Base title="Blog" description="News and writing from the Vibase team.">
+  <section class="page">
+    <h1>Blog</h1>
+    {
+      posts.length === 0 ? (
+        <p class="lede">No posts yet. Check back soon.</p>
+      ) : (
+        <ul class="posts">
+          {posts.map((post) => (
+            <li>
+              <a href={`/blog/${post.slug}`}>{post.title}</a>
+              <time datetime={post.date.toISOString()}>{post.date.toLocaleDateString('en-GB', { dateStyle: 'long' })}</time>
+              {post.description && <p>{post.description}</p>}
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</Base>

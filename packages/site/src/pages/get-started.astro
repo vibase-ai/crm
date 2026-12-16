@@ -1,0 +1,59 @@
+---
+import Base from '../layouts/Base.astro'
+import { DEPLOY, DOCS } from '../links'
+---
+
+<Base title="Get started" description="Deploy Vibase to your Cloudflare account, claim your instance, and connect the CLI.">
+  <section class="page">
+    <h1>Get started</h1>
+    <p class="lede">Your own Vibase instance, on your own Cloudflare account, in about two minutes.</p>
+
+    <ol class="steps">
+      <li class="step">
+        <span class="num blue" aria-hidden="true">1</span>
+        <div>
+          <h2>Deploy to Cloudflare</h2>
+          <p>
+            The button copies a template repository into your GitHub account, creates the databases and
+            storage in your Cloudflare account, and deploys the Worker. You fill in nothing.
+          </p>
+          <a class="deploy" href={DEPLOY}>
+            <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" width="179" height="32" />
+          </a>
+          <p class="more"><a href={`${DOCS}/deployment/deploy-button/`}>What the button does</a></p>
+        </div>
+      </li>
+
+      <li class="step">
+        <span class="num red" aria-hidden="true">2</span>
+        <div>
+          <h2>Claim your instance</h2>
+          <p>
+            The build log ends with your instance's setup address. Open it, enter your email and choose{" "}
+            <strong>Claim this instance</strong>, then create your account. You are now the owner.
+          </p>
+          <pre><code>https://&lt;your-instance&gt;/app/setup</code></pre>
+          <p class="note">
+            Until it has an owner, anyone who can reach the address can claim it, so claim it as soon as the
+            build finishes.
+          </p>
+          <p class="more"><a href={`${DOCS}/deployment/claim/`}>Claim your instance</a></p>
+        </div>
+      </li>
+
+      <li class="step">
+        <span class="num yellow" aria-hidden="true">3</span>
+        <div>
+          <h2>Connect the CLI</h2>
+          <p>Install the client (Node.js 22.12 or later), sign in to your instance, and check who you are.</p>
+          <pre><code>npm i -g @vibase/cli
+vibase login --server https://&lt;your-instance&gt;
+vibase me get</code></pre>
+          <p class="more">
+            <a href={`${DOCS}/getting-started/quickstart/`}>Next: first records and connecting an agent</a>
+          </p>
+        </div>
+      </li>
+    </ol>
+  </section>
+</Base>

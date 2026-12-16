@@ -1,0 +1,49 @@
+---
+import Header from '../components/Header.astro'
+import { posthogSnippet } from '../posthog.mjs'
+import { DOCS, GITHUB } from '../links'
+import '../styles/site.css'
+
+interface Props {
+  title?: string
+  description?: string
+}
+
+const {
+  title,
+  description = 'Vibase is an open, headless, agentic CRM. Deploy your own instance and connect your agents through MCP, CLI and REST.',
+} = Astro.props
+const fullTitle = title ? `${title} | Vibase` : 'Vibase: the open, headless, agentic CRM'
+const ogImage = new URL('/og.png', Astro.site).href
+const canonical = new URL(Astro.url.pathname, Astro.site).href
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.ico" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Vibase" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={ogImage} />
+    <script is:inline set:html={posthogSnippet} />
+  </head>
+  <body>
+    <Header />
+    <main><slot /></main>
+    <footer class="footer">
+      <span>© {new Date().getFullYear()} Vibase</span>
+      <a href={DOCS}>Docs</a>
+      <a href={GITHUB}>GitHub</a>
+    </footer>
+  </body>
+</html>
