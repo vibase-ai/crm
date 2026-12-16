@@ -40,4 +40,6 @@ pnpm -C packages/site build
 pnpm -C packages/server-d1 exec wrangler --cwd ../site pages deploy dist --project-name vibase-site --branch main --commit-dirty=true
 ```
 
+The project was created once with `wrangler pages project create vibase-site --production-branch main --force` (run with `--cwd ../site` like the deploy). Wrangler 4.16x otherwise tries to turn an Astro folder into a Worker, runs `astro add cloudflare` and edits `package.json`. Don't pass `--force` again; `pages deploy` goes straight to Pages.
+
 `public/_headers` keeps the `*.pages.dev` copy out of search.
