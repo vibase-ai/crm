@@ -65,6 +65,24 @@ export interface Agent {
   /** [[DX1015]] D3: the automation the agent belongs to; `null` for any other agent. */
   automation_name: string | null
 }
+/** [[API1094]] 1094.5: the answer of a server that has no `inbound-endpoints` command (the CLI parses commands against the live OpenAPI document, so it is a usage error, exit 2). */
+export const lacksEndpoints = (e: unknown): boolean =>
+  e instanceof VibaseFailure && e.code === 'usage' && e.message.includes('inbound-endpoints')
+
+/** An inbound endpoint as the deploy reads it: what it compares with the file's declaration, and the URL it prints. The secret is never a field of the record. */
+export interface Endpoint {
+  id: string
+  name: string
+  public_id: string
+  scheme: 'hmac' | 'hmac_timestamped' | 'standard_webhooks' | 'none' | 'integration'
+  signature_header: string | null
+  signature_encoding: 'hex' | 'base64' | null
+  signature_prefix: string | null
+  event_id_header: string | null
+  event_id_field: string | null
+  integration: string | null
+  url?: string | null
+}
 export interface ApiKey {
   id: string
   revoked_at: string | null
@@ -172,6 +190,14 @@ export function vibaseClient(run: VibaseRunner, cwd: string, env: Record<string,
     createKey: (agentId: string) =>
       one<{ id: string; key: string }>(['api-keys', 'create', ...data({ agent_id: agentId })], 'id', 'key'),
     revokeKey: (id: string) => orGone(() => one<ApiKey>(['api-keys', 'revoke', id], 'id')),
+    /** [[API1094]] D17: the endpoint of that name; `null` when there is none. Reads only: the secret is never asked for. */
+    endpointOf: (name: string): Endpoint | null =>
+      orGone(() => one<Endpoint>(['inbound-endpoints', 'get', '--name', name], 'id', 'public_id')),
+    createEndpoint: (body: Record<string, unknown>) =>
+      one<Endpoint>(['inbound-endpoints', 'create', ...data(body)], 'id', 'public_id'),
+    /** The update keeps the endpoint's secret (the server's rule); a deploy never calls a secret operation. */
+    updateEndpoint: (name: string, body: Record<string, unknown>) =>
+      one<Endpoint>(['inbound-endpoints', 'update', '--name', name, ...data(body)], 'id', 'public_id'),
     webhooksOf: (agentId: string) => all<Webhook>(['webhooks', 'list', '--agent-id', agentId]),
     createWebhook: (body: {
       agent_id: string

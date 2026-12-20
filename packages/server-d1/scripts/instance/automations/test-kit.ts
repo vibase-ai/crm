@@ -22,6 +22,8 @@ export const urlOf = (name: string) => `automation:${name}`
 /** The secret an automation's key is in. */
 export const secretOf = keySecretOf
 export const ALL_SCOPES = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+/** [[API1094]] 1094.2: the two scopes the deploy agent holds for the inbound endpoints (the server's constant since [[API1095]]). */
+export const ENDPOINT_SCOPES = ['inbound_endpoints:read', 'inbound_endpoints:write']
 export const CATALOG = [
   'contact.created',
   'contact.updated',
@@ -29,6 +31,7 @@ export const CATALOG = [
   'interaction.created',
   'interaction.updated',
   'task.created',
+  'inbound_webhook.received',
 ]
 const AT = '2026-12-11T10:00:00.000Z'
 const OWNER = '00000000-0000-7000-8000-000000000001'
@@ -59,6 +62,20 @@ export interface FakeWebhook {
   /** [[DX1035]] D9: the conditions as the subscription was written (the server stores what it was given); `undefined`: a record from before them. */
   where?: Record<string, string | string[]> | null
   becomes?: Record<string, string | string[]> | null
+}
+/** [[API1094]]: an inbound endpoint as the fake server holds it (the secret stays here: no record carries it). */
+export interface FakeEndpoint {
+  id: string
+  name: string
+  public_id: string
+  scheme: 'hmac' | 'hmac_timestamped' | 'standard_webhooks' | 'none' | 'integration'
+  signature_header: string | null
+  signature_encoding: 'hex' | 'base64' | null
+  signature_prefix: string | null
+  event_id_header: string | null
+  event_id_field: string | null
+  integration: string | null
+  secret: string | null
 }
 export interface FakeWorker {
   secrets: Map<string, string>
@@ -113,6 +130,12 @@ export interface Fake {
   realPackageEvents?: boolean
   /** Every `wrangler deploy` of the automations Worker, in order. */
   uploads: Upload[]
+  /** [[API1094]]: the inbound endpoints the fake server holds, by name. */
+  endpoints: Map<string, FakeEndpoint>
+  /** [[API1094]] 1094.5: the live server is from before the inbound endpoints: the CLI knows no `inbound-endpoints` command. */
+  noEndpoints: boolean
+  /** [[API1094]] D17: the integrations the folder's `connectors/` offer (what the deploy's connector read finds). */
+  integrations: string[]
   /** [[DX1035]] D9c: the live server is from before webhook conditions: its subscription bodies refuse `where` and `becomes`, and its records carry neither. */
   noWebhookConditions: boolean
 }
@@ -209,7 +232,7 @@ const webhookRecordOf = (w: FakeWebhook, older = false) => ({
 /** The write verbs of the two programs: what a refused or dry run must never call. */
 export const isWrite = (c: Call): boolean =>
   c.tool === 'vibase'
-    ? ['create', 'update', 'delete', 'revoke'].includes(c.args[1] ?? '')
+    ? ['create', 'update', 'delete', 'revoke', 'rotate-secret', 'set-secret'].includes(c.args[1] ?? '')
     : c.args[0] === 'deploy' ||
       c.args[0] === 'delete' ||
       (c.args[0] === 'secret' && c.args[1] !== 'list') ||
@@ -246,7 +269,7 @@ export function makeAutomations(
     webhooks: new Map(),
     workers: new Map(),
     workflows: new Set(),
-    scopes: [...ALL_SCOPES],
+    scopes: [...ALL_SCOPES, ...ENDPOINT_SCOPES],
     vibaseMissing: false,
     noReservedColumn: false,
     minted: [],
@@ -259,6 +282,9 @@ export function makeAutomations(
     packageCatalog: [...CATALOG],
     uploads: [],
     noWebhookConditions: false,
+    endpoints: new Map(),
+    noEndpoints: false,
+    integrations: ['tally'],
     ...o.fake,
   }
   const calls: Call[] = []
@@ -448,9 +474,103 @@ export function makeAutomations(
         w.deleted = true
         return ok(undefined)
       }
+      case 'inbound-endpoints get':
+      case 'inbound-endpoints create':
+      case 'inbound-endpoints update':
+      case 'inbound-endpoints delete':
+      case 'inbound-endpoints secret':
+      case 'inbound-endpoints rotate-secret':
+      case 'inbound-endpoints set-secret':
+        return endpoints(action!, args, body)
       default:
         return apiFail('usage', `unknown command "${args.join(' ')}"`, 2)
     }
+  }
+  /** [[API1094]]: the inbound endpoint operations as the server answers them: by name, create expanding an integration (the fake's connector offers `tally`: a callback preset, which `signed: false` makes `none`). */
+  function endpoints(action: string, args: string[], body: Record<string, any>): VibaseResult {
+    if (fake.noEndpoints) return apiFail('usage', `unknown command "inbound-endpoints ${action}" on ${API_ORIGIN}`, 2)
+    const name = flag(args, '--name') ?? body.name
+    const record = (e: FakeEndpoint) => {
+      const { secret: _secret, ...rest } = e
+      return {
+        ...rest,
+        agent_id: e.id,
+        previous_public_id: null,
+        previous_public_id_until: null,
+        secret_set_at: e.secret === null ? null : AT,
+        url: `${API_ORIGIN}/in/${e.public_id}`,
+        created_by: OWNER,
+        created_at: AT,
+        updated_at: AT,
+      }
+    }
+    const expand = (e: FakeEndpoint, input: Record<string, any>): VibaseResult | null => {
+      if (input.integration !== undefined) {
+        if (!fake.integrations.includes(input.integration))
+          return apiFail('integration_unknown', `no installed connector offers the integration ${input.integration}`)
+        const signed = input.signed !== false
+        Object.assign(e, {
+          integration: input.integration,
+          scheme: signed ? 'integration' : 'none',
+          signature_header: null,
+          signature_encoding: null,
+          signature_prefix: null,
+          event_id_header: null,
+          event_id_field: 'eventId',
+        })
+        return null
+      }
+      const fields = [
+        'scheme',
+        'signature_header',
+        'signature_encoding',
+        'signature_prefix',
+        'event_id_header',
+        'event_id_field',
+      ]
+      if (fields.some((f) => f in input)) {
+        e.integration = null
+        for (const f of fields) if (f in input) (e as any)[f] = input[f]
+      }
+      return null
+    }
+    if (action === 'create') {
+      if ([...fake.endpoints.values()].some((x) => x.name === name))
+        return apiFail('inbound_endpoint_name_exists', `an endpoint named ${name} exists`)
+      const e: FakeEndpoint = {
+        id: newId(),
+        name,
+        public_id: `inb_${String(++counter).padStart(26, 'a')}`,
+        scheme: body.scheme ?? 'none',
+        signature_header: body.signature_header ?? null,
+        signature_encoding: body.signature_encoding ?? null,
+        signature_prefix: body.signature_prefix ?? null,
+        event_id_header: body.event_id_header ?? null,
+        event_id_field: body.event_id_field ?? null,
+        integration: null,
+        secret: null,
+      }
+      const refused = expand(e, body)
+      if (refused) return refused
+      if (e.scheme !== 'none') e.secret = secret('whsec')
+      fake.endpoints.set(name, e)
+      return ok(record(e))
+    }
+    const e = fake.endpoints.get(name)
+    if (!e) return apiFail('not_found', `inbound endpoint ${name} not found`)
+    if (action === 'get') return ok(record(e))
+    if (action === 'update') {
+      const refused = expand(e, body)
+      if (refused) return refused
+      if (e.scheme !== 'none' && e.secret === null) e.secret = secret('whsec')
+      return ok(record(e))
+    }
+    if (action === 'delete') {
+      fake.endpoints.delete(name)
+      return ok(undefined)
+    }
+    // The secret operations: a deploy never calls one (D17); a call that reaches here answers a value only so a test can see it was never printed.
+    return ok({ secret: e.secret })
   }
   /** [[DX1035]] D9c: a server from before conditions refuses the keys, as its strict body does. */
   function refuseConditions(body: Record<string, unknown>): VibaseResult | null {
@@ -631,6 +751,7 @@ export function makeAutomations(
         return inject.fail?.(call) ?? wrangler(args, opts.input)
       },
       fileNames: () => w.declarations.map((d) => d.name),
+      connectorIntegrations: () => fake.integrations,
       packageEventTypes: (schema) =>
         fake.realPackageEvents ? automationDeps({} as InstanceDeps).packageEventTypes(schema) : fake.packageCatalog,
       declarations: async (_dir, names) => ({
@@ -695,5 +816,17 @@ export const lead = (over: Partial<AutomationDeclaration> = {}): AutomationDecla
   name: 'lead-followup',
   on: ['interaction.created'],
   scopes: ['contacts:read', 'events:read', 'interactions:read', 'messages:write'],
+  ...over,
+})
+
+/** [[API1094]]: an automation that starts on an inbound endpoint (the file's `on` held `inbound(...)`): its `on` is the one event type, `inbound` the entries. */
+export const intake = (
+  over: Partial<AutomationDeclaration> = {},
+  ...entries: NonNullable<AutomationDeclaration['inbound']>
+): AutomationDeclaration => ({
+  name: 'tally-demo',
+  on: ['inbound_webhook.received'],
+  scopes: ['events:read', 'inbound_webhooks:read'],
+  inbound: entries.length > 0 ? entries : [{ name: 'tally-demo', integration: 'tally' }],
   ...over,
 })

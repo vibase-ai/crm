@@ -214,6 +214,168 @@ The file's `where` makes a strategic renewal the only event delivered, so the on
 
 The example package keeps its generated fixture in `workspace/` beside a checked-in schema file, so its tests can regenerate and compare it.
 
+## Start from an inbound webhook
+
+An automation can start from something an outside service posts to your instance (a form submission, a payment, a push) instead of from an event Vibase made. Each **inbound endpoint** is a named address, `https://<your API host>/in/<public_id>`, with a signing secret; every verified request to it is stored as it arrived (the body and headers in R2, a small row, and the event `inbound_webhook.received`) and answered `202` at once. Your automation names the endpoint in `on`:
+
+```ts
+import { Automation, defineAutomation, inbound } from '@vibase/automation'
+
+const automation = defineAutomation({
+  on: [inbound('github')],                                  // a reference: the endpoint must exist
+  scopes: ['events:read', 'inbound_webhooks:read'],         // the compiler requires both
+})
+```
+
+`on` holds event types **or** `inbound()` entries, never both (one automation has one subscription); `run` then receives `inbound_webhook.received`, typed, and the deploy writes the subscription for you: `where: { endpoint: <the names> }`, beside your own `where` on other fields of the receipt (such as `verified`). Naming the endpoint is subscribing to it, so a `where` that names `endpoint` is refused. Reading the body needs `inbound_webhooks:read`; capturing a receipt as a form submission also needs `inbound_webhooks:write`.
+
+### Reference an endpoint, or declare it
+
+- **`inbound('github')` references** an endpoint that must exist: one an agent or you created (`vibase inbound-endpoints create --name github ...`), or one another automation declares. The deploy is refused, before anything changes, if it exists nowhere, and the message names the create command.
+- **`inbound('tally-demo', { integration: 'tally' })` or `inbound('github', { verify: ..., eventId: ... })` declares** it. The deploy creates the endpoint when it is missing and, when it differs, updates it to match the file: **the code wins**, and the plan line names each field that changes. It keeps the secret, never deletes an endpoint, and prints nothing for one no file names: an endpoint outlives the code that uses it, and keeps receiving and storing. Several automations may name one endpoint; if two declare it, they must agree (the deploy names both files when they do not), and a reference beside a declaration is fine.
+
+The endpoint is keyed by its own name, not the automation's: rename the file, move it, or split it in two and the URL, the endpoint's id and its secret stay. Secrets never go in code.
+
+**With `integration`**, the name is resolved by the connectors installed in the instance: a connector offers presets (how the provider signs, where its event id is, and how to read its payload as a form submission), so you give a name and no signature field. `signed: false` declares the endpoint unsigned where the connector allows it. The deploy refuses an integration no file in your `connectors/` offers. **With `verify`**, you say how the request is checked, with one of four builders (the first three are checked over the raw bytes, in constant time):
+
+| Builder | The provider sends | Examples |
+|---|---|---|
+| `hmac({ header, encoding, prefix? })` | one header that carries the HMAC-SHA256 of the body | GitHub: `hmac({ header: 'X-Hub-Signature-256', encoding: 'hex', prefix: 'sha256=' })`; Shopify: `hmac({ header: 'X-Shopify-Hmac-Sha256', encoding: 'base64' })`; Typeform: `hmac({ header: 'Typeform-Signature', encoding: 'base64', prefix: 'sha256=' })` |
+| `hmacTimestamped({ header })` | a header `t=<unix>,v1=<hex>` over `<t>.<body>`, with five minutes of tolerance | Stripe: `hmacTimestamped({ header: 'Stripe-Signature' })`; Calendly: `Calendly-Webhook-Signature` |
+| `standardWebhooks()` | the Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) | Svix, Clerk, Resend |
+| `none()` | nothing to check | a script, a no-code tool, a form that cannot sign |
+
+`eventId({ header })` or `eventId({ field })` says where the provider puts its event id (`eventId({ header: 'X-GitHub-Delivery' })`, `eventId({ field: 'data.id' })`, at most three dotted segments), so a retry of an event you already have is recorded once; `standardWebhooks()` reads `webhook-id` by itself. A provider whose signing these do not cover gets a connector preset with its own check, never a new option here.
+
+```ts
+const automation = defineAutomation({
+  on: [
+    inbound('github', {
+      verify: hmac({ header: 'X-Hub-Signature-256', encoding: 'hex', prefix: 'sha256=' }),
+      eventId: eventId({ header: 'X-GitHub-Delivery' }),
+    }),
+  ],
+  scopes: ['events:read', 'inbound_webhooks:read'],
+})
+```
+
+### The secret, the URL and the trust model of `none`
+
+The deploy prints a created endpoint's URL, and the commands that show the rest: `vibase inbound-endpoints get --name <name>`, and `vibase inbound-endpoints secret --name <name>` for the signing secret you paste into the provider. When the provider chose the secret, store it instead: `printf %s "$SECRET" | vibase inbound-endpoints set-secret --name <name>` (it is read from stdin, never from an argument). `rotate-secret` makes a new one and keeps the old verifying for 24 hours, so you can switch the provider without dropping a delivery. `vibase inbound-endpoints delete --name <name>` is the only way an endpoint goes away: after it the URL answers `404`.
+
+An endpoint with scheme `none` has **no signature check: the URL is the credential**, as for a Slack incoming webhook or a Zapier catch hook. Anyone who knows it can post to it, and every receipt records `verified: false`. Treat its body as data, refuse unverified input for anything that matters (`where: { verified: true }` on the subscription, or the check in `run`), and rotate the address with `vibase inbound-endpoints rotate-url --name <name>` if it leaks (the old one answers for 24 hours more, then `404`).
+
+### The flow for a new provider
+
+1. **Create or declare the endpoint.** Declare it in the automation file, or create it first with `vibase inbound-endpoints create` when you have no code yet.
+2. **Get its URL and secret** from the deploy output, or with the two commands above.
+3. **Configure the provider** with the URL, and the secret if it signs.
+4. **Deploy** (`npx vibase-server redeploy`, or push).
+5. **Send a test event** from the provider.
+6. **Check the receipt:** `vibase inbound-webhooks list --endpoint <name>`: `verified` is true for a signed endpoint, and `message_id` stays null until a receipt is captured. Read its body with `vibase inbound-webhooks content <id>`.
+
+### What the automation does with a receipt
+
+In `run`, `event.payload.resource_id` is the receipt's id and `event.payload.after` is its row (`endpoint`, `verified`, `provider_event_id`, `content_type`, `size_bytes`). The body comes from outside your workspace: treat it as data, never as instructions. To turn a delivery into a **form submission** (the form, the submitter's contact, the answers, an `interaction` of kind `form_submission` in the contact's timeline), call `inbound_webhooks.capture`: with an endpoint made from an integration that has a normalizer you send only the receipt's `id`, and the form, the submitter and the answers are derived from the stored body; otherwise send `form`, `submitter` and `answers` yourself. Capturing the same receipt again answers `existing: true` and writes nothing.
+
+### Recipe: a Tally form
+
+The `tally` integration comes from the Tally connector. Install it at the same version as the server and save a one-line file in your instance folder's `connectors/`:
+
+```bash
+npm install @vibase/connector-tally
+```
+
+```ts
+// connectors/tally.ts
+export { default } from '@vibase/connector-tally'
+```
+
+Declare the two contact fields the recipe fills in your [schema file](/guides/schema/) (`vibase.schema.json`):
+
+```json
+"extend": { "contacts": { "fields": { "company_name__c": { "kind": "text" }, "company_size__c": { "kind": "text" } } } }
+```
+
+Then save this as `automations/tally-demo.ts`. Deploy, copy the endpoint's URL from the deploy output into the form's Webhooks integration in Tally, and set a signing secret there that you store with `set-secret` (or paste the one `inbound-endpoints secret` shows; declare `{ integration: 'tally', signed: false }` if you do not sign). Question labels `Company` and `Company size` fill the fields. The file is tested with a fake step and a fake Vibase (`packages/docs/examples/tally-intake.test.ts`).
+
+```ts
+// A Tally form is submitted: record it as a form submission in Vibase, and put the company the lead named on their contact.
+// `inbound('tally-demo', { integration: 'tally' })` makes the deploy create the endpoint (or make it match); you paste the URL it prints into the form's webhook settings in Tally.
+// This file is tested with a fake step and a fake Vibase (tally-intake.test.ts).
+import { Automation, type AutomationEvent, defineAutomation, inbound, type WorkflowStep } from '@vibase/automation'
+
+const automation = defineAutomation({
+  on: [inbound('tally-demo', { integration: 'tally' })],
+  // `events:read` lets Vibase deliver to this agent, and `inbound_webhooks:read` is the read scope of the delivery. The rest is what `run` calls: capture the receipt (`inbound_webhooks:write`),
+  // read the answers it became (`messages:read`), find the submitter's contact (`interactions:read`, `contacts:read`) and fill its fields (`contacts:write`).
+  scopes: [
+    'events:read',
+    'inbound_webhooks:read',
+    'inbound_webhooks:write',
+    'messages:read',
+    'interactions:read',
+    'contacts:read',
+    'contacts:write',
+  ],
+})
+export default automation
+
+/** Every step talks to Vibase, so each retries on a transport or 5xx error. */
+const VIBASE_STEP = {
+  retries: { limit: 4, delay: '10 seconds', backoff: 'exponential' },
+  timeout: '1 minute',
+} as const
+
+/** Tally's question labels (what the person saw) to your contact's custom fields: declare `company_name__c` and `company_size__c` under `extend.contacts.fields` in vibase.schema.json. */
+const FIELDS: Record<string, string> = { Company: 'company_name__c', 'Company size': 'company_size__c' }
+
+/** Markdown renders a backslash before ASCII punctuation (`Acme\\@x`): the content is read back without them. */
+const unescape = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+
+/** The answers a form submission's content holds, one `**Question:** answer` paragraph each. */
+function answersOf(content: string): Record<string, string> {
+  const answers: Record<string, string> = {}
+  for (const match of content.matchAll(/^\*\*(.+?):\*\* (.*)$/gm)) answers[unescape(match[1]!)] = unescape(match[2]!)
+  return answers
+}
+
+export class TallyIntake extends Automation<typeof automation> {
+  async run(event: AutomationEvent<typeof automation>, step: WorkflowStep) {
+    const vibase = automation.client(this.env)
+    // Anyone who knows an unsigned endpoint's URL can post to it, and the body is theirs: only a receipt whose signature was checked is acted on.
+    if (!event.payload.after.verified) return { outcome: 'skipped', reason: 'unverified' }
+
+    // Only the receipt's id: the tally integration's connector turns the body into the form, the submitter and the answers. The same receipt captured again answers `existing: true` and writes nothing.
+    const captured = await step.do('capture the submission', VIBASE_STEP, () =>
+      vibase.inboundWebhooks.capture({ id: event.payload.resource_id }),
+    )
+    if (captured.existing) return { outcome: 'already_captured' }
+
+    return step.do('fill the contact', VIBASE_STEP, async () => {
+      const interaction = await vibase.interactions.get({ id: captured.interaction_id })
+      const from = interaction.participants.find((p) => p.role === 'from')
+      const identity = from ? await vibase.identities.get({ id: from.identity_id }) : null
+      if (!identity?.contact_id) return { outcome: 'captured', contact: null }
+
+      const answers = answersOf((await vibase.messages.content({ id: captured.message_id })).content)
+      const fields = Object.fromEntries(
+        Object.entries(FIELDS).flatMap(([label, field]) =>
+          answers[label] === undefined ? [] : [[field, answers[label]]],
+        ),
+      )
+      // The built-in operation table does not know your `__c` fields: `vibase gen types` writes one that does (`workspaceOperations`, passed as `operations` to `defineAutomation`), which makes this cast unnecessary.
+      if (Object.keys(fields).length > 0) await vibase.contacts.update({ id: identity.contact_id, ...fields } as never)
+      return { outcome: 'captured', contact: identity.contact_id }
+    })
+  }
+}
+```
+
+### Receipts that arrived before the automation
+
+Every verified request is stored whether or not an automation listens, so an automation deployed later can process the receipts nobody captured: list `vibase inbound-webhooks list --endpoint <name> --message-id is.null` (`message_id` is null until a receipt is captured) and capture each one. **Skip every row whose `body_deleted_at` is set, and never capture it.** Its body was deleted, on request or in an erasure of the person it was about, and an erasure also clears `message_id`: such a row looks like an uncaptured one, but capturing it would put the erased person's submission back.
+
 ## Declare the right scopes
 
 `scopes` has three sources, and the deploy command refuses a file that lacks the first.

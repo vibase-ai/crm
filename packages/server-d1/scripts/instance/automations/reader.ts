@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { InstanceRefusal, type InstanceDeps } from '../types.js'
 import { baseCompatibilityDate, cacheDir, requireHelper, serverVersion } from './cache.js'
-import type { AutomationDeclaration, AutomationFiles, Conditions } from './ports.js'
+import type { AutomationDeclaration, AutomationFiles, Conditions, InboundDeclaration } from './ports.js'
 import { HOOKS, REGISTER, RUN } from './reader-child.js'
 
 /** What the reader found in one file, besides the declaration: the class the Workflow runs ([[DX991]] D9). */
@@ -84,6 +84,30 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s)
 /** [[DX1035]] D9: the wire form `defineAutomation` writes (field to a list of condition strings); a hand-written default export may hold anything. */
 const isConditions = (v: unknown): v is Conditions =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isStrings)
+
+const INBOUND_KEYS = [
+  'name',
+  'integration',
+  'signed',
+  'scheme',
+  'signature_header',
+  'signature_encoding',
+  'signature_prefix',
+  'event_id_header',
+  'event_id_field',
+]
+/** [[API1094]] D2: the entries `inbound()` writes (plain data); a hand-written default export may hold anything. The server checks every field again when the deploy writes it. */
+const isInbound = (v: unknown): v is InboundDeclaration[] =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every(
+    (e) =>
+      typeof e === 'object' &&
+      e !== null &&
+      !Array.isArray(e) &&
+      typeof e.name === 'string' &&
+      Object.keys(e).every((k) => INBOUND_KEYS.includes(k)),
+  )
 
 /** The whole environment of the child, and of the bundling: no credential and no `VIBASE_*` value of the person's. */
 export const readerEnv = (deps: InstanceDeps): Record<string, string> => ({
@@ -167,6 +191,7 @@ interface ChildResult {
   scopes?: unknown
   where?: unknown
   becomes?: unknown
+  inbound?: unknown
   classes?: string[]
 }
 
@@ -237,6 +262,10 @@ export function readFile(deps: InstanceDeps, folderDir: string, name: string): R
       throw new InstanceRefusal(
         `${where}: its declaration's ${key} must be an object of string lists (a field to its condition strings): write it with defineAutomation`,
       )
+  if (r.inbound !== undefined && !isInbound(r.inbound))
+    throw new InstanceRefusal(
+      `${where}: its declaration's inbound must be a list of inbound() entries: write it with defineAutomation({ on: [inbound(...)] })`,
+    )
   const classes = r.classes ?? []
   if (classes.length === 0)
     throw new InstanceRefusal(
@@ -252,6 +281,7 @@ export function readFile(deps: InstanceDeps, folderDir: string, name: string): R
     scopes: r.scopes,
     ...(r.where !== undefined ? { where: r.where as Conditions } : {}),
     ...(r.becomes !== undefined ? { becomes: r.becomes as Conditions } : {}),
+    ...(r.inbound !== undefined ? { inbound: r.inbound as InboundDeclaration[] } : {}),
     className: classes[0]!,
     digest: createHash('sha256')
       .update(readFileSync(bundlePath))
@@ -281,6 +311,7 @@ export function makeReader(deps: InstanceDeps) {
           scopes: file.scopes,
           ...(file.where ? { where: file.where } : {}),
           ...(file.becomes ? { becomes: file.becomes } : {}),
+          ...(file.inbound ? { inbound: file.inbound } : {}),
         })
       }
       return { declarations, files }

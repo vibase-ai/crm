@@ -35,8 +35,8 @@ describe('buildAutomation', () => {
     const dts = built.files.filter((f) => f.endsWith('.d.ts')).map((f) => f.slice(0, -5))
     expect(js.sort()).toEqual(dts.sort())
   })
-  it("never emits the SDK's source: the output is exactly the package's own seven modules", () => {
-    const modules = ['automation', 'client', 'define', 'index', 'registry', 'router', 'types']
+  it("never emits the SDK's source: the output is exactly the package's own eight modules", () => {
+    const modules = ['automation', 'client', 'define', 'inbound', 'index', 'registry', 'router', 'types']
     expect(built.files).toEqual(modules.flatMap((m) => [`dist/${m}.d.ts`, `dist/${m}.js`]).sort())
   })
   it('every import in the output is relative or one of the three allowed specifiers, and @vibase/sdk stays a bare import', () => {
