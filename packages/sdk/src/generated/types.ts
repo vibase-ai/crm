@@ -4434,7 +4434,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
             /** @enum {string} */
             channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
             /** @enum {string} */
@@ -7168,7 +7168,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                            kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                             /** @enum {string} */
                             channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                             /** @enum {string} */
@@ -7212,7 +7212,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description What happened. A message or reaction cannot be logged.
+                     * @description What happened. A message, reaction or form submission cannot be logged.
                      * @enum {string}
                      */
                     kind: "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
@@ -7256,7 +7256,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
                         channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         /** @enum {string} */
@@ -7309,7 +7309,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
                         channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         /** @enum {string} */
@@ -7385,7 +7385,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description What happened. A message or reaction cannot be logged.
+                     * @description What happened. A message, reaction or form submission cannot be logged.
                      * @enum {string}
                      */
                     kind?: "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
@@ -7427,7 +7427,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment";
+                        kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
                         channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
                         /** @enum {string} */

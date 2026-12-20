@@ -6601,7 +6601,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Kind",
-                    "description": "A row of interaction_kinds: message and reaction are captured; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.",
+                    "description": "A row of interaction_kinds: message and reaction are captured; form_submission is captured too, for forms addressed to the team (contact, demo, quote, application), not product actions such as sign-up or newsletter; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.",
                     "values": [
                       "message",
                       "reaction",
@@ -6611,7 +6611,8 @@
                       "follow",
                       "connection_request",
                       "connection_accepted",
-                      "comment"
+                      "comment",
+                      "form_submission"
                     ],
                     "exposed": true,
                     "references": {

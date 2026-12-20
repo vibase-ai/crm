@@ -36,6 +36,9 @@
       },
       {
         "name": "0012_connection_connectors.sql"
+      },
+      {
+        "name": "0013_form_submission_kind.sql"
       }
     ],
     "success": true,

@@ -269,6 +269,7 @@ export async function captureFormSubmission(
     const message: CaptureMessage = {
       channel: 'form',
       kind: 'message',
+      interaction_kind: 'form_submission',
       external_id: facts.external_id,
       in_reply_to: null,
       thread_hints: [],

@@ -615,7 +615,7 @@ describe('uniform answers and writes (D4, D18)', () => {
     const s = await seedForm()
     expect((await form(s, good)).status).toBe(202)
     expect(await e.rows('interactions')).toEqual([
-      expect.objectContaining({ channel: 'form', kind: 'message', direction: 'inbound', created_by: s.id }),
+      expect.objectContaining({ channel: 'form', kind: 'form_submission', direction: 'inbound', created_by: s.id }),
     ])
     const events = await e.rows('events')
     expect(events.length).toBeGreaterThan(0)

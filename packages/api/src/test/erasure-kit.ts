@@ -258,6 +258,8 @@ export async function openErasureKit(
         attachments: Array.from({ length: over.attachments ?? 0 }, (_, i) => storedAttachment(e.organizationId, i)),
         ...(over.subject !== undefined ? { subject: over.subject } : {}),
         ...(over.kind ? { kind: over.kind, content_key: null } : {}),
+        // [[API1087]] D21: a form's message writes its interaction as a form_submission, as the form ingress does.
+        ...(over.form ? { interaction_kind: 'form_submission' as const } : {}),
       })
       await runCapture(e, {
         source: over.form ? { kind: 'form', id: over.form } : { kind: 'connection', id: over.source ?? MAILBOX_1 },

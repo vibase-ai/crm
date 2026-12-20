@@ -47,6 +47,7 @@ const INTERACTION_KIND_VALUES = [
   'connection_request',
   'connection_accepted',
   'comment',
+  'form_submission',
 ]
 
 const VOCABULARIES = [

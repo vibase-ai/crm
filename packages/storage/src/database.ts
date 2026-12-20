@@ -50,6 +50,7 @@ export type InteractionKindColumn =
   | 'connection_request'
   | 'connection_accepted'
   | 'comment'
+  | 'form_submission'
 
 export interface OrganizationsTable {
   id: string

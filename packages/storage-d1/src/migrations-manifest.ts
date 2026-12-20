@@ -27,4 +27,8 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sha256: stri
     name: '0012_connection_connectors.sql',
     sha256: '188d25a5825572d729b1d5d5092e9659e25b34f293340eacd5e25f47b72fe266',
   },
+  {
+    name: '0013_form_submission_kind.sql',
+    sha256: '36f1f851fc6c4031d248266c7aa3de9b82702f2bdb6db1556670c293b8e4e83b',
+  },
 ]
