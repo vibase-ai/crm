@@ -497,14 +497,16 @@ export const CATALOG: Catalog = {
     forms: {
       label: 'Forms',
       description:
-        "A website form the workspace accepts submissions from: its name, the public id a site embeds, whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
+        "A form the workspace accepts submissions through: either a website form (intake browser, with a public id a site embeds) or a captured form fed by inbound webhooks (intake none, no public id, no field mapping). A form has a name, the public id a site embeds (browser forms), whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
       columns: {
         name: "The form's name; unique among live forms, ignoring ASCII case. Also the name of its agent.",
+        intake:
+          "How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form, found or created by name when an inbound webhook is captured: no public id, no field mapping, no consent text and no challenge; it can be renamed and deleted only).",
         public_id:
-          'The id a website embeds: frm_ and 26 lowercase base32 characters, minted by the vault, never changed and never reused.',
+          'The id a website embeds: frm_ and 26 lowercase base32 characters, minted by Vibase, never changed and never reused; null for a captured form (intake none).',
         enabled: 'Whether the form accepts submissions; a disabled form is kept and refused.',
         email_field:
-          "The key of the submitted payload that holds the submitter's email address, or null; at least one of email_field and phone_field is set.",
+          "The key of the submitted payload that holds the submitter's email address, or null; a browser form has at least one of email_field and phone_field.",
         phone_field: "The key of the submitted payload that holds the submitter's phone number, or null.",
         name_field: "The key of the submitted payload that holds the submitter's name, or null.",
         consent_text:

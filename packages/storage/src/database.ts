@@ -365,7 +365,9 @@ export interface FormsTable {
   created_by: string
   deleted_at: NullableTimestamp
   name: string
-  public_id: string
+  /** [[API1092]] D31: `browser` (a public id and an identity field) or `none` (captured: no public id, no mapping, no consent text, challenge none), migration 0016. */
+  intake: 'browser' | 'none'
+  public_id: string | null
   enabled: BooleanColumn
   email_field: string | null
   phone_field: string | null
@@ -1057,6 +1059,7 @@ export const COLUMN_KINDS = {
     created_by: 'uuid',
     deleted_at: 'timestamp',
     name: 'text',
+    intake: 'text',
     public_id: 'text',
     enabled: 'boolean',
     email_field: 'text',

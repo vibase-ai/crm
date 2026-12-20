@@ -3525,6 +3525,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
       "limit": "query",
       "id": "query",
       "name": "query",
+      "intake": "query",
       "public_id": "query",
       "enabled": "query",
       "email_field": "query",
@@ -3567,6 +3568,21 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
         ],
         "max": 4
       },
+      "intake": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
       "public_id": {
         "kind": "text",
         "operators": [
@@ -3577,6 +3593,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
           "lt",
           "lte",
           "in",
+          "is",
           "like",
           "ilike"
         ],

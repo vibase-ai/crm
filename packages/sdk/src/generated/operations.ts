@@ -3452,6 +3452,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       "limit": "query",
       "id": "query",
       "name": "query",
+      "intake": "query",
       "public_id": "query",
       "enabled": "query",
       "email_field": "query",
@@ -3494,6 +3495,21 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
         ],
         "max": 4
       },
+      "intake": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
       "public_id": {
         "kind": "text",
         "operators": [
@@ -3504,6 +3520,7 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
           "lt",
           "lte",
           "in",
+          "is",
           "like",
           "ilike"
         ],

@@ -265,6 +265,11 @@ export const ALLOW: AllowList = {
       reason:
         'the stable feed page, the single-event read and the cursor sub-select over events, hand-written sql templates around the visibility predicate',
     },
+    'api/src/forms/captured-form.ts': {
+      count: 3,
+      reason:
+        'the captured form find-or-create ([[API1092]]): the principal, agent and form insert-selects, each gated on the live name still being absent or on the previous statement having applied, as sql template steps (d1 only; the form is D1 only)',
+    },
     'api/src/forms/submission.ts': {
       count: 3,
       reason:
@@ -341,6 +346,11 @@ export const ALLOW: AllowList = {
     },
   },
   'sqlite-only': {
+    'api/src/forms/captured-form.ts': {
+      count: 1,
+      reason:
+        'the live-name match `collate nocase`, the same fold as `idx_forms_live_name`; forms are a d1Only resource ([[API1092]]), no dialect branch',
+    },
     'api/src/action-requests/definition.ts': {
       count: 1,
       reason:

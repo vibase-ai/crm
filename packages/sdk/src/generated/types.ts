@@ -4696,11 +4696,16 @@ export interface components {
             id: string;
             /** @description The form name, unique among live forms ignoring ASCII case. */
             name: string;
-            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
-            public_id: string;
+            /**
+             * @description How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).
+             * @enum {string}
+             */
+            intake: "browser" | "none";
+            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to. */
+            public_id: string | null;
             /** @description Whether the form accepts submissions. */
             enabled: boolean;
-            /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+            /** @description The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form. */
             email_field: string | null;
             /** @description The submitted key holding the phone number. */
             phone_field: string | null;
@@ -10088,7 +10093,7 @@ export interface paths {
         };
         /**
          * List forms
-         * @description The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true
+         * @description The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Each form says how it takes submissions (intake: browser, or none for a form an inbound webhook captures into, with no public id). Filter by enabled, intake or public_id (exact). Example: vibase forms list --enabled true
          */
         get: operations["forms.list"];
         put?: never;
@@ -12250,7 +12255,9 @@ export interface operations {
                 id?: string | string[];
                 /** @description Filter by name (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: name=ilike.*acme*. A range is two conditions: name=gte.a&name=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send name=eq.<value> for a literal. */
                 name?: string | string[];
-                /** @description Filter by public_id (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: public_id=ilike.*acme*. A range is two conditions: public_id=gte.a&public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send public_id=eq.<value> for a literal. */
+                /** @description Filter by intake (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: intake=ilike.*acme*. A range is two conditions: intake=gte.a&intake=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send intake=eq.<value> for a literal. */
+                intake?: string | string[];
+                /** @description Filter by public_id (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: public_id=ilike.*acme*. A range is two conditions: public_id=gte.a&public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send public_id=eq.<value> for a literal. */
                 public_id?: string | string[];
                 /** @description Filter by enabled (boolean). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq. Example: enabled=eq.true. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send enabled=eq.<value> for a literal. */
                 enabled?: string | string[];
@@ -12296,11 +12303,16 @@ export interface operations {
                             id: string;
                             /** @description The form name, unique among live forms ignoring ASCII case. */
                             name: string;
-                            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
-                            public_id: string;
+                            /**
+                             * @description How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).
+                             * @enum {string}
+                             */
+                            intake: "browser" | "none";
+                            /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to. */
+                            public_id: string | null;
                             /** @description Whether the form accepts submissions. */
                             enabled: boolean;
-                            /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+                            /** @description The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form. */
                             email_field: string | null;
                             /** @description The submitted key holding the phone number. */
                             phone_field: string | null;
@@ -12396,11 +12408,16 @@ export interface operations {
                         id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
-                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
-                        public_id: string;
+                        /**
+                         * @description How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).
+                         * @enum {string}
+                         */
+                        intake: "browser" | "none";
+                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to. */
+                        public_id: string | null;
                         /** @description Whether the form accepts submissions. */
                         enabled: boolean;
-                        /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+                        /** @description The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form. */
                         email_field: string | null;
                         /** @description The submitted key holding the phone number. */
                         phone_field: string | null;
@@ -12452,11 +12469,16 @@ export interface operations {
                         id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
-                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
-                        public_id: string;
+                        /**
+                         * @description How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).
+                         * @enum {string}
+                         */
+                        intake: "browser" | "none";
+                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to. */
+                        public_id: string | null;
                         /** @description Whether the form accepts submissions. */
                         enabled: boolean;
-                        /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+                        /** @description The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form. */
                         email_field: string | null;
                         /** @description The submitted key holding the phone number. */
                         phone_field: string | null;
@@ -12548,11 +12570,16 @@ export interface operations {
                         id: string;
                         /** @description The form name, unique among live forms ignoring ASCII case. */
                         name: string;
-                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes. */
-                        public_id: string;
+                        /**
+                         * @description How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).
+                         * @enum {string}
+                         */
+                        intake: "browser" | "none";
+                        /** @description The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to. */
+                        public_id: string | null;
                         /** @description Whether the form accepts submissions. */
                         enabled: boolean;
-                        /** @description The submitted key holding the email address; at least one of email_field and phone_field is set. */
+                        /** @description The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form. */
                         email_field: string | null;
                         /** @description The submitted key holding the phone number. */
                         phone_field: string | null;
@@ -15726,8 +15753,8 @@ export type BuiltInOperations = {
   'forms.list': {
     namespace: 'forms'
     method: 'list'
-    args: WithFilters<ArgsOf<MetaDocument.operations['forms.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
-    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
+    args: WithFilters<ArgsOf<MetaDocument.operations['forms.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'intake': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'intake': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'enabled': ['boolean', 'eq' | 'neq']; 'email_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'phone_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'name_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'consent_text': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'challenge': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
     result: ResultOf<MetaDocument.operations['forms.list'], 200>
     item: ItemOf<ResultOf<MetaDocument.operations['forms.list'], 200>>
     proposable: false

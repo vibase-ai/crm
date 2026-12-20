@@ -60,6 +60,7 @@ describe('migrations manifest (D5)', () => {
       '0013_form_submission_kind.sql',
       '0014_inbound_endpoints.sql',
       '0015_inbound_webhooks.sql',
+      '0016_forms_intake.sql',
     ])
   })
   it('catches one edited byte', () => {

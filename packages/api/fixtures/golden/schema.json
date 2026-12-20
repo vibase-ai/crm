@@ -5623,7 +5623,7 @@
                 "origin": "built_in",
                 "archived": false,
                 "label": "Forms",
-                "description": "A website form the workspace accepts submissions from: its name, the public id a site embeds, whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
+                "description": "A form the workspace accepts submissions through: either a website form (intake browser, with a public id a site embeds) or a captured form fed by inbound webhooks (intake none, no public id, no field mapping). A form has a name, the public id a site embeds (browser forms), whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
                 "associable": false,
                 "taggable": false,
                 "resource": {
@@ -5673,12 +5673,20 @@
                       "description": "Filter by name (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: name=ilike.*acme*. A range is two conditions: name=gte.a&name=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send name=eq.<value> for a literal."
                     },
                     {
-                      "name": "public_id",
+                      "name": "intake",
                       "custom": false,
                       "kind": "text",
                       "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "like", "ilike"],
+                      "indexed": false,
+                      "description": "Filter by intake (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: intake=ilike.*acme*. A range is two conditions: intake=gte.a&intake=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send intake=eq.<value> for a literal."
+                    },
+                    {
+                      "name": "public_id",
+                      "custom": false,
+                      "kind": "text",
+                      "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "is", "like", "ilike"],
                       "indexed": true,
-                      "description": "Filter by public_id (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: public_id=ilike.*acme*. A range is two conditions: public_id=gte.a&public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send public_id=eq.<value> for a literal."
+                      "description": "Filter by public_id (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: public_id=ilike.*acme*. A range is two conditions: public_id=gte.a&public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send public_id=eq.<value> for a literal."
                     },
                     {
                       "name": "enabled",
@@ -5786,14 +5794,27 @@
                     "references": null
                   },
                   {
-                    "name": "public_id",
+                    "name": "intake",
                     "type": "TEXT",
                     "kind": "text",
                     "nullable": false,
                     "primary_key": false,
+                    "default": "'browser'",
+                    "label": "Intake",
+                    "description": "How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form, found or created by name when an inbound webhook is captured: no public id, no field mapping, no consent text and no challenge; it can be renamed and deleted only).",
+                    "values": ["browser", "none"],
+                    "exposed": true,
+                    "references": null
+                  },
+                  {
+                    "name": "public_id",
+                    "type": "TEXT",
+                    "kind": "text",
+                    "nullable": true,
+                    "primary_key": false,
                     "default": null,
                     "label": "Public id",
-                    "description": "The id a website embeds: frm_ and 26 lowercase base32 characters, minted by the vault, never changed and never reused.",
+                    "description": "The id a website embeds: frm_ and 26 lowercase base32 characters, minted by Vibase, never changed and never reused; null for a captured form (intake none).",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -5819,7 +5840,7 @@
                     "primary_key": false,
                     "default": null,
                     "label": "Email field",
-                    "description": "The key of the submitted payload that holds the submitter's email address, or null; at least one of email_field and phone_field is set.",
+                    "description": "The key of the submitted payload that holds the submitter's email address, or null; a browser form has at least one of email_field and phone_field.",
                     "values": null,
                     "exposed": true,
                     "references": null

@@ -44,7 +44,8 @@ import { agents, type AgentRecord } from './agents.js'
 export type FormRecord = {
   id: string
   name: string
-  public_id: string
+  intake: 'browser' | 'none'
+  public_id: string | null
   enabled: boolean
   email_field: string | null
   phone_field: string | null
@@ -67,14 +68,24 @@ const record = z.object({
     .uuid()
     .describe("The form's id; also the id of the form's agent, which every capture from the form is attributed to."),
   name: z.string().describe('The form name, unique among live forms ignoring ASCII case.'),
+  intake: z
+    .enum(['browser', 'none'])
+    .describe(
+      "How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form: created by name by an inbound webhook's capture, with no public id, no field mapping, no consent text and no challenge).",
+    ),
   public_id: z
     .string()
-    .describe('The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by the vault, never changes.'),
+    .nullable()
+    .describe(
+      'The id a website embeds: frm_ and 26 lowercase base32 characters. Minted by Vibase, never changes. Null for a captured form (intake none), which no website can post to.',
+    ),
   enabled: z.boolean().describe('Whether the form accepts submissions.'),
   email_field: z
     .string()
     .nullable()
-    .describe('The submitted key holding the email address; at least one of email_field and phone_field is set.'),
+    .describe(
+      'The submitted key holding the email address; a browser form has at least one of email_field and phone_field. Null for a captured form.',
+    ),
   phone_field: z.string().nullable().describe('The submitted key holding the phone number.'),
   name_field: z.string().nullable().describe("The submitted key holding the submitter's name."),
   consent_text: z.string().nullable().describe('The consent wording shown beside the form (1 to 2000 characters).'),
@@ -145,6 +156,17 @@ const update = z
     allowed_origins: allowedOrigins,
   })
   .partial()
+
+/** [[API1092]] 1092.4: the fields `forms.update` refuses on a captured form. */
+const CAPTURED_REFUSED_FIELDS = [
+  'enabled',
+  'email_field',
+  'phone_field',
+  'name_field',
+  'consent_text',
+  'challenge',
+  'allowed_origins',
+] as const
 
 type Mapping = { email_field: string | null; phone_field: string | null; name_field: string | null }
 /** [[CHN420]] D7: at least one identity field and no two fields equal, judged on the merged result (an update re-validates the whole mapping, not only the patch). */
@@ -281,7 +303,7 @@ export const forms = withColumnFilters(
       notProposable: 'opening, changing or closing a public form is an owner decision and is not proposable',
       humanOnly: 'forms are set up by a signed-in workspace owner',
       descriptions: {
-        list: 'The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Filter by enabled or by public_id (exact). Example: vibase forms list --enabled true',
+        list: 'The workspace forms: name, public id, enabled flag, field mapping, consent text and allowed origins. Each form says how it takes submissions (intake: browser, or none for a form an inbound webhook captures into, with no public id). Filter by enabled, intake or public_id (exact). Example: vibase forms list --enabled true',
         get: 'One form. Example: vibase forms get <id>',
         create:
           'Human only, and only an owner: create a form and its agent. The public id is minted and returned; name must be unique among live forms (409 form_name_exists); the mapping defaults to email and name and needs email_field or phone_field; challenge (none by default, or turnstile to require Cloudflare Turnstile), allowed_origins (at most 20 normalised https origins, none by default: no browser origin is admitted) are optional; 403 user_required for an agent. Example: vibase forms create --name "Website contact" --allowed-origins \'["https://example.com"]\'',
@@ -378,6 +400,17 @@ export function updateFormOperation(
   const at = codecs.timestamp.write(env.now)
   const id = canonicalId(forms, input.id)
   const inner = updateOperation(forms, env, input.id, input.body, (before) => {
+    // [[API1092]] D31, 1092.4: a captured form has no mapping, consent text, challenge, origins or enabled switch to change; it may be renamed and deleted. Refused before anything is written.
+    if (before.intake === 'none') {
+      const refused = CAPTURED_REFUSED_FIELDS.filter((f) => f in values)
+      if (refused.length > 0)
+        throw new ApiError(
+          400,
+          'validation_error',
+          `${refused.join(', ')} cannot be changed on a captured form (intake none): it can only be renamed or deleted`,
+        )
+      return {}
+    }
     checkMapping({
       email_field: 'email_field' in values ? (values.email_field as string | null) : before.email_field,
       phone_field: 'phone_field' in values ? (values.phone_field as string | null) : before.phone_field,
@@ -532,6 +565,7 @@ export function createFormOperation(env: PreparedEnv, input: unknown): PreparedO
               updated_at: at,
               created_by: env.actor.id,
               name: values.name as string,
+              intake: 'browser',
               public_id: publicId,
               enabled: values.enabled as boolean,
               email_field: values.email_field as string | null,

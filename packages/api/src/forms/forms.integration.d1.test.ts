@@ -207,6 +207,7 @@ describe('validation matrix (D7, D10, D11, P1, P4)', () => {
         'email_field',
         'enabled',
         'id',
+        'intake',
         'name',
         'name_field',
         'phone_field',

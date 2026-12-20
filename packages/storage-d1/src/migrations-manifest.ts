@@ -39,4 +39,8 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sha256: stri
     name: '0015_inbound_webhooks.sql',
     sha256: '56a5572d574a35f64213b167ad0277319d8b92edc07fab6b6b39ee41b9cd9bf1',
   },
+  {
+    name: '0016_forms_intake.sql',
+    sha256: '51b0ea63664a5265f4bf9894ba940b922fb8e4343a305c3b32929b84d4a8b070',
+  },
 ]
