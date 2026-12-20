@@ -17,6 +17,8 @@ export interface ConnectorRead {
   provider: string
   channels: string[]
   capabilities: string[]
+  /** D33: the integrations it offers to inbound endpoints (only when it offers any), each with whether its verify is data or a callback. */
+  inbound?: Array<{ name: string; verify: 'data' | 'callback' }>
   receives?: { where?: Record<string, string[]> }
   /** The connector's Workflows: each key with its class name (the entry exports the class under it, 1072.3). */
   workflows: Array<{ key: string; className: string }>
@@ -105,8 +107,9 @@ export function readConnectors(deps: InstanceDeps, folderDir: string): Connector
         id: raw.id as string,
         file: raw.file,
         provider: (raw.provider as { id: string }).id,
-        channels: raw.channels as string[],
-        capabilities: raw.capabilities as string[],
+        channels: (raw.channels as string[] | undefined) ?? [],
+        capabilities: (raw.capabilities as string[] | undefined) ?? [],
+        ...(Array.isArray(raw.inbound) && raw.inbound.length > 0 ? { inbound: raw.inbound } : {}),
         ...(receives !== undefined && receives !== null ? { receives } : {}),
         workflows: (raw.workflows ?? []).flatMap((className, i) =>
           className === null ? [] : [{ key: (raw.workflowKeys ?? [])[i] as string, className }],

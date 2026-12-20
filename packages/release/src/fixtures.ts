@@ -204,4 +204,28 @@ export function sandboxSources(): {
     sandboxDistDir: dist,
   }
 }
+/** [[API1099]] D34: a small valid built Tally connector (`dist/index.js` and its declaration, importing the kit), plus the README and licence text `stageTally` takes. */
+export function tallySources(): {
+  root: string
+  version: string
+  license: string
+  tallyReadme: string
+  tallyDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'api1099-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(
+    join(dist, 'index.js'),
+    "import { defineConnector, defineProvider } from '@vibase/connector'\nexport default defineConnector({ id: 'tally', provider: defineProvider({ id: 'tally' }), inbound: { tally: { verify: async () => true, unsigned: true } } })\n",
+  )
+  writeFileSync(join(dist, 'index.d.ts'), 'declare const tally: object\nexport default tally\n')
+  return {
+    root,
+    version: '0.1.0',
+    license: 'LICENSE text\n',
+    tallyReadme: '# @vibase/connector-tally\n\nnpm install @vibase/connector-tally\n',
+    tallyDistDir: dist,
+  }
+}
 export type { ManifestInput }

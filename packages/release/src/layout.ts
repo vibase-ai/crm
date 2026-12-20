@@ -4,13 +4,14 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, sep } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
+import { SANDBOX, TALLY, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { listFiles, type ReleaseManifest } from './manifest.js'
 import {
   SERVER_EXPORTS,
   automationPackageJson,
   connectorPackageJson,
-  sandboxPackageJson,
+  installableConnectorJson,
   sdkPackageJson,
 } from './stage.js'
 
@@ -395,8 +396,8 @@ export function connectorProblems(dir: string, version: string): string[] {
 export const assertConnectorLayout = (dir: string, version: string): void =>
   refuse('the connector package (@vibase/connector) is not as D4 lists it', connectorProblems(dir, version))
 
-/** What is wrong with a `@vibase/connector-sandbox` directory ([[CHN1071]] D4, D6); empty means it is exactly the sandbox at `version`: the kit's layout, which may import only its own files and `@vibase/connector`. */
-export function sandboxProblems(dir: string, version: string): string[] {
+/** What is wrong with an installable connector package directory ([[CHN1071]] D4, D6; [[API1099]] D34); empty means it is exactly that package at `version`: the kit's layout, which may import only its own files and `@vibase/connector`. */
+export function installableConnectorProblems(c: InstallableConnector, dir: string, version: string): string[] {
   const found = listFiles(dir)
   const isDist = (f: string) => f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.d.ts'))
   const out = fileDiff(found, (f) => SDK_ROOT_FILES.includes(f) || isDist(f), [
@@ -413,14 +414,14 @@ export function sandboxProblems(dir: string, version: string): string[] {
     for (const m of text.matchAll(CONNECTOR_SPECIFIER)) {
       const spec = m[2]!
       if (spec.startsWith('.') || spec === '@vibase/connector') continue
-      out.push(`${f} imports ${spec}: the sandbox imports nothing but its own files and @vibase/connector`)
+      out.push(`${f} imports ${spec}: ${c.noun} imports nothing but its own files and @vibase/connector`)
     }
   }
   if (found.includes('README.md') && readFileSync(join(dir, 'README.md'), 'utf8').includes('pnpm -C packages/'))
     out.push('README.md tells the reader to run pnpm -C packages/: a customer has no repository')
   const pkg = readJson(join(dir, 'package.json'))
   if (pkg) {
-    const want = sandboxPackageJson(version)
+    const want = installableConnectorJson(c, version)
     for (const k of new Set([...Object.keys(want), ...Object.keys(pkg)]))
       if (JSON.stringify(pkg[k]) !== JSON.stringify(want[k]))
         out.push(
@@ -429,5 +430,16 @@ export function sandboxProblems(dir: string, version: string): string[] {
   }
   return out
 }
+export const sandboxProblems = (dir: string, version: string): string[] =>
+  installableConnectorProblems(SANDBOX, dir, version)
+export const tallyProblems = (dir: string, version: string): string[] =>
+  installableConnectorProblems(TALLY, dir, version)
+export const assertInstallableConnectorLayout = (c: InstallableConnector, dir: string, version: string): void =>
+  refuse(
+    `the ${c.noun.replace(/^the /, '')} package (${c.name}) is not as D4 lists it`,
+    installableConnectorProblems(c, dir, version),
+  )
 export const assertSandboxLayout = (dir: string, version: string): void =>
-  refuse('the sandbox package (@vibase/connector-sandbox) is not as D4 lists it', sandboxProblems(dir, version))
+  assertInstallableConnectorLayout(SANDBOX, dir, version)
+export const assertTallyLayout = (dir: string, version: string): void =>
+  assertInstallableConnectorLayout(TALLY, dir, version)

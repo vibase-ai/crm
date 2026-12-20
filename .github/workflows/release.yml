@@ -1,5 +1,5 @@
 # [[OPS210]] D19, D24 / [[OPS237]]: build and check the release tarballs from a fresh checkout. Dispatch: upload them as a workflow artifact.
-# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk, packages/automation, packages/connector and packages/connector-sandbox (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests are skipped only when a green dispatch run passed them on the same tree), then a DRAFT GitHub Release carrying exactly the seven tarballs (CLI, server, SDK, automation, connector, sandbox, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
+# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk, packages/automation, packages/connector, packages/connector-sandbox and packages/connector-tally (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests are skipped only when a green dispatch run passed them on the same tree), then a DRAFT GitHub Release carrying exactly the eight tarballs (CLI, server, SDK, automation, connector, sandbox, Tally, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
 name: release
 
 on:
@@ -84,6 +84,7 @@ jobs:
             packages/release/dist/vibase-automation-*.tgz
             packages/release/dist/vibase-connector-[0-9]*.tgz
             packages/release/dist/vibase-connector-sandbox-*.tgz
+            packages/release/dist/vibase-connector-tally-*.tgz
             packages/release/dist/vibase-template-*.tgz
             packages/release/dist/SHA256SUMS
           if-no-files-found: error
@@ -105,4 +106,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -1 assets
-          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "Draft release $GITHUB_REF_NAME: the seven tarballs (@vibase/cli, @vibase/server-d1, @vibase/sdk, @vibase/automation, @vibase/connector, @vibase/connector-sandbox and the Deploy to Cloudflare template, built from this tag) and SHA256SUMS. Changes: packages/cli/CHANGELOG.md, packages/server-d1/CHANGELOG.md, packages/sdk/CHANGELOG.md, packages/automation/CHANGELOG.md, packages/connector/CHANGELOG.md and packages/connector-sandbox/CHANGELOG.md at this tag. Check the tarballs against SHA256SUMS, then publish to npm (SDK first, then automation, then connector, then sandbox, then client, then server), then update the template repository (the last step of pnpm prepare-release says how), and publish this release by hand."
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "Draft release $GITHUB_REF_NAME: the eight tarballs (@vibase/cli, @vibase/server-d1, @vibase/sdk, @vibase/automation, @vibase/connector, @vibase/connector-sandbox, @vibase/connector-tally and the Deploy to Cloudflare template, built from this tag) and SHA256SUMS. Changes: packages/cli/CHANGELOG.md, packages/server-d1/CHANGELOG.md, packages/sdk/CHANGELOG.md, packages/automation/CHANGELOG.md, packages/connector/CHANGELOG.md, packages/connector-sandbox/CHANGELOG.md and packages/connector-tally/CHANGELOG.md at this tag. Check the tarballs against SHA256SUMS, then publish to npm (SDK first, then automation, then connector, then sandbox and Tally, then client, then server), then update the template repository (the last step of pnpm prepare-release says how), and publish this release by hand."

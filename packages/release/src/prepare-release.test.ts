@@ -20,6 +20,7 @@ const workspace = (v: {
   automation?: string
   connector?: string
   sandbox?: string
+  tally?: string
 }) => {
   const root = mkdtempSync(join(tmpdir(), 'ops693-prep-'))
   roots.push(root)
@@ -30,6 +31,7 @@ const workspace = (v: {
     ['automation', v.automation ?? v.sdk],
     ['connector', v.connector ?? v.sdk],
     ['connector-sandbox', v.sandbox ?? v.sdk],
+    ['connector-tally', v.tally ?? v.sdk],
   ] as const) {
     mkdirSync(join(root, 'packages', dir), { recursive: true })
     writeFileSync(join(root, 'packages', dir, 'package.json'), JSON.stringify({ version }))
@@ -38,11 +40,11 @@ const workspace = (v: {
 }
 
 describe('prepare-release.mjs (D8)', () => {
-  it('the version is the one the six packages share', async () => {
+  it('the version is the one the seven packages share', async () => {
     const { releaseVersion } = await lib()
     expect(releaseVersion(workspace({ cli: '0.4.0', server: '0.4.0', sdk: '0.4.0' }))).toBe('0.4.0')
   })
-  it('a version that differs refuses, naming all six packages and versions', async () => {
+  it('a version that differs refuses, naming all seven packages and versions', async () => {
     const { releaseVersion } = await lib()
     const f = () => releaseVersion(workspace({ cli: '0.4.0', server: '0.4.0', sdk: '0.3.0' }))
     for (const re of [
@@ -52,6 +54,7 @@ describe('prepare-release.mjs (D8)', () => {
       /@vibase\/automation 0\.3\.0/,
       /@vibase\/connector 0\.3\.0/,
       /@vibase\/connector-sandbox 0\.3\.0/,
+      /@vibase\/connector-tally 0\.3\.0/,
     ])
       expect(f).toThrow(re)
     // and the automation helper alone differing is refused too
@@ -67,25 +70,34 @@ describe('prepare-release.mjs (D8)', () => {
       /@vibase\/connector-sandbox 0\.3\.0/,
     )
   })
+  it('and so is Tally (API1099 D34)', async () => {
+    const { releaseVersion } = await lib()
+    expect(() => releaseVersion(workspace({ cli: '0.4.0', server: '0.4.0', sdk: '0.4.0', tally: '0.3.0' }))).toThrow(
+      /@vibase\/connector-tally 0\.3\.0/,
+    )
+  })
   it('the script itself exits 1 with that refusal when run in such a workspace', () => {
     const root = workspace({ cli: '0.4.0', server: '0.4.0', sdk: '0.3.0' })
     const r = spawnSync('node', [join(SCRIPTS, 'prepare-release.mjs'), '--dry-run'], { cwd: root, encoding: 'utf8' })
     expect(r.status).toBe(1)
     expect(r.stderr).toMatch(/@vibase\/sdk 0\.3\.0/)
   })
-  it('prints six publish lines: the SDK first, then the automation helper, then the connector kit, then the sandbox, then the CLI, then the server (AGT1045 D8: the server depends on the CLI)', async () => {
+  it('prints seven publish lines: the SDK first, then the automation helper, then the connector kit, then the sandbox and Tally, then the CLI, then the server (AGT1045 D8: the server depends on the CLI)', async () => {
     const { publishLines } = await lib()
     expect(publishLines('0.4.0')).toEqual([
       'npm publish vibase-sdk-0.4.0.tgz --access public',
       'npm publish vibase-automation-0.4.0.tgz --access public',
       'npm publish vibase-connector-0.4.0.tgz --access public',
       'npm publish vibase-connector-sandbox-0.4.0.tgz --access public',
+      'npm publish vibase-connector-tally-0.4.0.tgz --access public',
       'npm publish vibase-cli-0.4.0.tgz --access public',
       'npm publish vibase-server-d1-0.4.0.tgz --access public',
     ])
   })
   it('publish-release publishes in the order of those lines, naming each package once', () => {
     const src = readFileSync(join(SCRIPTS, 'publish-release.mjs'), 'utf8')
-    expect(src).toMatch(/const NAMES = \['sdk', 'automation', 'connector', 'connector-sandbox', 'cli', 'server-d1'\]/)
+    expect(src).toMatch(
+      /const NAMES = \['sdk', 'automation', 'connector', 'connector-sandbox', 'connector-tally', 'cli', 'server-d1'\]/,
+    )
   })
 })

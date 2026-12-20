@@ -28,6 +28,11 @@ try {
     channels: isObject ? d.channels : undefined,
     capabilities: isObject ? d.capabilities : undefined,
     receives: isObject ? d.receives : undefined,
+    inbound: isObject && d.inbound !== undefined
+      ? (d.inbound !== null && typeof d.inbound === 'object' && !Array.isArray(d.inbound)
+        ? Object.entries(d.inbound).map(([name, preset]) => ({ name, verify: preset && isFn(preset.verify) ? 'callback' : 'data' }))
+        : false)
+      : undefined,
     handlers: isObject ? Object.fromEntries(HANDLERS.map((h) => [h, isFn(d[h])])) : {},
     workflows: isObject && d.workflows !== null && typeof d.workflows === 'object'
       ? Object.values(d.workflows).map((c) => (isFn(c) && typeof c.name === 'string' && c.name !== '' ? c.name : null))

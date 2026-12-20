@@ -9,7 +9,8 @@
       "@vibase/sdk",
       "@vibase/automation",
       "@vibase/connector",
-      "@vibase/connector-sandbox"
+      "@vibase/connector-sandbox",
+      "@vibase/connector-tally"
     ]
   ],
   "linked": [],

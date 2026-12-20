@@ -1,7 +1,7 @@
 // The static checks over what the reader found (CHN1066 D7, D8): pure, so each refusal is proven on its own. Every message names the file and the fix; every problem of
 // the folder is returned, not the first only.
 import { CONNECTOR_CHANNELS, RESERVED_PROVIDER_NAMES } from '@vibase/api'
-import { CAPABILITIES, claimsIntersect } from '@vibase/connector'
+import { CAPABILITIES, claimsIntersect, INTEGRATION_NAME_PATTERN } from '@vibase/connector'
 
 /** What the reader's child found in one connector file, as plain data (the declaration may be anything a hand-written default export holds). */
 export interface RawConnector {
@@ -17,6 +17,8 @@ export interface RawConnector {
   channels?: unknown
   capabilities?: unknown
   receives?: unknown
+  /** D33: the integrations the declaration's `inbound` offers, each with whether its `verify` is data or a callback (the callback is never run here); `false` for an `inbound` that is not an object; undefined when it has none. */
+  inbound?: { name: string; verify: 'data' | 'callback' }[] | false
   /** Which handlers the declaration holds as functions. */
   handlers?: Record<string, boolean>
   /** The class name of each entry of `workflows` (null for a value that is not a class). */
@@ -91,22 +93,45 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
     say(`its provider id ${JSON.stringify(p.id)} does not match ${ID_PATTERN.source}`)
   else if (reserved(p.id))
     say(`its provider id "${p.id}" is a built-in name (${RESERVED_PROVIDER_NAMES.join(', ')}): choose another`)
-  if (!isStrings(r.channels) || r.channels.length === 0) say('it must declare at least one channel')
-  else
-    for (const c of r.channels)
-      if (!(CONNECTOR_CHANNELS as readonly string[]).includes(c))
-        say(`its channel "${c}" is not one connectors carry (${CONNECTOR_CHANNELS.join(', ')})`)
   const handlers = r.handlers ?? {}
-  if (!handlers.connect) say('it needs a connect handler: connections.create calls it')
-  if (!isStrings(r.capabilities) || r.capabilities.length === 0) say('it must declare at least one capability')
-  else {
-    for (const c of r.capabilities)
-      if (!(CAPABILITIES as readonly string[]).includes(c))
-        say(`its capability "${c}" is not one of ${CAPABILITIES.join(', ')}`)
-    for (const c of ['send', 'bulk_send'])
-      if (r.capabilities.includes(c) && !handlers.send) say(`its capability ${c} needs a send handler`)
-    if (r.capabilities.includes('capture') && !handlers.inject && !handlers.handle)
-      say('its capability capture needs an inject or a handle handler (nothing could capture)')
+  // D33: a connector has a connect handler (with channels and capabilities), presets, or both; never neither.
+  const inbound = Array.isArray(r.inbound) ? r.inbound : []
+  if (r.inbound === false)
+    say('its inbound must be an object of integrations, each { verify, ... }: write it with defineConnector')
+  for (const preset of inbound)
+    if (!INTEGRATION_NAME_PATTERN.test(preset.name))
+      say(
+        `its inbound key "${preset.name}" is not an integration name (${INTEGRATION_NAME_PATTERN.source}): use lower case letters, digits and -, starting with a letter, at most 40 characters`,
+      )
+  const hasChannels = r.channels !== undefined && r.channels !== null
+  const hasCapabilities = r.capabilities !== undefined && r.capabilities !== null
+  if (!handlers.connect) {
+    if (hasChannels || hasCapabilities)
+      say(
+        'it declares channels or capabilities and needs a connect handler: connections.create calls it (or remove them, to contribute inbound presets only)',
+      )
+    else if (r.inbound !== false && inbound.length === 0)
+      say(
+        r.inbound === undefined
+          ? 'it declares neither a connect handler nor any inbound integration: add connect (with channels and capabilities) or an inbound preset'
+          : 'it declares neither a connect handler nor any inbound integration (its inbound is empty and contributes nothing): add connect (with channels and capabilities) or an inbound preset',
+      )
+  } else {
+    if (!isStrings(r.channels) || r.channels.length === 0) say('it must declare at least one channel')
+    else
+      for (const c of r.channels)
+        if (!(CONNECTOR_CHANNELS as readonly string[]).includes(c))
+          say(`its channel "${c}" is not one connectors carry (${CONNECTOR_CHANNELS.join(', ')})`)
+    if (!isStrings(r.capabilities) || r.capabilities.length === 0) say('it must declare at least one capability')
+    else {
+      for (const c of r.capabilities)
+        if (!(CAPABILITIES as readonly string[]).includes(c))
+          say(`its capability "${c}" is not one of ${CAPABILITIES.join(', ')}`)
+      for (const c of ['send', 'bulk_send'])
+        if (r.capabilities.includes(c) && !handlers.send) say(`its capability ${c} needs a send handler`)
+      if (r.capabilities.includes('capture') && !handlers.inject && !handlers.handle)
+        say('its capability capture needs an inject or a handle handler (nothing could capture)')
+    }
   }
   if (r.receives !== undefined && r.receives !== null) {
     const c = r.receives as { where?: unknown }
@@ -186,6 +211,18 @@ export function checkConnectors(raws: RawConnector[], serverVersion: string): st
           `${a.file} and ${b.file} (provider "${id}") receive the same events: give them a shared receives.where key with disjoint values`,
         )
   }
+
+  // D33: an integration name is one endpoint's `integration`: two connectors offering it would leave the endpoint's verify ambiguous.
+  const byIntegration = new Map<string, RawConnector[]>()
+  for (const r of named)
+    if (Array.isArray(r.inbound))
+      for (const name of new Set(r.inbound.map((p) => p.name)))
+        byIntegration.set(name, [...(byIntegration.get(name) ?? []), r])
+  for (const [name, group] of byIntegration)
+    for (const [a, b] of pairs(group))
+      out.push(
+        `${a.file} and ${b.file} both offer the integration "${name}": an integration name is unique in one instance, so rename it in one of them`,
+      )
 
   const byClass = new Map<string, RawConnector[]>()
   for (const r of named)
