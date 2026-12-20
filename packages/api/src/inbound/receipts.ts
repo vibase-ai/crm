@@ -28,7 +28,7 @@ export type ReceiptOutcome = { duplicate: false; receipt: InboundWebhookRecord }
  * The receipt write program ([[API1087]] D10, D12; invariant 5): the only creator of an `inbound_webhooks` row. One unit inserts the row with `ON CONFLICT DO NOTHING` on the partial unique index of
  * `(endpoint_id, provider_event_id)` (invariant 3: a lost race inserts nothing and raises nothing) and emits `inbound_webhook.received`, which is gated on that insert having applied, so a duplicate
  * writes neither a row nor an event and the program answers `{ duplicate: true }`. The row and the event are attributed to the endpoint's managed agent (D4), whatever the caller's own actor, and the endpoint's
- * NAME is read from the live endpoint in the plan, never taken from the caller. An unknown or deleted endpoint is `404`. No operation reaches this program in [[API1091]]: the ingress (#1096) calls it.
+ * NAME is read from the live endpoint in the plan, never taken from the caller. An unknown or deleted endpoint is `404`. No operation reaches this program: the ingress (`ingress.ts`, [[API1096]]) calls it, after it has put the two objects.
  */
 export function recordReceiptOperation(env: PreparedEnv, input: ReceiptInput): PreparedOperation<ReceiptOutcome> {
   const id = canonicalId(inboundWebhooks, input.id)

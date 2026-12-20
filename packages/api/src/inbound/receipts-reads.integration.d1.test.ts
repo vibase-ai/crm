@@ -138,7 +138,7 @@ describe('3. list and get (D12)', () => {
     expect(refusal(await k.owner('GET', `${PATH}/nope`, undefined, READ_METADATA))).toEqual([404, 'not_found'])
   })
 
-  it('no operation creates a receipt: the write program is reached only by the ingress (one assertion; #1096 replaces it)', async () => {
+  it('no operation creates a receipt: the write program is reached only by the ingress, which is a route and not an operation ([[API1096]])', async () => {
     const r = await k.owner('POST', PATH, {}, [...READ, ...WRITE])
     expect([404, 405]).toContain(r.status)
   })

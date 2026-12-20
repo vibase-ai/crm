@@ -1,5 +1,5 @@
 // Test-only: never import from non-test code. The harness of the inbound webhook receipt suites ([[API1091]]): the D1 engine, an in-memory object store, the real REST app on a registry built the way composition builds it (`createVibaseRegistry`),
-// callers with explicit token scopes, and `receive`, the seam that stands in for the ingress of #1096: it puts the body and headers objects in the store and then runs the receipt write program, as that route will.
+// callers with explicit token scopes, and `receive`, a seam that does what the ingress ([[API1096]]) does for one delivery without a request: it puts the body and headers objects in the store and then runs the receipt write program.
 import { uuidv7 } from '@vibase/storage'
 import { receiptKeys, recordReceiptOperation, type ReceiptOutcome } from '../inbound/receipts.js'
 import { memoryObjectStore, type ObjectStore } from '../objects/store.js'

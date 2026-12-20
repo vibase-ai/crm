@@ -29,6 +29,6 @@ export interface InboundSecretsPort {
   newest(a: { endpointId: string }): Promise<StoredInboundSecret | null>
   /** `secret_set_at` of a page of endpoints in ONE read: the newest `created_at` of each, absent from the answer for an endpoint with no secret. */
   setAt(a: { endpointIds: string[] }): Promise<Record<string, string>>
-  /** The secrets that verify a request at `now`: the newest first, then the one before it while `now` is under 24 hours past the newest's `created_at`; empty with none. Dormant here; the ingress ([[API1091]]) reads it. */
+  /** The secrets that verify a request at `now`: the newest first, then the one before it while `now` is under 24 hours past the newest's `created_at`; empty with none. The ingress ([[API1096]]) reads it. */
   verification(a: { endpointId: string; now: string }): Promise<StoredInboundSecret[]>
 }

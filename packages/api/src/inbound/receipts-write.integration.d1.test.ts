@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { openReceiptsKit, type ReceiptsKit } from '../test/receipts-kit.js'
 
-// [[API1091]] D10, D12 (invariant 5 and 3): the receipt write program. Reached by no operation in this cycle (#1096's ingress calls it); the kit's `receive` stands in for that route.
+// [[API1091]] D10, D12 (invariant 5 and 3): the receipt write program. No operation reaches it; the ingress ([[API1096]], `ingress.ts`) calls it, and the kit's `receive` is a seam that runs it the way the ingress does, for the receipt suites that need no request.
 let k: ReceiptsKit
 beforeAll(async () => {
   k = await openReceiptsKit()
@@ -109,8 +109,12 @@ describe('the write program (D10, D12)', () => {
     const ep = await k.endpoint('github')
     const del = await k.owner('DELETE', `/meta/v1/inbound-endpoints/one?id=${ep.id}`)
     expect(del.status).toBe(204)
-    await expect(k.receive(ep.id)).rejects.toThrow()
-    await expect(k.receive('0190b2c4-0000-7000-8000-00000000dead')).rejects.toThrow()
+    // [[API1096]]: the ingress answers this refusal as `404 not_found`, so the code is pinned, not a loose throw.
+    await expect(k.receive(ep.id)).rejects.toMatchObject({ status: 404, code: 'not_found' })
+    await expect(k.receive('0190b2c4-0000-7000-8000-00000000dead')).rejects.toMatchObject({
+      status: 404,
+      code: 'not_found',
+    })
     expect(await receipts()).toHaveLength(0)
   })
 })

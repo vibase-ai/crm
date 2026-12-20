@@ -5,6 +5,7 @@ import { inboundSecretStore, openControlDb, webhookStore, type D1Like } from '@v
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { openToken } from '../connections/credentials.js'
 import type { InboundSecretsPort } from '../inbound/port.js'
+import type { ObjectStore } from '../objects/store.js'
 import { createVibaseRegistry } from '../operations.js'
 import { createApp } from '../rest/app.js'
 import type { WebhooksRuntime } from '../webhooks/config.js'
@@ -64,7 +65,13 @@ export const HMAC = {
 }
 
 export async function openInboundKit(
-  opts: { key?: Uint8Array | null; version?: number; clock?: () => Date; withPort?: boolean } = {},
+  opts: {
+    key?: Uint8Array | null
+    version?: number
+    clock?: () => Date
+    withPort?: boolean
+    objects?: ObjectStore
+  } = {},
 ): Promise<InboundKit> {
   const e = await openD1Engine()
   const local: LocalD1 = await openLocalD1(['control'], { control: ['control'] })
@@ -93,6 +100,7 @@ export async function openInboundKit(
       userAuthenticator: fakeUserAuthenticator(),
       clock,
       newId: () => uuidv7(clock()),
+      ...(opts.objects ? { objects: opts.objects } : {}),
     })
   const read = async (db: D1Like, sqlText: string, binds: unknown[]) =>
     ((

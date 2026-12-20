@@ -1,6 +1,6 @@
 // The R2 layout of a receipt ([[API1091]] D11, invariant 6): the body bytes exactly as received and the request headers (`headers.json`, minus `authorization`, `cookie` and `proxy-authorization`) are two objects under one prefix, which the
 // row keeps as `storage_key` (never a record field, never in an event). The prefix names the organisation, the endpoint and the receipt, so an endpoint's objects can be listed and no key is guessable from a name. One module owns the layout:
-// the ingress (#1096) writes it, `content` and `delete_body` read and delete it, and capture's erasure (#1092) deletes it.
+// the ingress (`ingress.ts`, [[API1096]]) writes it, `content` and `delete_body` read and delete it, and capture's erasure (#1092) deletes it.
 
 /** The prefix of one receipt's objects: `orgs/<org>/inbound/<endpoint id>/<receipt id>`. */
 export function receiptStorageKey(organizationId: string, endpointId: string, receiptId: string): string {
