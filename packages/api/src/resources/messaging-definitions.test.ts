@@ -41,6 +41,8 @@ describe('messaging definitions (CORE25 C1)', () => {
       'files:read',
       'forms:read',
       'forms:write',
+      'inbound_endpoints:read',
+      'inbound_endpoints:write',
       'interactions:read',
       'interactions:write',
       'invitations:read',

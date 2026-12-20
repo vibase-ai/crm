@@ -30,7 +30,12 @@ import {
   toRecord,
   updateOperation,
 } from '../storage/crud.js'
-import { definePreparedResource, type Conflict, type PreparedEnv } from '../storage/definition.js'
+import {
+  definePreparedResource,
+  type Conflict,
+  type PreparedEnv,
+  type PreparedResource,
+} from '../storage/definition.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 import { canonicalId, prepareCreate, prepareUpdate } from '../storage/prepare.js'
 import { withColumnSorts } from '../storage/sorts.js'
@@ -436,8 +441,17 @@ function withChildWrites<T>(
  * alone and emits nothing ([[CHN423]] P5). The agent stays in `agents.list` and `agents.get`, and `agents.update` refuses to re-enable it.
  */
 export function deleteFormOperation(env: PreparedEnv, rawId: string): PreparedOperation<void> {
-  const inner = deleteOperation(forms, env, rawId)
-  const id = canonicalId(forms, rawId)
+  return deleteWithManagedAgent(forms, env, rawId)
+}
+
+/** The delete of a resource that owns a managed agent principal, `forms` and `inbound_endpoints` ([[API1090]] D4): one splice, the owner's soft delete plus the agent's disabling and its `agent.updated`. */
+export function deleteWithManagedAgent(
+  def: PreparedResource,
+  env: PreparedEnv,
+  rawId: string,
+): PreparedOperation<void> {
+  const inner = deleteOperation(def, env, rawId)
+  const id = canonicalId(def, rawId)
   const agentEventId = env.newId()
   const at = codecs.timestamp.write(env.now)
   return defineOperation<void>({

@@ -513,6 +513,30 @@ export const CATALOG: Catalog = {
           "The visitor check a submission must pass: 'none' (no check; the honeypot, origin allow-list, blocklist and rate limits still apply) or 'turnstile' (Cloudflare Turnstile). Existing forms keep 'turnstile'; a new form defaults to 'none'.",
       },
     },
+    inbound_endpoints: {
+      label: 'Inbound endpoints',
+      description:
+        "An address a provider's webhook posts to: its name, the public id in its URL, how a request is verified and where the provider puts its event id. Each endpoint is also an agent (the row of agents with the same id) that every receipt is attributed to; it holds no scopes and no credential. Set up by an owner or by an agent granted inbound_endpoints:write; deleted endpoints stay as history, their public id is never reused and their name may be taken again. Nothing receives on an endpoint until the ingress route exists.",
+      columns: {
+        name: "The endpoint's name: a lower-case letter, then lower-case letters, digits and hyphens (at most 40); unique among live endpoints, never changed. Also the name of its agent.",
+        public_id:
+          'The id in the endpoint URL: inb_ and 26 lowercase base32 characters, minted by Vibase, never changed (a rotated URL gets a new one) and never reused. For a scheme none endpoint it is the only credential.',
+        scheme:
+          "How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check) or 'integration' (a connector's own check).",
+        signature_header: 'The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise.',
+        signature_encoding: 'How an hmac signature is encoded, hex or base64; null for the other schemes.',
+        signature_prefix: "Text the hmac header value starts with before the signature (GitHub's sha256=), or null.",
+        event_id_header:
+          "The request header that carries the provider's event id, or null; at most one of this and event_id_field.",
+        event_id_field:
+          "The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null.",
+        agent_id: "The endpoint's agent principal: the same id as the endpoint.",
+        integration: 'The connector preset the endpoint was made from, or null.',
+        previous_public_id:
+          'The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null otherwise.',
+        previous_public_id_until: 'When previous_public_id stops being accepted; null with it.',
+      },
+    },
     form_allowed_origins: {
       label: 'Form allowed origins',
       description:

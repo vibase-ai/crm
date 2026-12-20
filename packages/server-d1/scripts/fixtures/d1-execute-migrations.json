@@ -39,6 +39,9 @@
       },
       {
         "name": "0013_form_submission_kind.sql"
+      },
+      {
+        "name": "0014_inbound_endpoints.sql"
       }
     ],
     "success": true,

@@ -3112,6 +3112,162 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "inbound_endpoint.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A inbound_endpoint record was created. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "inbound_endpoint.created";
+                        /** @enum {string} */
+                        resource_type: "inbound_endpoint";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: null;
+                        after: components["schemas"]["event_image.inbound_endpoint"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "inbound_endpoint.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A inbound_endpoint record was deleted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "inbound_endpoint.deleted";
+                        /** @enum {string} */
+                        resource_type: "inbound_endpoint";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.inbound_endpoint"] | null;
+                        after: null;
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "inbound_endpoint.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A inbound_endpoint record was updated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        type: "inbound_endpoint.updated";
+                        /** @enum {string} */
+                        resource_type: "inbound_endpoint";
+                        /** Format: uuid */
+                        resource_id: string;
+                        /** Format: uuid */
+                        actor_id: string;
+                        before: components["schemas"]["event_image.inbound_endpoint"] | null;
+                        after: components["schemas"]["event_image.inbound_endpoint"];
+                        created_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Any 2xx answer acknowledges the delivery. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "thread.created": {
         parameters: {
             query?: never;
@@ -4378,6 +4534,53 @@ export interface components {
             /**
              * Format: uuid
              * @description The owner who created the form.
+             */
+            created_by: string;
+            created_at: string;
+            updated_at: string;
+        };
+        "event_image.inbound_endpoint": {
+            /**
+             * Format: uuid
+             * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+             */
+            id: string;
+            /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+            name: string;
+            /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+            public_id: string;
+            /**
+             * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+             * @enum {string}
+             */
+            scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+            /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+            signature_header: string | null;
+            /**
+             * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+             * @enum {string|null}
+             */
+            signature_encoding: "hex" | "base64" | null;
+            /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+            signature_prefix: string | null;
+            /** @description The request header that carries the provider's event id, or null. */
+            event_id_header: string | null;
+            /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+            event_id_field: string | null;
+            /**
+             * Format: uuid
+             * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+             */
+            agent_id: string;
+            /** @description The connector preset the endpoint was made from; null until presets exist. */
+            integration: string | null;
+            /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+            previous_public_id: string | null;
+            /** @description When previous_public_id stops being accepted; null with it. */
+            previous_public_id_until: string | null;
+            /**
+             * Format: uuid
+             * @description Who created the endpoint.
              */
             created_by: string;
             created_at: string;
@@ -9441,6 +9644,58 @@ export interface paths {
         patch: operations["forms.update"];
         trace?: never;
     };
+    "/meta/v1/inbound-endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List inbound_endpoints
+         * @description The workspace inbound endpoints: name, public id, verification scheme and its fields, and the event-id location. Filter by name or scheme. Example: vibase inbound-endpoints list --scheme hmac
+         */
+        get: operations["inbound_endpoints.list"];
+        put?: never;
+        /**
+         * Create a inbound_endpoint
+         * @description Create an inbound endpoint and its agent. The public id is minted and returned; name must be unique among live endpoints (409 inbound_endpoint_name_exists). scheme is hmac (signature_header and signature_encoding, optional signature_prefix), hmac_timestamped (signature_header), standard_webhooks or none (no signature field: the public id is the only credential); event_id_header or event_id_field (at most one) says where the provider puts its event id. Example: vibase inbound-endpoints create --name github --scheme hmac --signature-header X-Hub-Signature-256 --signature-encoding hex --signature-prefix sha256= --event-id-header X-GitHub-Delivery
+         */
+        post: operations["inbound_endpoints.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/inbound-endpoints/one": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a inbound_endpoint
+         * @description One inbound endpoint, by id or by name (exactly one of the two). 404 for an unknown or deleted endpoint. Example: vibase inbound-endpoints get --name github
+         */
+        get: operations["inbound_endpoints.get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a inbound_endpoint
+         * @description Delete an endpoint, by id or by name (exactly one of the two): a soft delete (its public id is never reused, its name may be taken again) that also disables its agent (an agent.updated event before inbound_endpoint.deleted; the agent stays listed and can never be re-enabled). 404 for an unknown or already deleted endpoint. Example: vibase inbound-endpoints delete --name github
+         */
+        delete: operations["inbound_endpoints.delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a inbound_endpoint
+         * @description Change an endpoint, by id or by name (exactly one of the two): its scheme, signature fields and event-id location; never its name or public id. The merged endpoint must still be valid for its scheme (clear a field a new scheme does not use with null). At least one field. Example: vibase inbound-endpoints update --name github --event-id-field data.id
+         */
+        patch: operations["inbound_endpoints.update"];
+        trace?: never;
+    };
     "/meta/v1/connections/authorize": {
         parameters: {
             query?: never;
@@ -9571,7 +9826,7 @@ export interface paths {
         head?: never;
         /**
          * Update a agent
-         * @description Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. 409 agent_reserved for the reserved deploy agent (its record shows reserved: 'deploy'): nobody can update it. Example: vibase agents update <id> --disabled true
+         * @description Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead; 409 endpoint_principal for the agent of an inbound endpoint (live or deleted), likewise. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. 409 agent_reserved for the reserved deploy agent (its record shows reserved: 'deploy'): nobody can update it. Example: vibase agents update <id> --disabled true
          */
         patch: operations["agents.update"];
         trace?: never;
@@ -9622,7 +9877,7 @@ export interface paths {
         put?: never;
         /**
          * Issue an API key for an agent; the key is shown once
-         * @description The key is returned once and never again. Issuing it is recorded in the audit log, not in the event feed: read it with audit.list (audit:read). 409 form_principal for the agent of a form (live or deleted): a form's agent holds no key; change the form instead. 409 delegated_agent for a delegated agent (live or disabled): it acts through its member's OAuth grant, so create an agent of its own to hold a key.
+         * @description The key is returned once and never again. Issuing it is recorded in the audit log, not in the event feed: read it with audit.list (audit:read). 409 form_principal for the agent of a form (live or deleted): a form's agent holds no key; change the form instead. 409 endpoint_principal for the agent of an inbound endpoint (live or deleted), likewise. 409 delegated_agent for a delegated agent (live or disabled): it acts through its member's OAuth grant, so create an agent of its own to hold a key.
          */
         post: operations["api_keys.create"];
         delete?: never;
@@ -9683,7 +9938,7 @@ export interface paths {
         put?: never;
         /**
          * Invite someone to the workspace; the link is emailed or shown once
-         * @description Human only (owners). Creates an invitation for an email address with a role (owner, member or agent) that expires in 7 days, and either emails the link (delivery email, the default when the deployment has email configured; the answer has no url) or returns it once (delivery link, the default otherwise): the token in the link is never stored or shown again. Delivery email while email is not configured answers 501 email_not_configured; when the message cannot be sent the invitation is revoked and the answer is 502 email_send_failed (retry, or use delivery link); if that revoke also fails the invitation stays pending, inert, until it expires or an owner revokes it, and a retry answers 409 invitation_exists. One live invitation per address: a second answers 409 invitation_exists (revoke the first). An agent invitation names an existing agent with agent_id (which implies role agent; another role beside it answers 400 validation_error, and role agent without it answers 400 agent_id_required): the agent must exist (404 not_found) and may not be a form agent (409 form_principal), a delegated agent (409 delegated_agent), a disabled agent (409 agent_disabled), the reserved deploy agent (409 agent_reserved) or one that already has a sign-in account (409 agent_has_account). Creating one revokes the other live invitations of that agent; a live invitation for the same address that is not for this agent answers 409 invitation_exists. The link is inert until sign-up accepts invitations. Answers 501 provider_not_configured when the deployment has no built-in auth provider.
+         * @description Human only (owners). Creates an invitation for an email address with a role (owner, member or agent) that expires in 7 days, and either emails the link (delivery email, the default when the deployment has email configured; the answer has no url) or returns it once (delivery link, the default otherwise): the token in the link is never stored or shown again. Delivery email while email is not configured answers 501 email_not_configured; when the message cannot be sent the invitation is revoked and the answer is 502 email_send_failed (retry, or use delivery link); if that revoke also fails the invitation stays pending, inert, until it expires or an owner revokes it, and a retry answers 409 invitation_exists. One live invitation per address: a second answers 409 invitation_exists (revoke the first). An agent invitation names an existing agent with agent_id (which implies role agent; another role beside it answers 400 validation_error, and role agent without it answers 400 agent_id_required): the agent must exist (404 not_found) and may not be a form agent (409 form_principal), an inbound endpoint agent (409 endpoint_principal), a delegated agent (409 delegated_agent), a disabled agent (409 agent_disabled), the reserved deploy agent (409 agent_reserved) or one that already has a sign-in account (409 agent_has_account). Creating one revokes the other live invitations of that agent; a live invitation for the same address that is not for this agent answers 409 invitation_exists. The link is inert until sign-up accepts invitations. Answers 501 provider_not_configured when the deployment has no built-in auth provider.
          */
         post: operations["invitations.create"];
         delete?: never;
@@ -11748,6 +12003,401 @@ export interface operations {
                         /**
                          * Format: uuid
                          * @description The owner who created the form.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.list": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: pass the next_cursor of the previous page back unchanged. With sort it must come from a page with the same sort and order; without sort it is the id of the last record. */
+                after?: string;
+                limit?: number;
+                /** @description Filter by id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send id=eq.<value> for a literal. */
+                id?: string | string[];
+                /** @description Filter by name (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: name=ilike.*acme*. A range is two conditions: name=gte.a&name=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send name=eq.<value> for a literal. */
+                name?: string | string[];
+                /** @description Filter by public_id (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: public_id=ilike.*acme*. A range is two conditions: public_id=gte.a&public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send public_id=eq.<value> for a literal. */
+                public_id?: string | string[];
+                /** @description Filter by scheme (text). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, like, ilike. Example: scheme=ilike.*acme*. A range is two conditions: scheme=gte.a&scheme=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send scheme=eq.<value> for a literal. */
+                scheme?: string | string[];
+                /** @description Filter by signature_header (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: signature_header=ilike.*acme*. A range is two conditions: signature_header=gte.a&signature_header=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send signature_header=eq.<value> for a literal. */
+                signature_header?: string | string[];
+                /** @description Filter by signature_encoding (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: signature_encoding=ilike.*acme*. A range is two conditions: signature_encoding=gte.a&signature_encoding=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send signature_encoding=eq.<value> for a literal. */
+                signature_encoding?: string | string[];
+                /** @description Filter by signature_prefix (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: signature_prefix=ilike.*acme*. A range is two conditions: signature_prefix=gte.a&signature_prefix=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send signature_prefix=eq.<value> for a literal. */
+                signature_prefix?: string | string[];
+                /** @description Filter by event_id_header (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: event_id_header=ilike.*acme*. A range is two conditions: event_id_header=gte.a&event_id_header=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send event_id_header=eq.<value> for a literal. */
+                event_id_header?: string | string[];
+                /** @description Filter by event_id_field (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: event_id_field=ilike.*acme*. A range is two conditions: event_id_field=gte.a&event_id_field=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send event_id_field=eq.<value> for a literal. */
+                event_id_field?: string | string[];
+                /** @description Filter by agent_id (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: agent_id=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send agent_id=eq.<value> for a literal. */
+                agent_id?: string | string[];
+                /** @description Filter by integration (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: integration=ilike.*acme*. A range is two conditions: integration=gte.a&integration=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send integration=eq.<value> for a literal. */
+                integration?: string | string[];
+                /** @description Filter by previous_public_id (text, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is, like, ilike. Example: previous_public_id=ilike.*acme*. A range is two conditions: previous_public_id=gte.a&previous_public_id=lt.n. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. Patterns: * is the wildcard; like is case-sensitive, ilike folds ASCII case only. Comparison is by byte order. A value that starts with not. or an operator name and a dot is read as an operator: send previous_public_id=eq.<value> for a literal. */
+                previous_public_id?: string | string[];
+                /** @description Filter by previous_public_id_until (timestamp, can be null). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in, is. Example: previous_public_id_until=gte.2026-11-01. A range is two conditions: previous_public_id_until=gte.2026-11-01&previous_public_id_until=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send previous_public_id_until=eq.<value> for a literal. */
+                previous_public_id_until?: string | string[];
+                /** @description Filter by created_by (uuid). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, in. Example: created_by=in.(<uuid>,<uuid>). Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value that starts with not. or an operator name and a dot is read as an operator: send created_by=eq.<value> for a literal. */
+                created_by?: string | string[];
+                /** @description Filter by created_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: created_at=gte.2026-11-01. A range is two conditions: created_at=gte.2026-11-01&created_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send created_at=eq.<value> for a literal. */
+                created_at?: string | string[];
+                /** @description Filter by updated_at (timestamp). A bare value means equals; otherwise [not.]<operator>.<value>. Repeat the parameter up to 4 times to combine conditions on the field; they AND together and with the other filters. Operators: eq, neq, gt, gte, lt, lte, in. Example: updated_at=gte.2026-11-01. A range is two conditions: updated_at=gte.2026-11-01&updated_at=lt.2026-12-01. Comparisons, neq and not. never match a null value; is.null does. neq, not., like and ilike read every live row of the organisation, whatever the index. A value is a date (midnight UTC) or an ISO 8601 date-time with an offset. A value that starts with not. or an operator name and a dot is read as an operator: send updated_at=eq.<value> for a literal. */
+                updated_at?: string | string[];
+                /** @description Sort by id or created_at or updated_at or name. Stored columns need only this list's read scope; derived fields need the scopes that show them. null sorts as the lowest value: first in asc, last in desc. Ties break on id in the same direction. Newest first: sort=created_at&order=desc; for mail use sort=occurred_at&order=desc. Without sort the list is in ascending id order with UUID cursors. Paging is by keyset, not a snapshot: values can rise between pages (or fall), so a record may repeat in asc or be missed in desc. In descending mail date order, newly arrived mail ahead of the cursor is not seen; backfilled older mail behind it is. A complete walk uses the default order. An incremental walk also uses the default ascending id order. Mail created_at uses a temporary sort over the workspace's rows; id is indexed and follows capture order. */
+                sort?: "id" | "created_at" | "updated_at" | "name";
+                /** @description Sort direction: asc (default) or desc. Needs sort. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /**
+                             * Format: uuid
+                             * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+                             */
+                            id: string;
+                            /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+                            name: string;
+                            /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+                            public_id: string;
+                            /**
+                             * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+                             * @enum {string}
+                             */
+                            scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+                            /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+                            signature_header: string | null;
+                            /**
+                             * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+                             * @enum {string|null}
+                             */
+                            signature_encoding: "hex" | "base64" | null;
+                            /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+                            signature_prefix: string | null;
+                            /** @description The request header that carries the provider's event id, or null. */
+                            event_id_header: string | null;
+                            /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+                            event_id_field: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+                             */
+                            agent_id: string;
+                            /** @description The connector preset the endpoint was made from; null until presets exist. */
+                            integration: string | null;
+                            /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+                            previous_public_id: string | null;
+                            /** @description When previous_public_id stops being accepted; null with it. */
+                            previous_public_id_until: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Who created the endpoint.
+                             */
+                            created_by: string;
+                            created_at: string;
+                            updated_at: string;
+                        }[];
+                        /** @description Opaque cursor for the next page, or null at the end. Pass it back as after, with the same sort and order. */
+                        next_cursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The endpoint name: a lower-case letter, then lower-case letters, digits and hyphens (at most 40); unique among live endpoints. Never changes. */
+                    name: string;
+                    /**
+                     * @description How a request is verified: 'hmac' (needs signature_header and signature_encoding; signature_prefix optional), 'hmac_timestamped' (needs signature_header; none of the encoding or prefix), 'standard_webhooks' (no signature field) or 'none' (no signature field; the public id in the URL is the only credential).
+                     * @enum {string}
+                     */
+                    scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none";
+                    /**
+                     * @description The header that carries the signature (hmac, hmac_timestamped).
+                     * @default null
+                     */
+                    signature_header?: string | null;
+                    /**
+                     * @description hex or base64 (hmac only).
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    signature_encoding?: "hex" | "base64" | null;
+                    /**
+                     * @description Text before the signature in the header value, such as 'sha256=' (hmac only).
+                     * @default null
+                     */
+                    signature_prefix?: string | null;
+                    /**
+                     * @description The header that carries the provider's event id; at most one of event_id_header and event_id_field.
+                     * @default null
+                     */
+                    event_id_header?: string | null;
+                    /**
+                     * @description The JSON path of the provider's event id in the body, at most 3 dotted segments; at most one of event_id_header and event_id_field.
+                     * @default null
+                     */
+                    event_id_field?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+                         */
+                        id: string;
+                        /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+                        name: string;
+                        /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+                        public_id: string;
+                        /**
+                         * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+                         * @enum {string}
+                         */
+                        scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+                        /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+                        signature_header: string | null;
+                        /**
+                         * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+                         * @enum {string|null}
+                         */
+                        signature_encoding: "hex" | "base64" | null;
+                        /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+                        signature_prefix: string | null;
+                        /** @description The request header that carries the provider's event id, or null. */
+                        event_id_header: string | null;
+                        /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+                        event_id_field: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+                         */
+                        agent_id: string;
+                        /** @description The connector preset the endpoint was made from; null until presets exist. */
+                        integration: string | null;
+                        /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+                        previous_public_id: string | null;
+                        /** @description When previous_public_id stops being accepted; null with it. */
+                        previous_public_id_until: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Who created the endpoint.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.get": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+                         */
+                        id: string;
+                        /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+                        name: string;
+                        /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+                        public_id: string;
+                        /**
+                         * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+                         * @enum {string}
+                         */
+                        scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+                        /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+                        signature_header: string | null;
+                        /**
+                         * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+                         * @enum {string|null}
+                         */
+                        signature_encoding: "hex" | "base64" | null;
+                        /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+                        signature_prefix: string | null;
+                        /** @description The request header that carries the provider's event id, or null. */
+                        event_id_header: string | null;
+                        /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+                        event_id_field: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+                         */
+                        agent_id: string;
+                        /** @description The connector preset the endpoint was made from; null until presets exist. */
+                        integration: string | null;
+                        /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+                        previous_public_id: string | null;
+                        /** @description When previous_public_id stops being accepted; null with it. */
+                        previous_public_id_until: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Who created the endpoint.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.delete": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "inbound_endpoints.update": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description How a request is verified: 'hmac' (needs signature_header and signature_encoding; signature_prefix optional), 'hmac_timestamped' (needs signature_header; none of the encoding or prefix), 'standard_webhooks' (no signature field) or 'none' (no signature field; the public id in the URL is the only credential).
+                     * @enum {string}
+                     */
+                    scheme?: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none";
+                    signature_header?: string | null;
+                    /** @enum {string|null} */
+                    signature_encoding?: "hex" | "base64" | null;
+                    signature_prefix?: string | null;
+                    event_id_header?: string | null;
+                    event_id_field?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+                         */
+                        id: string;
+                        /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+                        name: string;
+                        /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+                        public_id: string;
+                        /**
+                         * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+                         * @enum {string}
+                         */
+                        scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+                        /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+                        signature_header: string | null;
+                        /**
+                         * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+                         * @enum {string|null}
+                         */
+                        signature_encoding: "hex" | "base64" | null;
+                        /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+                        signature_prefix: string | null;
+                        /** @description The request header that carries the provider's event id, or null. */
+                        event_id_header: string | null;
+                        /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+                        event_id_field: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+                         */
+                        agent_id: string;
+                        /** @description The connector preset the endpoint was made from; null until presets exist. */
+                        integration: string | null;
+                        /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+                        previous_public_id: string | null;
+                        /** @description When previous_public_id stops being accepted; null with it. */
+                        previous_public_id_until: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Who created the endpoint.
                          */
                         created_by: string;
                         created_at: string;
@@ -14394,6 +15044,53 @@ export type BuiltInOperations = {
     scope: 'contacts:write'
     paginated: false
   }
+  'inbound_endpoints.create': {
+    namespace: 'inboundEndpoints'
+    method: 'create'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.create']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.create'], 201>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
+  'inbound_endpoints.delete': {
+    namespace: 'inboundEndpoints'
+    method: 'delete'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.delete']>
+    result: undefined
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
+  'inbound_endpoints.get': {
+    namespace: 'inboundEndpoints'
+    method: 'get'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.get']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.get'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:read'
+    paginated: false
+  }
+  'inbound_endpoints.list': {
+    namespace: 'inboundEndpoints'
+    method: 'list'
+    args: WithFilters<ArgsOf<MetaDocument.operations['inbound_endpoints.list']>, { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'scheme': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'signature_header': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'signature_encoding': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'signature_prefix': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'event_id_header': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'event_id_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'agent_id': ['uuid', 'eq' | 'neq' | 'in']; 'integration': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'previous_public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'previous_public_id_until': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }>
+    filters: { 'id': ['uuid', 'eq' | 'neq' | 'in']; 'name': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'scheme': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'like' | 'ilike']; 'signature_header': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'signature_encoding': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'signature_prefix': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'event_id_header': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'event_id_field': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'agent_id': ['uuid', 'eq' | 'neq' | 'in']; 'integration': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'previous_public_id': ['text', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'like' | 'ilike']; 'previous_public_id_until': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is']; 'created_by': ['uuid', 'eq' | 'neq' | 'in']; 'created_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in']; 'updated_at': ['timestamp', 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in'] }
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.list'], 200>
+    item: ItemOf<ResultOf<MetaDocument.operations['inbound_endpoints.list'], 200>>
+    proposable: false
+    scope: 'inbound_endpoints:read'
+    paginated: true
+  }
+  'inbound_endpoints.update': {
+    namespace: 'inboundEndpoints'
+    method: 'update'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.update']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.update'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
   'interactions.create': {
     namespace: 'interactions'
     method: 'create'
@@ -15023,6 +15720,9 @@ export type BuiltInEvents = {
   'identity.created': ApiDocument.webhooks['identity.created']['post']['requestBody']['content']['application/json']
   'identity.deleted': ApiDocument.webhooks['identity.deleted']['post']['requestBody']['content']['application/json']
   'identity.updated': ApiDocument.webhooks['identity.updated']['post']['requestBody']['content']['application/json']
+  'inbound_endpoint.created': ApiDocument.webhooks['inbound_endpoint.created']['post']['requestBody']['content']['application/json']
+  'inbound_endpoint.deleted': ApiDocument.webhooks['inbound_endpoint.deleted']['post']['requestBody']['content']['application/json']
+  'inbound_endpoint.updated': ApiDocument.webhooks['inbound_endpoint.updated']['post']['requestBody']['content']['application/json']
   'interaction.created': ApiDocument.webhooks['interaction.created']['post']['requestBody']['content']['application/json']
   'interaction.deleted': ApiDocument.webhooks['interaction.deleted']['post']['requestBody']['content']['application/json']
   'interaction.updated': ApiDocument.webhooks['interaction.updated']['post']['requestBody']['content']['application/json']
@@ -15083,6 +15783,9 @@ export type BuiltInEventsLists = {
   'identity.created': 'identities.list'
   'identity.deleted': 'identities.list'
   'identity.updated': 'identities.list'
+  'inbound_endpoint.created': 'inbound_endpoints.list'
+  'inbound_endpoint.deleted': 'inbound_endpoints.list'
+  'inbound_endpoint.updated': 'inbound_endpoints.list'
   'interaction.created': 'interactions.list'
   'interaction.deleted': 'interactions.list'
   'interaction.updated': 'interactions.list'

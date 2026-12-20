@@ -374,6 +374,29 @@ export interface FormsTable {
   /** The visitor check: `none` or `turnstile` (migration 0027). */
   challenge: 'none' | 'turnstile'
 }
+/**
+ * [[API1090]] D3, D4, D35: an inbound endpoint, the address a provider's webhook posts to. Its id is also its principal's (`agents.id`; `agent_id` repeats it, D4); `public_id` is minted by Vibase (`inb_` and 26 base32 characters).
+ * `scheme` is `integration` only for an endpoint that verifies by a connector's callback (D33, not made yet); `integration`, `previous_public_id` and `previous_public_id_until` belong to the later cycles (D33, D35). D1 only.
+ */
+export interface InboundEndpointsTable {
+  id: string
+  created_at: Timestamp
+  updated_at: Timestamp
+  created_by: string
+  deleted_at: NullableTimestamp
+  name: string
+  public_id: string
+  scheme: 'hmac' | 'hmac_timestamped' | 'standard_webhooks' | 'none' | 'integration'
+  signature_header: string | null
+  signature_encoding: 'hex' | 'base64' | null
+  signature_prefix: string | null
+  event_id_header: string | null
+  event_id_field: string | null
+  agent_id: string
+  integration: string | null
+  previous_public_id: string | null
+  previous_public_id_until: NullableTimestamp
+}
 /** [[CHN420]] D8: the browser origins a form accepts (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
 export interface FormAllowedOriginsTable {
   id: string
@@ -663,6 +686,7 @@ export interface StorageDatabase {
   connection_capture_labels: ConnectionCaptureLabelsTable
   blocked_senders: BlockedSendersTable
   forms: FormsTable
+  inbound_endpoints: InboundEndpointsTable
   form_allowed_origins: FormAllowedOriginsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_streams: ConnectionSyncStreamsTable
@@ -1019,6 +1043,25 @@ export const COLUMN_KINDS = {
     name_field: 'text',
     consent_text: 'text',
     challenge: 'text',
+  },
+  inbound_endpoints: {
+    id: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
+    created_by: 'uuid',
+    deleted_at: 'timestamp',
+    name: 'text',
+    public_id: 'text',
+    scheme: 'text',
+    signature_header: 'text',
+    signature_encoding: 'text',
+    signature_prefix: 'text',
+    event_id_header: 'text',
+    event_id_field: 'text',
+    agent_id: 'uuid',
+    integration: 'text',
+    previous_public_id: 'text',
+    previous_public_id_until: 'timestamp',
   },
   form_allowed_origins: {
     id: 'uuid',

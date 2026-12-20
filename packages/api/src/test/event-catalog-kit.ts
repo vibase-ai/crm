@@ -48,6 +48,7 @@ export const EXPECTED_CATALOG: Record<string, string[]> = {
   file: ['created'],
   form: CRUD,
   identity: CRUD,
+  inbound_endpoint: CRUD,
   interaction: CRUD,
   membership: CRUD,
   message: ['created'],

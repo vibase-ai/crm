@@ -85,6 +85,11 @@ const MATRIX: [resourceType: string, readScope: string | null, types: string[]][
   ['agent', 'agents:read', ['agent.created', 'agent.updated']],
   ['connection', 'connections:read', ['connection.created', 'connection.updated']],
   ['form', 'forms:read', ['form.created', 'form.updated', 'form.deleted']],
+  [
+    'inbound_endpoint',
+    'inbound_endpoints:read',
+    ['inbound_endpoint.created', 'inbound_endpoint.updated', 'inbound_endpoint.deleted'],
+  ],
   ['blocked_sender', 'blocked_senders:read', ['blocked_sender.created', 'blocked_sender.deleted']],
   ['erasure', 'contacts:read', ['erasure.created', 'erasure.updated']],
   ['membership', 'members:read', ['membership.created', 'membership.updated', 'membership.deleted']],

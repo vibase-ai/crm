@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { D1Like } from './binding.js'
 import {
   MIGRATIONS_DIR,
-  applyMigrations,
   buildMigrationPrefix,
   proveUpgrade,
   splitStatements,
@@ -263,7 +262,7 @@ describe('a database that applied the old 0008 converges on the same schema (D4,
       ['DB'],
       async ({ bindings }) => {
         const d1 = bindings.DB!
-        await applyMigrations(d1)
+        await buildMigrationPrefix(d1, MIGRATIONS_DIR, '0009_connection_sync_streams.sql')
         return {
           names: await tables(d1),
           sql: await streamsSql(d1),

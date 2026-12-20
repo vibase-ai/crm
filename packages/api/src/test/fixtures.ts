@@ -90,6 +90,14 @@ export const fixtures: Record<string, ContractFixture> = {
     deleteAlsoEmits: ['agent.updated'],
     actors: ['user'],
   },
+  // Inbound endpoints (API1090): agent-grantable scopes; get, update and delete name the row in a selector, not the path (1090.8); each create also creates the endpoint's agent principal.
+  inbound_endpoints: {
+    input: async () => ({ name: `contract-${randomUUID().slice(0, 8)}`, scheme: 'none' }),
+    patch: async () => ({ scheme: 'hmac_timestamped', signature_header: 'Stripe-Signature' }),
+    address: (id) => `/one?id=${id}`,
+    createAlsoEmits: ['agent.created'],
+    deleteAlsoEmits: ['agent.updated'],
+  },
   // Deals and pipelines (CORE130): a stage needs a pipeline and a deal needs a stage, created through the public API as prerequisites.
   pipelines: {
     input: async () => ({ name: `Contract pipeline ${randomUUID()}` }),

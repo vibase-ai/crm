@@ -3921,6 +3921,335 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": true,
     "filters": {}
   },
+  'inbound_endpoints.create': {
+    "namespace": "inboundEndpoints",
+    "method": "create",
+    "http": "POST",
+    "path": "/meta/v1/inbound-endpoints",
+    "fields": {
+      "name": "body",
+      "scheme": "body",
+      "signature_header": "body",
+      "signature_encoding": "body",
+      "signature_prefix": "body",
+      "event_id_header": "body",
+      "event_id_field": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.delete': {
+    "namespace": "inboundEndpoints",
+    "method": "delete",
+    "http": "DELETE",
+    "path": "/meta/v1/inbound-endpoints/one",
+    "fields": {
+      "id": "query",
+      "name": "query"
+    },
+    "body": false,
+    "output": "empty",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.get': {
+    "namespace": "inboundEndpoints",
+    "method": "get",
+    "http": "GET",
+    "path": "/meta/v1/inbound-endpoints/one",
+    "fields": {
+      "id": "query",
+      "name": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.list': {
+    "namespace": "inboundEndpoints",
+    "method": "list",
+    "http": "GET",
+    "path": "/meta/v1/inbound-endpoints",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "id": "query",
+      "name": "query",
+      "public_id": "query",
+      "scheme": "query",
+      "signature_header": "query",
+      "signature_encoding": "query",
+      "signature_prefix": "query",
+      "event_id_header": "query",
+      "event_id_field": "query",
+      "agent_id": "query",
+      "integration": "query",
+      "previous_public_id": "query",
+      "previous_public_id_until": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "name": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "public_id": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "scheme": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "signature_header": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "signature_encoding": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "signature_prefix": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "event_id_header": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "event_id_field": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "agent_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "integration": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "previous_public_id": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "previous_public_id_until": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      }
+    }
+  },
+  'inbound_endpoints.update': {
+    "namespace": "inboundEndpoints",
+    "method": "update",
+    "http": "PATCH",
+    "path": "/meta/v1/inbound-endpoints/one",
+    "fields": {
+      "id": "query",
+      "name": "query",
+      "scheme": "body",
+      "signature_header": "body",
+      "signature_encoding": "body",
+      "signature_prefix": "body",
+      "event_id_header": "body",
+      "event_id_field": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'interactions.create': {
     "namespace": "interactions",
     "method": "create",
@@ -6064,6 +6393,9 @@ export const workspaceEvents: EventTable<WorkspaceEvents, WorkspaceEventsLists> 
   'identity.created': { resource_type: 'identity', action: 'created', list: 'identities.list' },
   'identity.deleted': { resource_type: 'identity', action: 'deleted', list: 'identities.list' },
   'identity.updated': { resource_type: 'identity', action: 'updated', list: 'identities.list' },
+  'inbound_endpoint.created': { resource_type: 'inbound_endpoint', action: 'created', list: 'inbound_endpoints.list' },
+  'inbound_endpoint.deleted': { resource_type: 'inbound_endpoint', action: 'deleted', list: 'inbound_endpoints.list' },
+  'inbound_endpoint.updated': { resource_type: 'inbound_endpoint', action: 'updated', list: 'inbound_endpoints.list' },
   'interaction.created': { resource_type: 'interaction', action: 'created', list: 'interactions.list' },
   'interaction.deleted': { resource_type: 'interaction', action: 'deleted', list: 'interactions.list' },
   'interaction.updated': { resource_type: 'interaction', action: 'updated', list: 'interactions.list' },

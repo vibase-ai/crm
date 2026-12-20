@@ -58,6 +58,7 @@ describe('migrations manifest (D5)', () => {
       '0011_agent_reserved.sql',
       '0012_connection_connectors.sql',
       '0013_form_submission_kind.sql',
+      '0014_inbound_endpoints.sql',
     ])
   })
   it('catches one edited byte', () => {

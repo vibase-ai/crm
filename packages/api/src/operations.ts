@@ -38,6 +38,7 @@ import { threads } from './resources/threads.js'
 import { blockedSenders } from './resources/blocked-senders.js'
 import { calendarEvents } from './resources/calendar-events.js'
 import { forms } from './resources/forms.js'
+import { registerInboundEndpoints } from './resources/inbound-endpoints.js'
 import { memberships } from './resources/memberships.js'
 import { notes } from './resources/notes.js'
 import { pipelineStages } from './resources/pipeline-stages.js'
@@ -93,6 +94,7 @@ export function createVibaseRegistry(
   registry.registerResource(erasures)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
+  registerInboundEndpoints(registry)
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )

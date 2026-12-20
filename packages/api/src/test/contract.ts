@@ -43,6 +43,8 @@ export interface ContractFixture {
   make?: (kit: FixtureKit) => Promise<{ id: string }>
   /** Generic routes served by a hand-written operation; the "not generated" case skips them. */
   handwritten?: readonly CrudAction[]
+  /** [[API1090]] 1090.8: where a resource whose get, update and delete name the row in a selector (`?id=`) and not in the path puts it: the path after the resource's own, for an id. Default: `/${id}`. */
+  address?: (id: string) => string
   /** Default ['agent', 'user']. */
   actors?: readonly ContractActor[]
   /** Event types a create emits on the same resource id before the resource's own `<name>.created`, in order (a form's agent principal shares its id, [[CHN420]] D3). Default: none, so a create emits exactly one event. */
@@ -142,10 +144,15 @@ const METHOD: Record<CrudAction, string> = {
   update: 'PATCH',
   delete: 'DELETE',
 }
+/** The fixtures' `address` hooks by resource name, set when a suite starts: `pathOf` is module-level and needs them. */
+const ADDRESS = new Map<string, (id: string) => string>()
 const pathOf = (def: AnyResource, action: CrudAction, id = NO_SUCH): string =>
   fullPath({
     surface: def.surface,
-    path: action === 'list' || action === 'create' ? resourcePath(def) : `${resourcePath(def)}/${id}`,
+    path:
+      action === 'list' || action === 'create'
+        ? resourcePath(def)
+        : `${resourcePath(def)}${(ADDRESS.get(def.name) ?? ((x: string) => `/${x}`))(id)}`,
   })
 
 export function runContractSuite(opts: {
@@ -156,6 +163,7 @@ export function runContractSuite(opts: {
   backend: ContractBackend
 }): void {
   const { registry, fixtures, backend, checks = [] } = opts
+  for (const [name, fx] of Object.entries(fixtures)) if (fx.address) ADDRESS.set(name, fx.address)
 
   describe(`contract (${backend.name})`, () => {
     let session: ContractSession

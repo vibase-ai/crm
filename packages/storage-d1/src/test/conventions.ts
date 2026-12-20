@@ -796,6 +796,19 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
     reason: 'the public form id `frm_...`, a different shape with its own CHECK',
   },
   {
+    database: 'crm',
+    table: 'inbound_endpoints',
+    column: 'public_id',
+    reason: 'the public endpoint id `inb_...`, a different shape with its own CHECK ([[API1090]])',
+  },
+  {
+    database: 'crm',
+    table: 'inbound_endpoints',
+    column: 'previous_public_id',
+    reason:
+      'the endpoint public id it had before its last rotation, the same `inb_...` shape with its own CHECK ([[API1090]] D35)',
+  },
+  {
     database: 'control',
     table: 'control_audit',
     column: 'target_id',

@@ -65,6 +65,9 @@ export const SCOPE_POLICY: ScopePolicy = {
   // Webhook subscriptions ([[API7]] D2): integration plumbing, administered by owners and by the agent that owns one. Members never hold them (an endpoint may embed a token); no request_approval (a create answers a secret once).
   'webhooks:read': { member: false, agentGrantable: true },
   'webhooks:write': { member: false, agentGrantable: true },
+  // Inbound endpoints ([[API1090]] 1090.4, [[API1087]] D3): owners and the agents they grant, as webhooks; members never hold them, because under scheme `none` the endpoint's URL is its credential (D35) and `read` shows it. No request_approval (not proposable).
+  'inbound_endpoints:read': { member: false, agentGrantable: true },
+  'inbound_endpoints:write': { member: false, agentGrantable: true },
   // Schema discovery ([[API63]] D8): designing against the schema is expected agent work.
   'schema:read': { member: true, agentGrantable: true },
   // Administration ([[CORE3]] D8, D15): humans only. Members read; only owners write agents. On Clerk memberships are read-only (Clerk is the source of truth, [[CORE3]] D1);
