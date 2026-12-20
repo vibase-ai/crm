@@ -61,7 +61,9 @@
   // resources. `ratelimits` is not inherited by an env, so each env states its own, with namespace ids of its own (bindings sharing an id share counters across Workers). Needs wrangler 4.36 or later.
   "ratelimits": [
     { "name": "FORM_IP_LIMITER", "namespace_id": "432001", "simple": { "limit": 10, "period": 60 } },
-    { "name": "FORM_LIMITER", "namespace_id": "432002", "simple": { "limit": 60, "period": 60 } }
+    { "name": "FORM_LIMITER", "namespace_id": "432002", "simple": { "limit": 60, "period": 60 } },
+    // The inbound webhook route's rate limit ([[API1096]] D16): `POST /in/<public_id>` counts a request per public id (600 a minute) before any database read.
+    { "name": "INBOUND_LIMITER", "namespace_id": "1096001", "simple": { "limit": 600, "period": 60 } }
   ],
   // vars, d1_databases, r2_buckets, ratelimits and routes are not inherited by an env, so each env repeats what it needs (assets is inherited).
   "env": {
@@ -102,7 +104,8 @@
       ],
       "ratelimits": [
         { "name": "FORM_IP_LIMITER", "namespace_id": "432003", "simple": { "limit": 10, "period": 60 } },
-        { "name": "FORM_LIMITER", "namespace_id": "432004", "simple": { "limit": 60, "period": 60 } }
+        { "name": "FORM_LIMITER", "namespace_id": "432004", "simple": { "limit": 60, "period": 60 } },
+        { "name": "INBOUND_LIMITER", "namespace_id": "1096002", "simple": { "limit": 600, "period": 60 } }
       ],
       "workflows": [
         {

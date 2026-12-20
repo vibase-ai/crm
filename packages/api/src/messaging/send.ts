@@ -99,7 +99,7 @@ async function authorise(
   )
   // A connector's connection counts only when its connector is installed now and carries `email` (D21); the answer for anything else is today's code.
   const installed = planned.connector
-    ? connectors.find((i) => i.id === planned.connector!.connector && i.channels.includes('email'))
+    ? connectors.find((i) => i.id === planned.connector!.connector && i.channels?.includes('email'))
     : undefined
   const c = planned.google ?? (installed ? planned.connector : null)
   const connection = planned.google ? google : connector

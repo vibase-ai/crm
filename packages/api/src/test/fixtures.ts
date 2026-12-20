@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ContractFixture, FixtureKit } from './contract.js'
+import { receiptStorageKey } from '../inbound/receipt-keys.js'
 
 let erasureCount = 0
 
@@ -89,6 +90,34 @@ export const fixtures: Record<string, ContractFixture> = {
     updateAlsoEmits: ['agent.updated'],
     deleteAlsoEmits: ['agent.updated'],
     actors: ['user'],
+  },
+  // Inbound endpoints (API1090): agent-grantable scopes; get, update and delete name the row in a selector, not the path (1090.8); each create also creates the endpoint's agent principal.
+  inbound_endpoints: {
+    input: async () => ({ name: `contract-${randomUUID().slice(0, 8)}`, scheme: 'none' }),
+    patch: async () => ({ scheme: 'hmac_timestamped', signature_header: 'Stripe-Signature' }),
+    address: (id) => `/one?id=${id}`,
+    createAlsoEmits: ['agent.created'],
+    deleteAlsoEmits: ['agent.updated'],
+  },
+  // Inbound webhook receipts (API1091): read-only, no create; a row is what the ingress leaves, written through the receipt program as the endpoint's agent.
+  inbound_webhooks: {
+    async make(kit) {
+      const endpoint = await kit.post('/meta/v1/inbound-endpoints', {
+        name: `contract-${randomUUID().slice(0, 8)}`,
+        scheme: 'none',
+      })
+      const id = randomUUID()
+      await kit.receive({
+        id,
+        endpointId: endpoint.id,
+        verified: false,
+        providerEventId: null,
+        contentType: 'application/json',
+        sizeBytes: 2,
+        storageKey: receiptStorageKey(kit.tenant.organizationId, endpoint.id, id),
+      })
+      return { id }
+    },
   },
   // Deals and pipelines (CORE130): a stage needs a pipeline and a deal needs a stage, created through the public API as prerequisites.
   pipelines: {

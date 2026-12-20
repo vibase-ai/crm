@@ -49,7 +49,14 @@ export const countsFixture = () => ({
     action_executions: 4,
     contracts__c: 0,
   } as Record<string, number>,
-  cleared: { participants: 5, links: 6, blocked_senders: 1, anchored_requests: 7, references_to_null: 2 },
+  cleared: {
+    participants: 5,
+    links: 6,
+    blocked_senders: 1,
+    anchored_requests: 7,
+    references_to_null: 2,
+    receipt_bodies: 0,
+  },
 })
 
 export const previewFixture = (over: Record<string, unknown> = {}) => ({

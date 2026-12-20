@@ -143,13 +143,21 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
       const installed = connectors.find((c) => c.id === asked.connector)
       if (!installed)
         throw new ApiError(404, 'connector_not_installed', `no connector "${asked.connector}" is installed`)
-      const requested = [...new Set(asked.capabilities ?? installed.capabilities)]
-      const missing = requested.filter((c) => !installed.capabilities.includes(c))
+      // [[API1093]] D33: a connector that only contributes inbound presets has no connection to make.
+      if (typeof installed.connect !== 'function' || installed.capabilities === undefined)
+        throw new ApiError(
+          400,
+          'connector_not_connectable',
+          `connector "${installed.id}" only contributes inbound integrations: it has no connection to create`,
+        )
+      const offered = installed.capabilities
+      const requested = [...new Set(asked.capabilities ?? offered)]
+      const missing = requested.filter((c) => !offered.includes(c))
       if (missing.length > 0)
         throw new ApiError(
           422,
           'capability_not_offered',
-          `connector "${installed.id}" does not offer ${missing.join(', ')} (it offers ${installed.capabilities.join(', ')})`,
+          `connector "${installed.id}" does not offer ${missing.join(', ')} (it offers ${offered.join(', ')})`,
         )
       const answer = await connectAnswer(installed, address, requested)
 

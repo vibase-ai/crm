@@ -168,6 +168,33 @@ export const schemaConnector = z.object({
     .describe(
       'True when the connector declares inject: `messages.inject` may inject inbound mail on its capture connections.',
     ),
+  integrations: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .describe(
+            'The integration name `inbound_endpoints.create` takes as `integration` (and `update`, and the CLI’s --integration).',
+          ),
+        verify: z
+          .enum(['callback', 'hmac', 'hmac_timestamped', 'standard_webhooks'])
+          .describe(
+            "How an endpoint of this integration verifies a request: the connector's own check (callback) or one of the built-in schemes.",
+          ),
+        unsigned: z
+          .boolean()
+          .describe(
+            'True when an endpoint may be created unsigned (`signed: false`), for a provider that may send no signature.',
+          ),
+        normalizes: z
+          .boolean()
+          .describe(
+            'True when the connector turns a delivery into a form submission: `inbound_webhooks.capture` needs no form, submitter or answers then.',
+          ),
+      }),
+    )
+    .optional()
+    .describe('The integrations the connector contributes to inbound endpoints; absent for a connector with none.'),
 })
 
 export const schemaDocument = z.object({

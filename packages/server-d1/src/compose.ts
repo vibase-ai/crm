@@ -29,6 +29,7 @@ import {
   TRANSPORT_UNAVAILABLE,
   renewWatches,
   handleFormIngress,
+  handleInboundIngress,
   siteverifyVerifier,
   discoveryResponse,
   openApiPath,
@@ -125,6 +126,7 @@ import {
   listInvitations,
   revokeInvitation,
   readControlMigrations,
+  inboundSecretStore,
   webhookStore,
   apiKeyStore,
   credentialStore,
@@ -229,6 +231,8 @@ export interface D1WorkerEnv {
   /** [[CHN432]] D7: the `ratelimits` bindings of the form route (per IP and form: 10 per 60 s; per form: 60 per 60 s). Absent: that limit is skipped. */
   FORM_IP_LIMITER?: RateLimiter
   FORM_LIMITER?: RateLimiter
+  /** [[API1096]] D16: the `ratelimits` binding of the inbound route (600 per 60 s per public id). Absent: no limit. */
+  INBOUND_LIMITER?: RateLimiter
   /** The `GmailSyncWorkflow` binding ([[CHN141]] D34). Absent: `connections.sync` answers 501, connect requests no sync, the cron skips Gmail work and starts no calendar run. */
   GMAIL_SYNC?: GmailSyncInstances
   /** The `JobWorkflow` binding ([[CORE919]] D1, [[CORE941]]): one instance per purge or erasure under a lease. The tick's job stage and the requests only dispatch to it; absent, no job runs and the tick says so. */
@@ -314,6 +318,8 @@ const NO_OBJECTS: ObjectStore = {
 }
 /** [[CHN432]] D1 (432.2): `/f/<one non-empty segment>` is the public form route; `/f` and every deeper path are no route. */
 const FORM_ROUTE = /^\/f\/([^/]+)$/
+/** [[API1096]] D7: `/in/<one non-empty segment>` is the public inbound webhook route; `/in` and every deeper path are no route. */
+const INBOUND_ROUTE = /^\/in\/([^/]+)$/
 
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -578,7 +584,12 @@ export function composeD1Worker(
   // [[CORE337]] P5: the subscriptions, their dispatch and the sender run on the control store; the port is the one handle composition gives the API package.
   const webhooks = {
     ...parsedWebhooks,
-    runtime: { ...parsedWebhooks.runtime, port: control ? webhookStore(control) : null },
+    // [[API1095]] D5: the inbound endpoints' secrets live in the same control database, behind the same `CREDENTIALS_KEY`.
+    runtime: {
+      ...parsedWebhooks.runtime,
+      port: control ? webhookStore(control) : null,
+      inboundSecrets: control ? inboundSecretStore(control) : null,
+    },
   }
 
   const clock = deps.clock ?? (() => new Date())
@@ -1733,6 +1744,33 @@ export function composeD1Worker(
             },
             req,
             { publicId: form[1]!, ip: ip === null || ip === '' ? undefined : ip },
+          )
+        }
+        // [[API1096]] D7: the inbound webhook route. After the same gates as `/f` and `/connectors`, before the app and its authentication (the endpoint's own scheme is its credential); the handler owns its answers and never throws.
+        if (url.pathname === '/in' || url.pathname.startsWith('/in/')) {
+          if (!ready || !appBinding) {
+            console.log('[inbound] 503 not_initialised')
+            return json(NOT_INITIALISED, 503)
+          }
+          const inbound = INBOUND_ROUTE.exec(url.pathname)
+          if (!inbound) return json(NO_SUCH_ROUTE, 404)
+          return await handleInboundIngress(
+            {
+              binding: appBinding,
+              organizationId: appBinding.organizationId,
+              objects: env.BODIES ? r2ObjectStore(env.BODIES) : NO_OBJECTS,
+              clock,
+              newId,
+              randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+              secrets: webhooks.runtime.inboundSecrets ?? null,
+              key: webhooks.runtime.key,
+              // [[API1093]] D33: the installed connectors, whose callbacks verify an endpoint of an integration.
+              connectors: installed,
+              limiter: env.INBOUND_LIMITER,
+              log: (line) => console.log(line),
+            },
+            req,
+            { publicId: inbound[1]! },
           )
         }
         // [[CHN1070]] D18: a provider's webhook. After the migration, configuration, control and marker gates, before the app and its authentication (the provider's own signature check is its credential).

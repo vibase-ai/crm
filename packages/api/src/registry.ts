@@ -356,6 +356,21 @@ export class Registry {
     return this
   }
 
+  /**
+   * [[API1090]] 1090.8: `decorate` that may also move the operation to another path of its own (its method stays), for a definition whose get, update and delete name the row by a selector in the query and not by the path's `{id}`.
+   * Everything derived from the registry (REST, MCP, the CLI, the documents) follows.
+   */
+  reshape(name: string, change: (op: TenantOperation) => TenantOperation): this {
+    const at = this.ops.findIndex((o) => o.name === name)
+    const op = this.ops[at]
+    if (op?.kind !== 'tenant') throw new Error(`reshape: no tenant operation ${name}`)
+    const next = change(op)
+    if (next.name !== op.name || next.method !== op.method)
+      throw new Error(`reshape: ${name} must keep its name and method`)
+    this.ops[at] = next
+    return this
+  }
+
   resources(): readonly AnyResource[] {
     return this.defs
   }

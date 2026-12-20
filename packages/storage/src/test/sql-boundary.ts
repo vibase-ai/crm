@@ -265,6 +265,16 @@ export const ALLOW: AllowList = {
       reason:
         'the stable feed page, the single-event read and the cursor sub-select over events, hand-written sql templates around the visibility predicate',
     },
+    'api/src/forms/captured-form.ts': {
+      count: 3,
+      reason:
+        'the captured form find-or-create ([[API1092]]): the principal, agent and form insert-selects, each gated on the live name still being absent or on the previous statement having applied, as sql template steps (d1 only; the form is D1 only)',
+    },
+    'api/src/inbound/capture.ts': {
+      count: 1,
+      reason:
+        'the plan read of an already captured delivery ([[API1097]]): the message of the receipt with its thread, interaction and form, three correlated sub-selects in one sql template (d1 only; the operation is D1 only)',
+    },
     'api/src/forms/submission.ts': {
       count: 3,
       reason:
@@ -341,6 +351,16 @@ export const ALLOW: AllowList = {
     },
   },
   'sqlite-only': {
+    'api/src/inbound/capture.ts': {
+      count: 1,
+      reason:
+        'the plan read of the live form by name, `collate nocase`, the same fold as `idx_forms_live_name` and captured-form.ts; the capture is a d1Only operation ([[API1097]]), no dialect branch',
+    },
+    'api/src/forms/captured-form.ts': {
+      count: 1,
+      reason:
+        'the live-name match `collate nocase`, the same fold as `idx_forms_live_name`; forms are a d1Only resource ([[API1092]]), no dialect branch',
+    },
     'api/src/action-requests/definition.ts': {
       count: 1,
       reason:

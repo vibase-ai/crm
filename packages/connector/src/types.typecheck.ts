@@ -209,3 +209,115 @@ export const incompleteHost: ConnectorHost = {
   credentials: async () => null,
   storeCredential: async () => undefined,
 }
+
+// API1093 group 1 (D33): a connector may only contribute presets; the declaration has `connect` or `inbound`; presets are typed. Each negative has a positive sibling.
+import type { InboundVerifyInput } from './index.js'
+
+export const presetOnly = defineConnector({
+  id: 'tally',
+  provider,
+  inbound: {
+    tally: {
+      verify: async (input: InboundVerifyInput) => input.secrets[0] !== undefined && input.body.byteLength > 0,
+      event_id: { field: 'eventId' },
+      unsigned: true,
+      normalize: (body) => ({ form: body.content_type, answers: [{ name: 'a', value: ['b'] }] }),
+    },
+  },
+})
+export const presetData = defineConnector({
+  id: 'acme-forms',
+  provider,
+  inbound: {
+    'acme-1': {
+      verify: { scheme: 'hmac', signature_header: 'X-Sig', signature_encoding: 'hex', signature_prefix: 'sha256=' },
+    },
+    std: { verify: { scheme: 'standard_webhooks' }, event_id: { header: 'webhook-id' } },
+  },
+})
+export const connectableWithPresets = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  inbound: { acme: { verify: { scheme: 'hmac_timestamped', signature_header: 'Sig' } } },
+})
+// @ts-expect-error a declaration has connect or inbound
+export const neither = defineConnector({ id: 'x', provider })
+// @ts-expect-error a connector without connect declares no channels or capabilities
+export const channelsWithoutConnect = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  inbound: { a: { verify: async () => true } },
+})
+export const callbackWrongArgument = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error a verify callback is given the input object, not a string
+    a: { verify: async (_input: string) => true },
+  },
+})
+export const callbackWrongAnswer = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error a verify callback answers a boolean
+    a: { verify: async () => 'yes' },
+  },
+})
+export const keyUpperCase = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error an integration name is lower case
+    Tally: { verify: async () => true },
+  },
+})
+export const keyLeadingDigit = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error an integration name starts with a letter
+    '1tally': { verify: async () => true },
+  },
+})
+export const keyUnderscore = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error an integration name has no underscore
+    tally_forms: { verify: async () => true },
+  },
+})
+export const keyTooLong = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error an integration name is at most 40 characters
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: { verify: async () => true },
+  },
+})
+export const keyAtLimit = defineConnector({
+  id: 'x',
+  provider,
+  inbound: { aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: { verify: async () => true } },
+})
+export const dataSchemeUnknown = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error scheme is one of D8's data schemes
+    a: { verify: { scheme: 'url_token' } },
+  },
+})
+export const answersNotList = defineConnector({
+  id: 'x',
+  provider,
+  inbound: {
+    // @ts-expect-error a normalizer answers a list of answers
+    a: { verify: async () => true, normalize: () => ({ answers: 'x' }) },
+  },
+})

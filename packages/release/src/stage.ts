@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
+import { SANDBOX, TALLY, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { buildReleaseManifest, listFiles, type ReleaseManifest } from './manifest.js'
 
@@ -330,21 +331,20 @@ export function stageConnector(i: ConnectorStageInput): void {
   writeFileSync(join(out, 'package.json'), `${JSON.stringify(connectorPackageJson(i.version), null, 2)}\n`)
 }
 
-/** The published paths of `@vibase/connector-sandbox` ([[CHN1071]] D4, D6): the one entry and the manifest, as the kit's. */
+/** The published paths of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34): the one entry and the manifest, as the kit's. */
 export const SANDBOX_EXPORTS: Record<string, unknown> = {
   '.': { types: './dist/index.d.ts', default: './dist/index.js' },
   './package.json': './package.json',
 }
 
-/** The published `package.json` of `@vibase/connector-sandbox` ([[CHN1071]] D4, D6): ESM only, no side effects, no bin, and one dependency: the kit at the release's own version (the deploy refuses a kit at another). */
-export function sandboxPackageJson(version: string): Record<string, unknown> {
+/** The published `package.json` of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34): ESM only, no side effects, no bin, and one dependency: the kit at the release's own version (the deploy refuses a kit at another). */
+export function installableConnectorJson(c: InstallableConnector, version: string): Record<string, unknown> {
   return {
-    name: '@vibase/connector-sandbox',
+    name: c.name,
     version,
-    description:
-      'The Vibase sandbox: an email connector with no provider behind it, to try capture, sending and the agent loop on your own instance.',
+    description: c.description,
     license: 'MIT',
-    ...packageLinks('connector-sandbox'),
+    ...packageLinks(c.dir),
     type: 'module',
     sideEffects: false,
     engines: ENGINES,
@@ -353,6 +353,9 @@ export function sandboxPackageJson(version: string): Record<string, unknown> {
     exports: SANDBOX_EXPORTS,
   }
 }
+export const sandboxPackageJson = (version: string): Record<string, unknown> =>
+  installableConnectorJson(SANDBOX, version)
+export const tallyPackageJson = (version: string): Record<string, unknown> => installableConnectorJson(TALLY, version)
 
 export interface SandboxStageInput {
   outDir: string
@@ -362,15 +365,30 @@ export interface SandboxStageInput {
   /** The built `dist/` directory (`buildSandbox`'s `<outDir>/dist`), copied to `dist/`. */
   sandboxDistDir: string
 }
-
-/** `@vibase/connector-sandbox`: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1071]] D4, D6). */
-export function stageSandbox(i: SandboxStageInput): void {
-  const out = i.outDir
-  for (const f of listFiles(i.sandboxDistDir)) copyInto(join(out, 'dist', f), join(i.sandboxDistDir, f))
-  writeFileSync(join(out, 'LICENSE'), i.license)
-  writeFileSync(join(out, 'README.md'), i.sandboxReadme)
-  writeFileSync(join(out, 'package.json'), `${JSON.stringify(sandboxPackageJson(i.version), null, 2)}\n`)
+export interface TallyStageInput {
+  outDir: string
+  version: string
+  license: string
+  tallyReadme: string
+  /** The built `dist/` directory (`buildTally`'s `<outDir>/dist`), copied to `dist/`. */
+  tallyDistDir: string
 }
+
+/** An installable connector package: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1071]] D4, D6; [[API1099]] D34). */
+export function stageInstallableConnector(
+  c: InstallableConnector,
+  i: { outDir: string; version: string; license: string; readme: string; distDir: string },
+): void {
+  const out = i.outDir
+  for (const f of listFiles(i.distDir)) copyInto(join(out, 'dist', f), join(i.distDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.readme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(installableConnectorJson(c, i.version), null, 2)}\n`)
+}
+export const stageSandbox = (i: SandboxStageInput): void =>
+  stageInstallableConnector(SANDBOX, { ...i, readme: i.sandboxReadme, distDir: i.sandboxDistDir })
+export const stageTally = (i: TallyStageInput): void =>
+  stageInstallableConnector(TALLY, { ...i, readme: i.tallyReadme, distDir: i.tallyDistDir })
 
 export interface SdkStageInput {
   outDir: string

@@ -210,3 +210,91 @@ describe('CHN1066 D7 every problem of the folder is reported together', () => {
     expect(p.length).toBeGreaterThanOrEqual(2)
   })
 })
+
+// API1099 group 1 (D33's deploy half; 1099.3): a connector may contribute presets only. The matrix over what the reader reports, every refusal naming its file, and every problem of the folder returned together.
+describe('API1099 D33 the deploy check, presets only', () => {
+  const inbound = (...names: string[]) => names.map((name) => ({ name, verify: 'callback' as const }))
+  const presetOnly = (id: string, names: string[] = [id], over: Record<string, unknown> = {}): RawConnector =>
+    raw(id, { channels: undefined, capabilities: undefined, handlers: {}, inbound: inbound(...names), ...over })
+  const both = (id: string, names: string[]): RawConnector => raw(id, { inbound: inbound(...names) })
+
+  it('a connector that only contributes presets is accepted', () => {
+    expect(checkConnectors([presetOnly('tally')], VERSION)).toEqual([])
+  })
+  it('a connectable connector with presets beside a preset-only one, with distinct names, is accepted', () => {
+    expect(checkConnectors([both('acme-mail', ['acme-forms']), presetOnly('tally')], VERSION)).toEqual([])
+  })
+  it('a connector with a connect handler and no inbound is still accepted (the existing declaration)', () => {
+    expect(checkConnectors([raw('a', { inbound: undefined })], VERSION)).toEqual([])
+  })
+
+  const REFUSED: [string, RawConnector, RegExp[]][] = [
+    [
+      'neither connect nor inbound',
+      presetOnly('a', [], { inbound: undefined }),
+      [/declares neither a connect handler nor any inbound integration/],
+    ],
+    [
+      'an empty inbound map and no connect',
+      presetOnly('a', []),
+      [/declares neither a connect handler nor any inbound integration/, /empty/],
+    ],
+    [
+      'a connect handler without channels',
+      raw('a', { channels: undefined, inbound: inbound('x') }),
+      [/at least one channel/],
+    ],
+    [
+      'a connect handler without capabilities',
+      raw('a', { capabilities: undefined, inbound: inbound('x') }),
+      [/at least one capability/],
+    ],
+    [
+      'channels and capabilities without connect, beside presets',
+      presetOnly('a', ['a'], { channels: ['email'], capabilities: ['capture'] }),
+      [/needs a connect handler/],
+    ],
+    [
+      'an inbound key outside the integration name pattern',
+      presetOnly('a', ['Bad_Name']),
+      [/inbound key "Bad_Name"/, /\^\[a-z\]\[a-z0-9-\]\{0,39\}\$/],
+    ],
+    ['an inbound that is not an object', presetOnly('a', [], { inbound: false }), [/its inbound must be an object/]],
+  ]
+  it.each(REFUSED)('%s is refused naming the file', (_n, c, says) => {
+    const problems = checkConnectors([c], VERSION)
+    expect(problems.length).toBeGreaterThan(0)
+    for (const re of says) expect(problems.join('\n')).toMatch(re)
+    expect(problems.every((p) => p.includes(c.file))).toBe(true)
+  })
+
+  it('two files offering one integration name are refused naming both files and the name', () => {
+    const p = checkConnectors([presetOnly('a', ['tally']), both('b', ['tally'])], VERSION)
+    expect(p).toHaveLength(1)
+    expect(p[0]).toMatch(/connectors\/a\.ts and connectors\/b\.ts/)
+    expect(p[0]).toMatch(/integration "tally"/)
+  })
+  it('three files with one name are refused pair by pair', () => {
+    const p = checkConnectors([presetOnly('a', ['x']), presetOnly('b', ['x']), presetOnly('c', ['x'])], VERSION)
+    expect(p.filter((l) => /integration "x"/.test(l))).toHaveLength(3)
+  })
+  it('every refusal of the folder is returned, not the first only', () => {
+    const p = checkConnectors(
+      [
+        presetOnly('a', []),
+        presetOnly('b', ['Bad_Name']),
+        presetOnly('c', ['dup']),
+        presetOnly('d', ['dup']),
+        raw('e', { channels: [] }),
+      ],
+      VERSION,
+    ).join('\n')
+    for (const re of [
+      /connectors\/a\.ts.*neither/,
+      /connectors\/b\.ts.*Bad_Name/,
+      /connectors\/c\.ts and connectors\/d\.ts/,
+      /connectors\/e\.ts.*at least one channel/,
+    ])
+      expect(p).toMatch(re)
+  })
+})

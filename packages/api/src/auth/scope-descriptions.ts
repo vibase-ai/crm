@@ -46,6 +46,14 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'forms:write': 'Create, change and delete website forms (owners, signed in)',
   'blocked_senders:write': 'Add addresses and domains to the workspace blocklist and lift them (owners, signed in)',
   'events:read': 'Read the change feed: what changed, when and by whom, for the records you can already read',
+  'inbound_endpoints:read':
+    'View the inbound endpoints other systems post to: their names, verification schemes and public ids (the id in the URL, which is the only credential of an unsigned endpoint)',
+  'inbound_endpoints:write': 'Create, change and delete inbound endpoints, the addresses other systems post to',
+  'inbound_webhooks:read_metadata':
+    'See that deliveries arrived on inbound endpoints: which endpoint, when, whether verified, their size and type, and the change feed entries for them (not the body)',
+  'inbound_webhooks:read':
+    'Read what other systems sent to inbound endpoints: the body and headers of each delivery (can include personal data)',
+  'inbound_webhooks:write': 'Delete the stored body and headers of a delivery (the record of it stays)',
   'webhooks:read': 'View webhook subscriptions: where events are sent and for which types',
   'webhooks:write': 'Create, change, pause and delete webhook subscriptions and rotate their signing secrets',
   'schema:read': 'Read the data schema: record types, fields and relations',

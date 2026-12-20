@@ -54,7 +54,8 @@ const EARLIER = {
 const THREADS = 600
 /** What the classifier sends for one schema, whatever the person holds. */
 // 22 until [[CORE982]]: the attendees of the person's meetings, and the meetings whose history still names them.
-const CLASSIFIER_STATEMENTS = 24
+// 25 from [[API1097]]: the receipts of the erased conversations.
+const CLASSIFIER_STATEMENTS = 25
 const IDENTITIES = 150
 
 let kit: ErasureKit

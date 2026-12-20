@@ -14,6 +14,8 @@ import type { DeployKeys, MintedKey } from './ports.js'
 
 /** [[AGT1043]] D3: what the deploy agent's key holds (a constant of the server, whatever the agent row stores). */
 export const REQUIRED_SCOPES = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+/** [[API1094]] 1094.2: the two more the deploy agent holds since [[API1095]]; required of the key only when a file of the folder names an inbound endpoint (a server from before them lacks both). */
+export const ENDPOINT_SCOPES = ['inbound_endpoints:read', 'inbound_endpoints:write']
 
 export interface Session {
   deps: AutomationDeps
@@ -122,7 +124,7 @@ export const readKeyLine = 'a deploy key was minted to read the automations and 
  * [[AGT1045]] D9: the run's key, when the instance can have one. `true`: the key is minted and holds the four scopes. `false`: the live database has no deploy agent yet (`agents.reserved` is the next migration), which only a run that
  * deploys the server may go on from (`deploysServer`): the automations are planned after the migrations. A run that deploys no server refuses, before any write.
  */
-export async function acquireKey(s: Session, o: { deploysServer: boolean }): Promise<boolean> {
+export async function acquireKey(s: Session, o: { deploysServer: boolean; endpoints?: boolean }): Promise<boolean> {
   if (!(await s.keys.hasReserved())) {
     if (o.deploysServer) return false
     throw new InstanceRefusal(
@@ -130,12 +132,12 @@ export async function acquireKey(s: Session, o: { deploysServer: boolean }): Pro
     )
   }
   await s.mint()
-  checkScopes(s)
+  checkScopes(s, o.endpoints === true ? ENDPOINT_SCOPES : [])
   return true
 }
 
 /** [[AGT1043]] D8: the key holds the four scopes (`GET /meta/v1/me`, which answers an agent's), or the run refuses before any write. */
-export function checkScopes(s: Session): void {
+export function checkScopes(s: Session, more: readonly string[] = []): void {
   let held: string[]
   try {
     held = s.vibase.scopes()
@@ -145,10 +147,11 @@ export function checkScopes(s: Session): void {
       `the deploy key was not accepted by ${s.origin}: ${e.message}: the instance's server may be older than its database: run vibase-server upgrade`,
     )
   }
-  const missing = REQUIRED_SCOPES.filter((scope) => !held.includes(scope))
+  const required = [...REQUIRED_SCOPES, ...more]
+  const missing = required.filter((scope) => !held.includes(scope))
   if (missing.length > 0)
     throw new InstanceRefusal(
-      `the deploy key lacks ${missing.join(', ')}: managing automations needs ${REQUIRED_SCOPES.join(', ')}; the instance's server may be older than its database: run vibase-server upgrade`,
+      `the deploy key lacks ${missing.join(', ')}: managing ${more.length > 0 ? 'automations and their inbound endpoints' : 'automations'} needs ${required.join(', ')}; the instance's server may be older than its database: run vibase-server upgrade`,
     )
 }
 

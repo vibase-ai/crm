@@ -5,6 +5,8 @@ import type { Command, FlagSpec, Invocation } from './types.js'
 export interface InvokeIo {
   readFile(path: string): Promise<string>
   readStdin(): Promise<string>
+  /** Whether stdin is a terminal: a command that reads a secret from stdin refuses one. */
+  stdinIsTTY?: boolean
 }
 
 /** Flags taking a value, among the CLI's own: the command scanner must skip their values. */
@@ -110,6 +112,15 @@ export async function parseInvocation(cmd: Command, args: string[], io: InvokeIo
   }
 
   let body: unknown
+  if (cmd.stdinSecret !== undefined) {
+    // [[API1095]] 1095.11: the secret comes from stdin and nowhere else. Every refusal comes before stdin is read and none echoes a value.
+    const hint = `${cmd.resource} ${cmd.action} reads the secret from stdin only: printf %s "$SECRET" | vibase ${cmd.resource} ${cmd.action} <selector flags>`
+    if (values.data !== undefined) throw usage(`--data is not accepted. ${hint}`)
+    if (io.stdinIsTTY) throw usage(`stdin is a terminal. ${hint}`)
+    const secret = (await io.readStdin()).replace(/\r?\n$/, '')
+    if (secret === '') throw usage(`stdin held no secret. ${hint}`)
+    return { path, query, body: { ...fromFlags, [cmd.stdinSecret]: secret }, all, output }
+  }
   const data = typeof values.data === 'string' ? await readData(values.data, io) : undefined
   if (data !== undefined && !cmd.hasBody) throw usage(`${cmd.resource} ${cmd.action} takes no request body`)
   if (cmd.hasBody) {

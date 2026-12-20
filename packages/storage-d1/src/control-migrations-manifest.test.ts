@@ -44,7 +44,11 @@ afterEach(() => {
 describe('control migrations manifest (CORE259 D4)', () => {
   it('matches the real control-migrations/ directory exactly (its own directory and tracker, apart from the CRM one)', () => {
     expect(manifestProblems(CONTROL_MIGRATIONS, CONTROL_MIGRATIONS_DIR)).toEqual([])
-    expect(CONTROL_MIGRATIONS.map((e) => e.name)).toEqual(['0001_genesis.sql', '0002_webhook_conditions.sql'])
+    expect(CONTROL_MIGRATIONS.map((e) => e.name)).toEqual([
+      '0001_genesis.sql',
+      '0002_webhook_conditions.sql',
+      '0003_inbound_endpoint_secrets.sql',
+    ])
   })
   it('catches one edited byte', () => {
     const dir = copyOfTree()

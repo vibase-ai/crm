@@ -5,10 +5,18 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { automationSources, connectorSources, sandboxSources, sdkSources, sources } from './fixtures.js'
+import { automationSources, connectorSources, sandboxSources, sdkSources, sources, tallySources } from './fixtures.js'
 import { listFiles } from './manifest.js'
 import { packRelease, packTemplate, verifySums } from './pack.js'
-import { stageAutomation, stageClient, stageConnector, stageSandbox, stageSdk, stageServer } from './stage.js'
+import {
+  stageAutomation,
+  stageClient,
+  stageConnector,
+  stageSandbox,
+  stageSdk,
+  stageServer,
+  stageTally,
+} from './stage.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -49,13 +57,17 @@ function built() {
   dirs.push(sandboxSrc.root)
   const sandboxDir = tmp('chn1071-sandbox-')
   stageSandbox({ ...sandboxSrc, version: s.version, outDir: sandboxDir })
+  const tallySrc = tallySources()
+  dirs.push(tallySrc.root)
+  const tallyDir = tmp('api1099-tally-')
+  stageTally({ ...tallySrc, version: s.version, outDir: tallyDir })
   const dist = tmp('ops240-dist-')
-  return { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist }
+  return { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist }
 }
 
 describe('the build output, per package (the matrix: client x server)', () => {
   it('dist holds exactly vibase-cli-<v>.tgz, vibase-server-d1-<v>.tgz, vibase-sdk-<v>.tgz, vibase-automation-<v>.tgz, vibase-connector-<v>.tgz and SHA256SUMS: no vibase-<v>.tgz, and a stale one is removed', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     writeFileSync(join(dist, `vibase-${s.version}.tgz`), 'stale single tarball')
     const out = packRelease({
       clientDir,
@@ -64,6 +76,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -75,6 +88,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
         `vibase-automation-${s.version}.tgz`,
         `vibase-connector-${s.version}.tgz`,
         `vibase-connector-sandbox-${s.version}.tgz`,
+        `vibase-connector-tally-${s.version}.tgz`,
         'SHA256SUMS',
       ].sort(),
     )
@@ -85,11 +99,12 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automation: join(dist, `vibase-automation-${s.version}.tgz`),
       connector: join(dist, `vibase-connector-${s.version}.tgz`),
       sandbox: join(dist, `vibase-connector-sandbox-${s.version}.tgz`),
+      tally: join(dist, `vibase-connector-tally-${s.version}.tgz`),
       sums: join(dist, 'SHA256SUMS'),
     })
   })
   it("each tarball holds D3's list and nothing else", () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -97,6 +112,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -129,8 +145,8 @@ describe('the build output, per package (the matrix: client x server)', () => {
     )
     expect(tarList(out.connector)).toContain('package/dist/index.js')
   })
-  it('SHA256SUMS lists all six tarballs, by file name, with the right sums, in the `sha256sum` format', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+  it('SHA256SUMS lists all seven tarballs, by file name, with the right sums, in the `sha256sum` format', () => {
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -138,6 +154,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -149,11 +166,12 @@ describe('the build output, per package (the matrix: client x server)', () => {
       `${sha(out.automation)}  vibase-automation-${s.version}.tgz`,
       `${sha(out.connector)}  vibase-connector-${s.version}.tgz`,
       `${sha(out.sandbox)}  vibase-connector-sandbox-${s.version}.tgz`,
+      `${sha(out.tally)}  vibase-connector-tally-${s.version}.tgz`,
     ])
     expect(verifySums(dist)).toEqual([])
   })
   it('verifySums names a tarball whose bytes changed, one that is missing, and one the file does not list', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -161,6 +179,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -172,7 +191,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toContain('vibase-other-0.1.0.tgz (extra)')
   })
   it('verifySums flags a tampered automation tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -180,6 +199,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -187,7 +207,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-automation-${s.version}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered connector tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -195,6 +215,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -202,7 +223,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-connector-${s.version}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered sandbox tarball, and SHA256SUMS lists it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -210,6 +231,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -218,8 +240,8 @@ describe('the build output, per package (the matrix: client x server)', () => {
     writeFileSync(out.sandbox, 'tampered')
     expect(verifySums(dist)).toEqual([`vibase-connector-sandbox-${s.version}.tgz (mismatch)`])
   })
-  it('verifySums flags a tampered SDK tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+  it('API1099: verifySums flags a tampered Tally tarball, and SHA256SUMS lists it', () => {
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -227,6 +249,30 @@ describe('the build output, per package (the matrix: client x server)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
+      dist,
+      version: s.version,
+    })
+    expect(readFileSync(out.sums, 'utf8')).toContain(`${sha(out.tally)}  vibase-connector-tally-${s.version}.tgz`)
+    expect(tarList(out.tally)).toEqual(
+      listFiles(tallyDir)
+        .map((f) => `package/${f}`)
+        .sort(),
+    )
+    expect(tarList(out.tally)).toContain('package/dist/index.js')
+    writeFileSync(out.tally, 'tampered')
+    expect(verifySums(dist)).toEqual([`vibase-connector-tally-${s.version}.tgz (mismatch)`])
+  })
+  it('verifySums flags a tampered SDK tarball', () => {
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
+    const out = packRelease({
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
     })
@@ -257,7 +303,7 @@ describe('the template tarball (OPS784 P5)', () => {
     expect(() => packTemplate(tmp('ops784-empty-'), tmp('ops784-dist-'), '1.2.3')).toThrow(/not a staged template/)
   })
   it('packRelease lists the template tarball in SHA256SUMS and verifySums accepts it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, dist } = built()
+    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, dist } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -265,6 +311,7 @@ describe('the template tarball (OPS784 P5)', () => {
       automationDir,
       connectorDir,
       sandboxDir,
+      tallyDir,
       dist,
       version: s.version,
       templateDir: stagedTemplate(),

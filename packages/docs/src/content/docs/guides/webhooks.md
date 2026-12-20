@@ -133,6 +133,10 @@ Vibase sends from its per-minute schedule. A failed attempt is retried after 30 
 
 Response bodies are never stored. At this release Vibase does not disable a subscription or delete old deliveries on its own, whatever the receiver answers.
 
+## Inbound endpoints are the other direction
+
+Everything on this page is **outbound**: Vibase sends your receiver the events its own records produced. An **inbound endpoint** is the reverse: an address of your instance that an outside service (a form tool, a payment provider, GitHub) posts to. The two are separate things with separate commands (`webhooks` and `inbound-endpoints`), and an inbound delivery becomes an ordinary event, `inbound_webhook.received`, which a subscription on this page can carry like any other. To start an automation from an inbound endpoint, or to create one, see [start from an inbound webhook](/guides/write-an-automation/#start-from-an-inbound-webhook).
+
 ## Automation addresses
 
 A subscription's `url` can also be `automation:<name>`, the internal address of an automation. Events then reach the automation's code through the instance's `AUTOMATIONS` service binding, not over the public internet: the request is the same `POST` (same headers, body, 10-second timeout, no redirects followed; the router does not check the signature, because only your instance can reach it) and the answer is judged by the same rules, so `last_status_code`, retries and `dead` read as they do for any URL. The address is accepted only for the agent that carries that automation name (otherwise `400 invalid_url`) and is checked again at each send. The automations deploy sets these addresses; it is not something a person types.

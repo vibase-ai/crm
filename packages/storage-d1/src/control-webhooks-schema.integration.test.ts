@@ -329,6 +329,7 @@ describe('control 0004: the four webhook tables', () => {
     expect(triggers).toEqual([
       'control_audit:control_audit_no_delete',
       'control_audit:control_audit_no_update',
+      'inbound_endpoint_secrets:inbound_endpoint_secrets_append_only',
       'webhook_secrets:webhook_secrets_append_only',
     ])
   })

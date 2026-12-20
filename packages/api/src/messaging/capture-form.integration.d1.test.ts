@@ -168,3 +168,40 @@ describe('the widened surfaces (group 6)', () => {
     }
   })
 })
+
+// [[API1087]] D29: the capture unit writes each interaction's kind from the message's optional interaction kind, defaulting to the message's own kind.
+describe("the interaction's kind (API1087 D29)", () => {
+  const interactionKinds = async () => (await e.rows('interactions')).map((r) => String(r.kind))
+  const eventKinds = async () =>
+    (await e.rows('events'))
+      .filter((r) => r.type === 'interaction.created')
+      .map((r) => (r.after as { kind: string }).kind)
+
+  it('a message captured with an interaction kind writes it on the interaction and its event image, and message on the message row', async () => {
+    await capForm([formMsg({ interaction_kind: 'form_submission' })])
+    expect(await interactionKinds()).toEqual(['form_submission'])
+    expect(await eventKinds()).toEqual(['form_submission'])
+    expect((await e.rows('messages')).map((r) => r.kind)).toEqual(['message'])
+  })
+
+  it('a message and a reaction captured without one keep message and reaction on both rows', async () => {
+    await capForm([formMsg()])
+    await capMail([
+      captureMessage(e.organizationId, { participants: [{ kind: 'email', value: 'lead@site.test', role: 'from' }] }),
+      captureMessage(e.organizationId, {
+        kind: 'reaction',
+        content_key: null,
+        participants: [{ kind: 'email', value: 'lead@site.test', role: 'from' }],
+      }),
+    ])
+    expect((await interactionKinds()).sort()).toEqual(['message', 'message', 'reaction'])
+    expect((await eventKinds()).sort()).toEqual(['message', 'message', 'reaction'])
+    expect((await e.rows('messages')).map((r) => r.kind).sort()).toEqual(['message', 'message', 'reaction'])
+  })
+
+  it('an interaction kind on a reaction is a programmer error, before anything is written', async () => {
+    const reaction = formMsg({ kind: 'reaction', content_key: null, interaction_kind: 'form_submission' })
+    await expect(capForm([reaction])).rejects.toThrow(/interaction kind other than the message kind/)
+    expect(await e.rows('interactions')).toEqual([])
+  })
+})

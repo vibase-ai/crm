@@ -5,6 +5,8 @@ import { calendarEvents } from './resources/calendar-events.js'
 import { companies } from './resources/companies.js'
 import { blockedSenders } from './resources/blocked-senders.js'
 import { forms } from './resources/forms.js'
+import { registerInboundEndpoints } from './resources/inbound-endpoints.js'
+import { inboundWebhooks } from './resources/inbound-webhooks.js'
 import { connections } from './resources/connections.js'
 import { connectionPurges } from './resources/connection-purges.js'
 import { erasures } from './resources/erasures.js'
@@ -34,29 +36,33 @@ import { PROJECTS_KEY, createCustomTables, projectsDefinition } from './test/cus
 runContractSuite({
   registry: adminOperations().reduce(
     (r, op) => r.register(op),
-    new Registry()
-      .registerResource(tasks)
-      .registerResource(notes)
-      .registerResource(tags)
-      .registerResource(connections)
-      .registerResource(connectionPurges)
-      .registerResource(erasures)
-      .registerResource(blockedSenders)
-      .registerResource(forms)
-      .registerResource(pipelines)
-      .registerResource(pipelineStages)
-      .registerResource(deals)
-      .registerResource(companies)
-      .registerResource(contacts)
-      .registerResource(identities)
-      .registerResource(memberships)
-      .registerResource(agents)
-      .registerResource(threads)
-      .registerResource(messages)
-      .registerResource(interactions)
-      .registerResource(files)
-      .registerResource(calendarEvents)
-      .registerResource(projectsDefinition()),
+    // [[API1090]]: the endpoints' get, update and delete name the row in a selector, which the helper's decorations give the registry.
+    registerInboundEndpoints(
+      new Registry()
+        .registerResource(tasks)
+        .registerResource(notes)
+        .registerResource(tags)
+        .registerResource(connections)
+        .registerResource(connectionPurges)
+        .registerResource(erasures)
+        .registerResource(blockedSenders)
+        .registerResource(forms)
+        .registerResource(pipelines)
+        .registerResource(pipelineStages)
+        .registerResource(deals)
+        .registerResource(companies)
+        .registerResource(contacts)
+        .registerResource(identities)
+        .registerResource(memberships)
+        .registerResource(agents)
+        .registerResource(threads)
+        .registerResource(messages)
+        .registerResource(interactions)
+        .registerResource(files)
+        .registerResource(calendarEvents)
+        .registerResource(inboundWebhooks)
+        .registerResource(projectsDefinition()),
+    ),
   ),
   fixtures: {
     tasks: fixtures.tasks!,
@@ -67,6 +73,8 @@ runContractSuite({
     erasures: fixtures.erasures!,
     blocked_senders: fixtures.blocked_senders!,
     forms: fixtures.forms!,
+    inbound_endpoints: fixtures.inbound_endpoints!,
+    inbound_webhooks: fixtures.inbound_webhooks!,
     pipelines: fixtures.pipelines!,
     pipeline_stages: fixtures.pipeline_stages!,
     deals: fixtures.deals!,

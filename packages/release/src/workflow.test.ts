@@ -120,11 +120,12 @@ export function workflowProblems(src: string): string[] {
       'vibase-automation-*.tgz',
       'vibase-connector-[0-9]*.tgz',
       'vibase-connector-sandbox-*.tgz',
+      'vibase-connector-tally-*.tgz',
       'vibase-template-',
       'SHA256SUMS',
     ])
       if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 8) out.push(`the artifact carries ${paths.length} paths, expected exactly 8`)
+    if (paths.length !== 9) out.push(`the artifact carries ${paths.length} paths, expected exactly 9`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
   }
   // The draft release.
@@ -147,6 +148,9 @@ export function workflowProblems(src: string): string[] {
     if (!/packages\/connector-sandbox\/CHANGELOG\.md/.test(rel[0]!))
       out.push('the draft body must point to packages/connector-sandbox/CHANGELOG.md')
     if (!/@vibase\/connector-sandbox/.test(rel[0]!)) out.push('the draft body must name @vibase/connector-sandbox')
+    if (!/packages\/connector-tally\/CHANGELOG\.md/.test(rel[0]!))
+      out.push('the draft body must point to packages/connector-tally/CHANGELOG.md')
+    if (!/@vibase\/connector-tally/.test(rel[0]!)) out.push('the draft body must name @vibase/connector-tally')
   }
   return out
 }
@@ -350,6 +354,16 @@ describe('release.yml (D19, D24, P3)', () => {
     'the sandbox tarball dropped from the artifact',
     (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-sandbox-\*\.tgz\n/m, ''),
     /vibase-connector-sandbox-/,
+  )
+  mutate(
+    'the Tally tarball dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-tally-\*\.tgz\n/m, ''),
+    /vibase-connector-tally-/,
+  )
+  mutate(
+    'the draft notes without the Tally changelog',
+    (t) => t.replace(/packages\/connector-tally\/CHANGELOG\.md/g, 'x'),
+    /packages\/connector-tally\/CHANGELOG/,
   )
   mutate(
     'the draft notes without the sandbox changelog',

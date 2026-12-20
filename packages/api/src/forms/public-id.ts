@@ -20,9 +20,9 @@ export function encodeBase32(bytes: Uint8Array): string {
   return out
 }
 
-/** Mints a public id from the injected random source (`PreparedEnv.randomBytes`), so golden runs and tests can fix it. */
-export function mintPublicId(randomBytes: (n: number) => Uint8Array): string {
+/** Mints a public id from the injected random source (`PreparedEnv.randomBytes`), so golden runs and tests can fix it. `inb_` mints an inbound endpoint's ([[API1090]] D3, by this same generator). */
+export function mintPublicId(randomBytes: (n: number) => Uint8Array, prefix: 'frm_' | 'inb_' = 'frm_'): string {
   const bytes = randomBytes(16)
   if (bytes.length !== 16) throw new Error('mintPublicId needs 16 random bytes')
-  return `frm_${encodeBase32(bytes)}`
+  return `${prefix}${encodeBase32(bytes)}`
 }

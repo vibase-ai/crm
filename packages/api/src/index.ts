@@ -159,6 +159,8 @@ export {
   type TurnstileVerifier,
 } from './forms/ingress.js'
 export * from './forms/turnstile.js'
+// [[API1096]]: the inbound webhook ingress, `POST /in/<public_id>`.
+export { handleInboundIngress, INBOUND_ANSWERS, type InboundIngressPorts } from './inbound/ingress.js'
 // [[CORE315]]: custom objects declared as data, and the definition they become.
 export * from './custom/declaration.js'
 export * from './custom/ddl.js'

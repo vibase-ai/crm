@@ -2,9 +2,10 @@
 export { claimsIntersect, matchesClaim, routeEvent } from './claims.js'
 export { defineConnector, defineProvider } from './define.js'
 export { createFakeHost } from './fake-host.js'
+export { base64Decode, base64Encode, hexDecode, hexEncode, hmac, timingSafeEqual } from './helpers.js'
 export type { FakeConnection, FakeHost, FakeHostOptions, FakeHostRecord } from './fake-host.js'
 export { ConnectorHostError } from './host-error.js'
-export { CAPABILITIES, CONNECTOR_CHANNELS, CONTRACT_VERSION } from './types.js'
+export { CAPABILITIES, CONNECTOR_CHANNELS, CONTRACT_VERSION, INTEGRATION_NAME_PATTERN } from './types.js'
 export type {
   Capability,
   CapturedAttachment,
@@ -13,6 +14,8 @@ export type {
   CaptureResult,
   Claim,
   ConnectAnswer,
+  ConnectableConfig,
+  ConnectableDeclaration,
   ConnectInput,
   ConnectionStatus,
   ConnectorChannel,
@@ -21,12 +24,24 @@ export type {
   ConnectorHost,
   ConnectorHostErrorCode,
   ConnectorTick,
+  FormAnswer,
   DisconnectedConnection,
   HostConnection,
+  InboundBody,
+  InboundDataVerify,
+  InboundEventId,
+  InboundMap,
+  InboundPreset,
+  InboundVerifyCallback,
+  InboundVerifyInput,
   IngressRefusal,
+  IsIntegrationName,
+  NormalizedSubmission,
   IngressResult,
   InjectInput,
   OutboundPost,
+  PresetConfig,
+  PresetDeclaration,
   ProviderConfig,
   ProviderDeclaration,
   ProviderEvent,

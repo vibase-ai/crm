@@ -68,6 +68,9 @@ function clearedLine(cleared: Record<string, number>): string | null {
       ? `${count(cleared.anchored_requests, 'action request', 'action requests')} that stop naming their contact`
       : null,
     cleared.references_to_null ? `${count(cleared.references_to_null, 'reference', 'references')} set to empty` : null,
+    cleared.receipt_bodies
+      ? `${count(cleared.receipt_bodies, 'received webhook body', 'received webhook bodies')} deleted`
+      : null,
   ].filter((p) => p !== null)
   return parts.length > 0 ? `Taken out of what is kept: ${parts.join(', ')}` : null
 }

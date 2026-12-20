@@ -148,7 +148,7 @@ describe('a first and a repeat submission (D8, D9, D13, D18)', () => {
       expect.objectContaining({
         id: out.interaction_id,
         channel: 'form',
-        kind: 'message',
+        kind: 'form_submission',
         direction: 'inbound',
         created_by: form.form_id,
       }),
@@ -307,6 +307,42 @@ describe('the contact is added to, never changed (D14, P3)', () => {
       'message.created',
       'interaction.created',
     ])
+  })
+
+  // [[API1087]] D21, D29: the interaction of a submission is a form_submission, in the row and in its event image; the message keeps kind message.
+  it('writes the interaction as a form_submission, in the row and in its created event, and keeps the message a message', async () => {
+    const form = await seedForm()
+    const out = await submit(form, [f('email', 'jane@acme.test')])
+    expect(await e.rows('interactions')).toEqual([
+      expect.objectContaining({ id: out.interaction_id, kind: 'form_submission' }),
+    ])
+    expect(await e.rows('messages')).toEqual([expect.objectContaining({ id: out.message_id, kind: 'message' })])
+    const created = (await e.rows('events')).find((r) => r.type === 'interaction.created')!
+    expect(created.after).toMatchObject({ id: out.interaction_id, kind: 'form_submission' })
+    const message = (await e.rows('events')).find((r) => r.type === 'message.created')!
+    expect(message.after).toMatchObject({ kind: 'message' })
+  })
+
+  // The sweep's proof ([[API1087]] D29): contact activity names no kind, so a submission still counts as a touch.
+  it('a submission is still an interaction of its submitter: last_interacted_at reads it', async () => {
+    const form = await seedForm()
+    const out = await submit(form, [f('email', 'jane@acme.test')])
+    const identity = (await e.rows('identities')).find((r) => r.value === 'jane@acme.test')!
+    const app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
+    const token = mintTestUserToken({
+      userId: e.agentId,
+      organizationId: e.organizationId,
+      scopes: ['contacts:read', 'interactions:read'],
+      kind: 'agent',
+    })
+    const res = await app.request(`https://vibase.test/api/v1/contacts/${identity.contact_id}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    const body = (await res.json()) as { last_interacted_at: string | null }
+    expect(res.status).toBe(200)
+    const [interaction] = await e.rows('interactions')
+    expect(interaction!.id).toBe(out.interaction_id)
+    expect(body.last_interacted_at).toBe(interaction!.occurred_at)
   })
 
   // [[CORE806]] 806.9: every step of the guide's recipe, through REST, with one agent token holding exactly the guide's scopes.

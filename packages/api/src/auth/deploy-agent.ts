@@ -9,8 +9,16 @@ import type { Actor } from './types.js'
 export const DEPLOY_RESERVED = 'deploy' as const
 /** The deploy agent's name (D1): a label only; it is found by `reserved`, never by this. */
 export const DEPLOY_AGENT_NAME = 'vibase-deploy'
-/** D3: exactly what the deploy agent's principal holds, from this constant and never from its stored `scopes`. The one exception to `agents:*` being human-only. */
-export const DEPLOY_AGENT_SCOPES: readonly string[] = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+/** D3, D6: exactly what the deploy agent's principal holds, from this constant and never from its stored `scopes`. The one exception to `agents:*` being human-only. */
+export const DEPLOY_AGENT_SCOPES: readonly string[] = [
+  'agents:read',
+  'agents:write',
+  'webhooks:read',
+  'webhooks:write',
+  // [[API1095]] D6 (1095.10): the inbound endpoints, so the deploy can manage a declared endpoint; no `inbound_webhooks:*` and no reach narrowing over endpoints.
+  'inbound_endpoints:read',
+  'inbound_endpoints:write',
+]
 
 /** Whether the caller is the reserved deploy agent: set by the API-key authenticator from the agent's row, on the principal's actor. */
 export const isDeployCaller = (actor: Actor): boolean => actor.reserved === DEPLOY_RESERVED

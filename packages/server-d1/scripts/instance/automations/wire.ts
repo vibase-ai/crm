@@ -9,6 +9,7 @@ import crossSpawn from 'cross-spawn'
 import { placeAutomations } from './placement.js'
 import { deployKeys } from './deploy-key.js'
 import { vibaseRunner } from './vibase-cli.js'
+import { readConnectors } from '../connectors/reader.js'
 
 /** The event types the deployed server will publish: the registry the Worker builds from the run's schema file (`src/schema-file-module.ts`: the objects through `defineCustomObject`, the `extend`), so a custom object's events count ([[DX1016]] 1016.17). */
 export function packageEventTypesOf(schema: SchemaFileRun | null): string[] {
@@ -39,6 +40,8 @@ export function automationDeps(deps: InstanceDeps): AutomationDeps {
     buildShared: makeSharedBuilder(deps, reader.read),
     place: placeAutomations,
     fileNames: automationNames,
+    connectorIntegrations: (folderDir) =>
+      readConnectors(deps, folderDir).connectors.flatMap((c) => (c.inbound ?? []).map((i) => i.name)),
     packageEventTypes: packageEventTypesOf,
     ...deps,
   }

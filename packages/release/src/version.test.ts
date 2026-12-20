@@ -26,6 +26,7 @@ const workspace = (
   automation: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/automation' },
   connector: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/connector' },
   sandbox: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/connector-sandbox' },
+  tally: Record<string, unknown> | null = server === null ? null : { ...server, name: '@vibase/connector-tally' },
 ) => {
   const root = tmp('ops237-ver-')
   for (const [dir, pkg] of [
@@ -35,6 +36,7 @@ const workspace = (
     ['automation', automation],
     ['connector', connector],
     ['connector-sandbox', sandbox],
+    ['connector-tally', tally],
   ] as const) {
     if (pkg === null) continue
     mkdirSync(join(root, 'packages', dir), { recursive: true })
@@ -44,7 +46,7 @@ const workspace = (
 }
 
 describe('the version reader (D1)', () => {
-  it('returns the version the six workspace packages share', () => {
+  it('returns the version the seven workspace packages share', () => {
     expect(
       readReleaseVersion(
         workspace(
@@ -54,6 +56,7 @@ describe('the version reader (D1)', () => {
           { name: '@vibase/automation', version: '0.3.1' },
           { name: '@vibase/connector', version: '0.3.1' },
           { name: '@vibase/connector-sandbox', version: '0.3.1' },
+          { name: '@vibase/connector-tally', version: '0.3.1' },
         ),
       ),
     ).toBe('0.3.1')
@@ -109,6 +112,7 @@ describe('the version reader (D1)', () => {
       /packages\/automation/,
       /packages\/connector\//,
       /packages\/connector-sandbox/,
+      /packages\/connector-tally/,
     ])
       expect(f).toThrow(re)
     expect(f).toThrow(ReleaseRefusal)
@@ -170,6 +174,7 @@ const RELEASE_PACKAGES = [
   '@vibase/automation',
   '@vibase/connector',
   '@vibase/connector-sandbox',
+  '@vibase/connector-tally',
 ]
 
 /** What is wrong with the changesets configuration of a repository root ([[OPS237]] D25, [[DX991]] D13). */
@@ -188,7 +193,7 @@ export function configProblems(root: string): string[] {
     out.push('privatePackages must be { version: true, tag: false }')
   if (c.baseBranch !== 'main') out.push('baseBranch must be main')
   if (c.commit !== false) out.push('commit must be false')
-  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector', 'connector-sandbox'])
+  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector', 'connector-sandbox', 'connector-tally'])
     if (json(join(root, 'packages', d, 'package.json')).private !== true)
       out.push(`packages/${d} must be private: true`)
   return out
@@ -215,7 +220,7 @@ export function scratchVersion(
     cpSync(join(REPO, 'packages', d, 'package.json'), join(dir, 'packages', d, 'package.json'))
   }
   // The scratch copy starts from a pinned version, not the repository's: the tests prove the group's behaviour, so they must not depend on where the release is.
-  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector', 'connector-sandbox']) {
+  for (const d of ['cli', 'server-d1', 'sdk', 'automation', 'connector', 'connector-sandbox', 'connector-tally']) {
     const f = join(dir, 'packages', d, 'package.json')
     writeFileSync(f, JSON.stringify({ ...json(f), version: START }))
   }
@@ -289,7 +294,7 @@ describe('the changesets configuration (D25)', () => {
 })
 
 describe('changeset version in a scratch copy (D25)', () => {
-  it('one changeset on @vibase/server-d1 bumps all six packages together and touches no other package.json', () => {
+  it('one changeset on @vibase/server-d1 bumps all seven packages together and touches no other package.json', () => {
     const { versions, changed } = scratchVersion()
     expect(versions['@vibase/server-d1']).toBe(BUMPED)
     expect(versions['@vibase/cli']).toBe(BUMPED)
@@ -297,10 +302,12 @@ describe('changeset version in a scratch copy (D25)', () => {
     expect(versions['@vibase/automation']).toBe(BUMPED)
     expect(versions['@vibase/connector']).toBe(BUMPED)
     expect(versions['@vibase/connector-sandbox']).toBe(BUMPED)
+    expect(versions['@vibase/connector-tally']).toBe(BUMPED)
     expect(changed.filter((f) => f.endsWith('package.json')).sort()).toEqual([
       'packages/automation/package.json',
       'packages/cli/package.json',
       'packages/connector-sandbox/package.json',
+      'packages/connector-tally/package.json',
       'packages/connector/package.json',
       'packages/sdk/package.json',
       'packages/server-d1/package.json',
@@ -309,6 +316,7 @@ describe('changeset version in a scratch copy (D25)', () => {
       'packages/automation/CHANGELOG.md',
       'packages/cli/CHANGELOG.md',
       'packages/connector-sandbox/CHANGELOG.md',
+      'packages/connector-tally/CHANGELOG.md',
       'packages/connector/CHANGELOG.md',
       'packages/sdk/CHANGELOG.md',
       'packages/server-d1/CHANGELOG.md',
@@ -319,24 +327,39 @@ describe('changeset version in a scratch copy (D25)', () => {
     for (const name of ['@vibase/automation', '@vibase/connector', '@vibase/sdk', '@vibase/server-d1', '@vibase/cli'])
       expect(versions[name], name).toBe(BUMPED)
   })
-  it('a changeset on @vibase/connector-sandbox alone bumps all six packages together (the sandbox is in the group)', () => {
+  it('a changeset on @vibase/connector-sandbox alone bumps all seven packages together (the sandbox is in the group)', () => {
     const { versions } = scratchVersion(undefined, '@vibase/connector-sandbox')
     for (const name of [
       '@vibase/automation',
       '@vibase/connector',
       '@vibase/connector-sandbox',
+      '@vibase/connector-tally',
       '@vibase/sdk',
       '@vibase/server-d1',
       '@vibase/cli',
     ])
       expect(versions[name], name).toBe(BUMPED)
   })
-  it('a changeset on @vibase/connector alone bumps all six packages together (the kit is in the group)', () => {
+  it('a changeset on @vibase/connector-tally alone bumps all seven packages together (Tally is in the group; API1099 D34)', () => {
+    const { versions } = scratchVersion(undefined, '@vibase/connector-tally')
+    for (const name of [
+      '@vibase/automation',
+      '@vibase/connector',
+      '@vibase/connector-sandbox',
+      '@vibase/connector-tally',
+      '@vibase/sdk',
+      '@vibase/server-d1',
+      '@vibase/cli',
+    ])
+      expect(versions[name], name).toBe(BUMPED)
+  })
+  it('a changeset on @vibase/connector alone bumps all seven packages together (the kit is in the group)', () => {
     const { versions } = scratchVersion(undefined, '@vibase/connector')
     for (const name of [
       '@vibase/automation',
       '@vibase/connector',
       '@vibase/connector-sandbox',
+      '@vibase/connector-tally',
       '@vibase/sdk',
       '@vibase/server-d1',
       '@vibase/cli',
@@ -351,6 +374,7 @@ describe('changeset version in a scratch copy (D25)', () => {
       '@vibase/cli',
       '@vibase/connector',
       '@vibase/connector-sandbox',
+      '@vibase/connector-tally',
       '@vibase/sdk',
       '@vibase/server-d1',
     ])

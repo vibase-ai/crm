@@ -261,7 +261,7 @@ export const CATALOG: Catalog = {
       description:
         'Something that happened between the organisation and others, on a timeline. Captured rows come from a connected channel and never change (today messages and reactions); logged rows are touches an agent or a person recorded.',
       columns: {
-        kind: 'A row of interaction_kinds: message and reaction are captured; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.',
+        kind: 'A row of interaction_kinds: message and reaction are captured; form_submission is captured too, for forms addressed to the team (contact, demo, quote, application), not product actions such as sign-up or newsletter; meeting, call, dm, follow, connection_request, connection_accepted and comment are for logged rows.',
         channel: 'Where it happened: a row of channels. Capture writes email or form; a logged row names any channel.',
         direction: "inbound or outbound, from the organisation's point of view.",
         occurred_at: 'When it happened.',
@@ -497,20 +497,74 @@ export const CATALOG: Catalog = {
     forms: {
       label: 'Forms',
       description:
-        "A website form the workspace accepts submissions from: its name, the public id a site embeds, whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
+        "A form the workspace accepts submissions through: either a website form (intake browser, with a public id a site embeds) or a captured form fed by inbound webhooks (intake none, no public id, no field mapping). A form has a name, the public id a site embeds (browser forms), whether it is enabled, which submitted field is the email, the phone and the contact's name, and the consent text shown beside it. Each form is also an agent (the row of agents with the same id) that every capture from the form is attributed to; it holds no scopes and no credential. Set up by a workspace owner, signed in; deleted forms stay as history and their public id is never reused.",
       columns: {
         name: "The form's name; unique among live forms, ignoring ASCII case. Also the name of its agent.",
+        intake:
+          "How submissions reach the form: 'browser' (a website posts to its public id) or 'none' (a captured form, found or created by name when an inbound webhook is captured: no public id, no field mapping, no consent text and no challenge; it can be renamed and deleted only).",
         public_id:
-          'The id a website embeds: frm_ and 26 lowercase base32 characters, minted by the vault, never changed and never reused.',
+          'The id a website embeds: frm_ and 26 lowercase base32 characters, minted by Vibase, never changed and never reused; null for a captured form (intake none).',
         enabled: 'Whether the form accepts submissions; a disabled form is kept and refused.',
         email_field:
-          "The key of the submitted payload that holds the submitter's email address, or null; at least one of email_field and phone_field is set.",
+          "The key of the submitted payload that holds the submitter's email address, or null; a browser form has at least one of email_field and phone_field.",
         phone_field: "The key of the submitted payload that holds the submitter's phone number, or null.",
         name_field: "The key of the submitted payload that holds the submitter's name, or null.",
         consent_text:
           'The consent wording the site shows beside the form (1 to 2000 characters), or null; copied onto each submission so a later edit does not rewrite it.',
         challenge:
           "The visitor check a submission must pass: 'none' (no check; the honeypot, origin allow-list, blocklist and rate limits still apply) or 'turnstile' (Cloudflare Turnstile). Existing forms keep 'turnstile'; a new form defaults to 'none'.",
+      },
+    },
+    inbound_endpoints: {
+      label: 'Inbound endpoints',
+      description:
+        "An address a provider's webhook posts to: its name, the public id in its URL, how a request is verified and where the provider puts its event id. Each endpoint is also an agent (the row of agents with the same id) that every receipt is attributed to; it holds no scopes and no credential. Set up by an owner or by an agent granted inbound_endpoints:write; deleted endpoints stay as history, their public id is never reused and their name may be taken again. Nothing receives on an endpoint until the ingress route exists.",
+      columns: {
+        name: "The endpoint's name: a lower-case letter, then lower-case letters, digits and hyphens (at most 40); unique among live endpoints, never changed. Also the name of its agent.",
+        public_id:
+          'The id in the endpoint URL: inb_ and 26 lowercase base32 characters, minted by Vibase, never changed (a rotated URL gets a new one) and never reused. For a scheme none endpoint it is the only credential.',
+        scheme:
+          "How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check) or 'integration' (a connector's own check).",
+        signature_header: 'The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise.',
+        signature_encoding: 'How an hmac signature is encoded, hex or base64; null for the other schemes.',
+        signature_prefix: "Text the hmac header value starts with before the signature (GitHub's sha256=), or null.",
+        event_id_header:
+          "The request header that carries the provider's event id, or null; at most one of this and event_id_field.",
+        event_id_field:
+          "The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null.",
+        agent_id: "The endpoint's agent principal: the same id as the endpoint.",
+        integration: 'The connector preset the endpoint was made from, or null.',
+        previous_public_id:
+          'The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null otherwise.',
+        previous_public_id_until: 'When previous_public_id stops being accepted; null with it.',
+      },
+      derived: {
+        secret_set_at:
+          "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). Read from the control plane, never the secret itself. Derived, read-only.",
+        url: "The address a provider posts to: this instance's public base URL, /in/ and the public id; null when the instance has no public base URL set. For a scheme none endpoint it is the only credential. Derived, read-only, never stored.",
+      },
+    },
+    inbound_webhooks: {
+      label: 'Inbound webhook receipts',
+      description:
+        'What a provider posted to an inbound endpoint: one row per accepted request, written by the ingress and never by an operation. The body and the request headers are stored objects, not columns: read them with the content operation (needs inbound_webhooks:read) and remove them with delete_body, after which the row stays. Turn a receipt into a form submission with the capture operation (needs inbound_webhooks:write), which sets message_id. A retry of an event the endpoint already received (same provider_event_id) is not a second row. Receipts are never deleted automatically; an erasure of the person a captured receipt became a submission of deletes its body and clears message_id, and the row stays.',
+      columns: {
+        endpoint_id: 'The inbound endpoint the request arrived on.',
+        endpoint:
+          "The endpoint's name when the request arrived, which an automation filters on; kept as it was if the endpoint is later deleted and its name taken again.",
+        verified:
+          'Whether the request arrived under a signature check that passed; false on a scheme none endpoint, whose URL is the only credential.',
+        provider_event_id:
+          "The provider's id of the event, from the header or body field the endpoint names; null when it has none. Unique per endpoint where it is set.",
+        content_type: 'The Content-Type the sender declared.',
+        size_bytes: 'The size of the body in bytes.',
+        received_at: 'When the request arrived.',
+        body_deleted_at:
+          'When the body and headers were deleted, by delete_body or by an erasure of the person whose submission it became; null while they are kept.',
+        message_id:
+          'The message a capture made of this receipt: set once by capture, null until then, and cleared again if an erasure removes that message.',
+        storage_key:
+          'Secret: the object-store prefix of the stored body and headers. Never returned; read them through the content operation.',
       },
     },
     form_allowed_origins: {

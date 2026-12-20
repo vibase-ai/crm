@@ -222,6 +222,7 @@ describe('custom records', () => {
       notes: [],
       tasks: [],
       calendar_events: [],
+      receipts: [],
       custom_records: [],
     })
   })
@@ -235,6 +236,7 @@ describe('empty state', () => {
       notes: [],
       tasks: [],
       calendar_events: [],
+      receipts: [],
       custom_records: [],
     })
   })

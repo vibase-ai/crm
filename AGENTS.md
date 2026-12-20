@@ -375,7 +375,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
    the CRM reference tables (`identity_kinds` and the vocabularies of [[CORE773]] D7 and [[CORE135]] D16), and the
-   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`, `connection_credentials`).
+   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `inbound_endpoint_secrets`, `api_keys`, `connector_settings`, `connection_credentials`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
    ("Writes that emit no event"); read it before writing to any of them. No operation reaches
    `CONTROL_DB` itself; it may call a port that composition builds from the control store (the Gmail settings

@@ -1,4 +1,5 @@
 import type { InstalledConnector } from '../connections/installed.js'
+import { installedPresets, verifyKind } from '../inbound/presets.js'
 import { COLUMN_KINDS } from '@vibase/storage'
 import type { AnyResource } from '../registry.js'
 import { resourceOperations } from '../registry.js'
@@ -296,12 +297,22 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         .sort(),
       description: ASSOCIATIONS_DESCRIPTION,
     },
-    connectors: (input.connectors ?? []).map((c) => ({
-      id: c.id,
-      provider: c.provider.id,
-      channels: [...c.channels],
-      capabilities: [...c.capabilities],
-      injectable: typeof c.inject === 'function',
-    })),
+    connectors: (input.connectors ?? []).map((c) => {
+      // [[API1093]] D33: the integrations the connector contributes to inbound endpoints, listed only for one that has any.
+      const integrations = [...installedPresets([c]).values()].map((p) => ({
+        name: p.integration,
+        verify: verifyKind(p),
+        unsigned: p.unsigned,
+        normalizes: p.normalize !== null,
+      }))
+      return {
+        id: c.id,
+        provider: c.provider.id,
+        channels: [...(c.channels ?? [])],
+        capabilities: [...(c.capabilities ?? [])],
+        injectable: typeof c.inject === 'function',
+        ...(integrations.length > 0 ? { integrations } : {}),
+      }
+    }),
   }
 }

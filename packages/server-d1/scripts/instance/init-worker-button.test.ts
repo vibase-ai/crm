@@ -64,7 +64,9 @@ describe('attach.md: init --worker on a button instance, then upgrade and owner-
         class_name: 'GmailSyncWorkflow',
       },
       { type: 'workflow', name: 'JOBS', workflow_name: `vb-jobs-${WORKER}`, class_name: 'JobWorkflow' },
-      ...DEFAULT_BINDINGS().filter((b) => ['ASSETS', 'FORM_LIMITER', 'VERSION', 'COMMIT'].includes(b.name as string)),
+      ...DEFAULT_BINDINGS().filter((b) =>
+        ['ASSETS', 'FORM_LIMITER', 'INBOUND_LIMITER', 'VERSION', 'COMMIT'].includes(b.name as string),
+      ),
       plain('AUTH_PROVIDER', 'better-auth'),
       plain('PUBLIC_BASE_URL', `https://${HOST}`),
       plain('CORS_ALLOWED_ORIGINS', 'https://app.example.com'),

@@ -3,14 +3,15 @@
 // authentication stand-in. Nothing reaches a remote database.
 import type { Kysely } from 'kysely'
 import type { Database } from '@vibase/db'
-import { coldDb, uuidv7, type StorageBinding } from '@vibase/storage'
+import { coldDb, execute, uuidv7, type StorageBinding } from '@vibase/storage'
 import { d1Binding, type D1Like } from '@vibase/storage-d1'
 import { clearD1, openLocalD1 } from '@vibase/storage-d1/test'
 import { seedAgent, seedDeployment, seedMembership, seedPrincipal } from '@vibase/storage-d1/test/seed'
 import { Registry } from '../registry.js'
 import { createApp } from '../rest/app.js'
 import type { ContractBackend, ContractSession, ContractTenant, EventRow } from './contract.js'
-import { captureAs } from './capture-kit.js'
+import { recordReceiptOperation } from '../inbound/receipts.js'
+import { captureAs, tenantEnv } from './capture-kit.js'
 import { d1Value, withTenantDefaults } from './insert.js'
 import { coldStorage } from './storage.js'
 import { fakeUserAuthenticator, mintTestUserToken } from './user-auth.js'
@@ -97,6 +98,15 @@ export function d1Backend(options: { setup?: (d1: D1Like) => Promise<void> } = {
           return full as Record<string, any>
         },
         capture: (t, input) => captureAs(byOrg.get(t.organizationId)!.binding, t, input),
+        async receive(t, input) {
+          const binding = byOrg.get(t.organizationId)!.binding
+          const out = await execute(
+            binding,
+            { kind: 'tenant', actorId: input.endpointId, organizationId: t.organizationId },
+            recordReceiptOperation(tenantEnv(t), input),
+          )
+          return out.value
+        },
         async eventsOf(id): Promise<EventRow[]> {
           const rows: EventRow[] = []
           for (const { d1 } of all()) {

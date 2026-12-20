@@ -64,6 +64,11 @@ export interface CaptureAttachment {
 export interface CaptureMessage {
   channel: ChannelName
   kind: 'message' | 'reaction'
+  /**
+   * [[API1087]] D29: the kind of the interaction this message writes, when it is not the message's own. Absent, the interaction's kind is `kind`.
+   * The message row keeps `kind`. Only `form_submission` is used so far (a form's submission, D21).
+   */
+  interaction_kind?: 'form_submission'
   external_id: string
   in_reply_to: string | null
   /** At most 20, nearest first (D28). */
@@ -169,6 +174,8 @@ function validate(input: CaptureInput): void {
     if (m.thread_hints.length > 20) throw new Error('thread_hints holds at most 20 entries')
     if (m.kind === 'message' && m.content_key === null) throw new Error('a message needs a content_key')
     if (m.kind === 'reaction' && m.content_key !== null) throw new Error('a reaction has no content_key')
+    if (m.interaction_kind !== undefined && m.kind !== 'message')
+      throw new Error('an interaction kind other than the message kind is for a message, not a reaction')
     for (const a of m.attachments) {
       if ((a.fetch_status === 'stored') !== (a.file !== null))
         throw new Error('an attachment has a file if and only if it is stored')
@@ -610,7 +617,7 @@ export function recordMessages(
         },
         fresh.map((r) => ({
           id: r.interaction_id,
-          kind: r.m.kind,
+          kind: r.m.interaction_kind ?? r.m.kind,
           direction: direction(r.m),
           occurred_at: r.occurred,
           thread_id: r.thread_id,

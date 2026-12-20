@@ -17,14 +17,15 @@ export const INTERACTION_KINDS = [
   'connection_request',
   'connection_accepted',
   'comment',
+  'form_submission',
 ] as const
 /**
- * The interaction kinds that can be logged ([[CORE135]] D2): every kind that does not point at a message. The same rule as the `interactions_logged_points_nowhere` CHECK
+ * The interaction kinds that can be logged ([[CORE135]] D2): every kind that does not point at a message, except `form_submission`, which is capture-only ([[API1087]] D29: the `interactions_logged_points_nowhere` CHECK is not widened, so the database admits it on a logged row and the operation refuses it). The same rule as the `interactions_logged_points_nowhere` CHECK
  * (`kind NOT IN` the message kinds), which a test holds equal on the database.
  */
 export const LOGGABLE_INTERACTION_KINDS = INTERACTION_KINDS.filter(
-  (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number]> =>
-    !(MESSAGE_KINDS as readonly string[]).includes(kind),
+  (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number] | 'form_submission'> =>
+    !(MESSAGE_KINDS as readonly string[]).includes(kind) && kind !== 'form_submission',
 )
 /** The provider of the built-in Gmail and Google Calendar connections: the one `connection_providers` row core seeds. */
 const BUILT_IN_PROVIDER = 'google'

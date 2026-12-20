@@ -94,6 +94,7 @@ describe('schema.get on the migrated D1 (D9)', () => {
       'connection_credentials',
       'webhook_subscriptions',
       'webhook_secrets',
+      'inbound_endpoint_secrets',
       'webhook_dispatch_state',
       'webhook_deliveries',
     ])
@@ -248,7 +249,17 @@ describe('derived fields ([[CORE131]] D11)', () => {
     const doc = await getDoc()
     for (const t of doc.tables) expect(Array.isArray(t.derived), `${t.name}.derived`).toBe(true)
     for (const t of doc.tables)
-      if (!['contacts', 'deals', 'connections', 'action_requests', 'connection_purges', 'erasures'].includes(t.name))
+      if (
+        ![
+          'contacts',
+          'deals',
+          'connections',
+          'action_requests',
+          'connection_purges',
+          'erasures',
+          'inbound_endpoints',
+        ].includes(t.name)
+      )
         expect(t.derived, t.name).toEqual([])
   })
   it('contacts lists the two fields in the spec shape, apart from the columns, with sortable true ([[CORE133]] D11)', async () => {
@@ -363,6 +374,7 @@ describe('deals and pipelines ([[CORE130]] D18)', () => {
       'contacts',
       'deals',
       'files',
+      'inbound_webhooks',
       'interactions',
       'notes',
       'tags',

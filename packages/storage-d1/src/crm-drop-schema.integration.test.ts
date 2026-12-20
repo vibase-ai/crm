@@ -9,6 +9,7 @@ const DROPPED = [
   'webhook_dispatch_state',
   'webhook_secrets',
   'webhook_subscriptions',
+  'inbound_endpoint_secrets',
 ] as const
 
 let local: LocalD1

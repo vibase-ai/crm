@@ -38,6 +38,8 @@ import { threads } from './resources/threads.js'
 import { blockedSenders } from './resources/blocked-senders.js'
 import { calendarEvents } from './resources/calendar-events.js'
 import { forms } from './resources/forms.js'
+import { registerInboundEndpoints } from './resources/inbound-endpoints.js'
+import { registerInboundWebhooks } from './resources/inbound-webhooks.js'
 import { memberships } from './resources/memberships.js'
 import { notes } from './resources/notes.js'
 import { pipelineStages } from './resources/pipeline-stages.js'
@@ -50,6 +52,7 @@ import { withDisconnected } from './connections/disconnected.js'
 import { messageInjectOperation } from './messaging/inject.js'
 import { messageSendOperation } from './messaging/send.js'
 import type { ConnectorHostApi } from './connectors/host.js'
+import { inboundSecretOperations } from './inbound/operations.js'
 import { webhookOperations } from './webhooks/operations.js'
 import type { WebhooksRuntime } from './webhooks/config.js'
 
@@ -93,6 +96,8 @@ export function createVibaseRegistry(
   registry.registerResource(erasures)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
+  registerInboundEndpoints(registry, options.webhooks ?? null, options.connectors ?? [])
+  registerInboundWebhooks(registry, b, options.connectors ?? [])
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )
@@ -164,5 +169,7 @@ export function createVibaseRegistry(
   for (const op of eventOperations(() => registry)) registry.register(op)
   // [[CORE347]] P1: no `webhook` entry. Subscriptions live in the control plane and their changes are in the audit log (`audit.list`), not the feed; historic `webhook.*` rows are invisible (no entry fails closed).
   for (const op of webhookOperations(options.webhooks ?? null, () => registry)) registry.register(op)
+  // [[API1095]] D5: after the endpoints' resource, which they address.
+  for (const op of inboundSecretOperations(options.webhooks ?? null)) registry.register(op)
   return registry
 }

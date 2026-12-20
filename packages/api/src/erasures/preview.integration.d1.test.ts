@@ -86,7 +86,14 @@ const KEEP_TYPES = [
   'projects__c',
   'spare__c',
 ]
-const CLEARED = ['participants', 'links', 'blocked_senders', 'anchored_requests', 'references_to_null']
+const CLEARED = [
+  'participants',
+  'links',
+  'blocked_senders',
+  'anchored_requests',
+  'references_to_null',
+  'receipt_bodies',
+]
 const zeros = (keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, 0]))
 type Counts = { erase: Record<string, number>; keep: Record<string, number>; cleared: Record<string, number> }
 /** The counts of a person with one contact and one address and nothing else, with `over` laid on. */
@@ -162,7 +169,14 @@ describe('the answer (D11 as amended)', () => {
         erase: { threads: 1, interactions: 1, notes: 1, tasks: 1, contracts__c: 1, projects__c: 1 },
         keep: { threads: 1, deals: 1, projects__c: 1, action_requests: 1, action_executions: 1 },
         // The kept project's reference only: the erased project's goes with its row (921.7).
-        cleared: { participants: 3, links: 3, blocked_senders: 1, anchored_requests: 1, references_to_null: 1 },
+        cleared: {
+          participants: 3,
+          links: 3,
+          blocked_senders: 1,
+          anchored_requests: 1,
+          references_to_null: 1,
+          receipt_bodies: 0,
+        },
       }),
     )
     // No titles anywhere: what the seed named its records is not in the answer.

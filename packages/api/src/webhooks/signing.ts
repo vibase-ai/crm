@@ -5,7 +5,8 @@ import { ROTATION_OVERLAP_MS } from './secrets.js'
 
 const enc = new TextEncoder()
 
-const keyBytes = (secret: string): Uint8Array => {
+/** The HMAC key of a `whsec_<base64>` secret: the decoded bytes. Shared with the inbound ingress ([[API1096]]), which verifies what this module signs. */
+export const keyBytes = (secret: string): Uint8Array => {
   const b64 = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 }

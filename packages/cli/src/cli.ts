@@ -218,7 +218,11 @@ async function main(argv: string[], deps: Deps): Promise<number> {
 
   // Memoised: the retry below re-parses, and stdin can be consumed once.
   let stdin: Promise<string> | undefined
-  const io = { readFile: (p: string) => readFile(p, 'utf8'), readStdin: () => (stdin ??= deps.readStdin()) }
+  const io = {
+    readFile: (p: string) => readFile(p, 'utf8'),
+    readStdin: () => (stdin ??= deps.readStdin()),
+    stdinIsTTY: deps.stdinIsTTY,
+  }
   let inv: Awaited<ReturnType<typeof parseInvocation>>
   try {
     inv = await parseInvocation(cmd, rest, io)

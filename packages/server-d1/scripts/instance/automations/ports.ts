@@ -9,12 +9,27 @@ import type { InstanceDeps, InstanceSettings, RunResult } from '../types.js'
 export type Conditions = Record<string, string[]>
 
 /** One automation file as it declares itself: `name` is the file's base name (D4), `on` its event types, `scopes` what its agent holds, and ([[DX1035]] D9) the `where` and `becomes` of its subscription when it gives any. */
+/** [[API1094]] D2: one `inbound()` entry of an automation's `on`, as plain data: `{ name }` references an endpoint, `{ name, integration, signed? }` or the generic fields declare it. */
+export interface InboundDeclaration {
+  name: string
+  integration?: string
+  signed?: boolean
+  scheme?: 'hmac' | 'hmac_timestamped' | 'standard_webhooks' | 'none'
+  signature_header?: string
+  signature_encoding?: 'hex' | 'base64'
+  signature_prefix?: string
+  event_id_header?: string
+  event_id_field?: string
+}
+
 export interface AutomationDeclaration {
   name: string
   on: string[]
   scopes: string[]
   where?: Conditions
   becomes?: Conditions
+  /** [[API1094]] D24: the endpoints the automation starts on, when its `on` held `inbound()` entries (then `on` is `inbound_webhook.received`). */
+  inbound?: InboundDeclaration[]
 }
 
 /** What the reader answers ([[DX995]] 995.2): the declarations of the files it was asked for, and the name of every automation file of the folder. */
@@ -75,6 +90,8 @@ export interface AutomationDeps extends InstanceDeps {
   place?: Place
   /** The names of the folder's automation files (a listing, no file is read): whether there is anything to reconcile at all ([[DX1015]] D10). */
   fileNames(folderDir: string): string[]
+  /** [[API1094]] D17: the integration names the folder's `connectors/` offer to inbound endpoints (read only when a declaration names one). */
+  connectorIntegrations(folderDir: string): string[]
   /** The event types this package's server publishes ([[DX1015]] D11): what a run that deploys the server checks the `on` lists against. */
   packageEventTypes(schema: SchemaFileRun | null): string[]
 }

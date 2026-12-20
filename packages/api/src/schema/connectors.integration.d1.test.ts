@@ -56,6 +56,76 @@ describe('schema.get lists the installed connectors', () => {
   })
 })
 
+// [[API1093]] group 7 (D33): `schema.get` lists the integrations each connector contributes to inbound endpoints, so an agent knows the names `inbound_endpoints.create` takes.
+describe('schema.get lists each connector’s integrations (API1093 D33)', () => {
+  const presets = [
+    defineConnector({
+      id: 'forms',
+      provider: defineProvider({ id: 'forms' }),
+      inbound: {
+        'forms-cb': { verify: async () => true, unsigned: true, normalize: () => ({ answers: [] }) },
+        'forms-hmac': {
+          verify: { scheme: 'hmac', signature_header: 'X-Sig', signature_encoding: 'hex' },
+          event_id: { header: 'X-Id' },
+        },
+        'forms-std': { verify: { scheme: 'standard_webhooks' } },
+        'forms-ts': { verify: { scheme: 'hmac_timestamped', signature_header: 'Sig' }, unsigned: true },
+      },
+    }),
+    defineConnector({
+      id: 'mail-with-presets',
+      provider: defineProvider({ id: 'mail' }),
+      channels: ['email'],
+      capabilities: ['capture'],
+      connect: (async () => ({})) as never,
+      inbound: { 'mail-hook': { verify: async () => true } },
+    }),
+    connectors[0]!,
+  ]
+  let s: ContractSession
+  let t: ContractTenant
+  beforeAll(async () => {
+    s = await d1Backend().open(createVibaseRegistry({ connectors: presets }))
+  })
+  afterAll(async () => {
+    await s.close()
+  })
+  beforeEach(async () => {
+    t = (await s.reset()).a
+  })
+
+  it('answers each integration as { name, verify, unsigned, normalizes }, a preset-only connector with empty channels and capabilities, and no integrations key for a connector with none', async () => {
+    const res = await s.call(t, 'agent', ['schema:read'], 'GET', '/meta/v1/schema')
+    expect(res.status).toBe(200)
+    const body = schemaDocument.parse(await res.json())
+    expect(body.connectors).toEqual([
+      {
+        id: 'forms',
+        provider: 'forms',
+        channels: [],
+        capabilities: [],
+        injectable: false,
+        integrations: [
+          { name: 'forms-cb', verify: 'callback', unsigned: true, normalizes: true },
+          { name: 'forms-hmac', verify: 'hmac', unsigned: false, normalizes: false },
+          { name: 'forms-std', verify: 'standard_webhooks', unsigned: false, normalizes: false },
+          { name: 'forms-ts', verify: 'hmac_timestamped', unsigned: true, normalizes: false },
+        ],
+      },
+      {
+        id: 'mail-with-presets',
+        provider: 'mail',
+        channels: ['email'],
+        capabilities: ['capture'],
+        injectable: false,
+        integrations: [{ name: 'mail-hook', verify: 'callback', unsigned: false, normalizes: false }],
+      },
+      { id: 'sandbox', provider: 'sandbox', channels: ['email'], capabilities: ['capture', 'send'], injectable: true },
+    ])
+    expect(Object.keys(body.connectors[2]!)).not.toContain('integrations')
+  })
+})
+
 describe('the tool list does not change with the installed list', () => {
   it('registers the same operations with and without connectors', () => {
     const names = (r: ReturnType<typeof createVibaseRegistry>) => r.operations().map((o) => o.name)

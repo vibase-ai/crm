@@ -63,6 +63,7 @@ export const DEFAULT_BINDINGS = (): Binding[] => [
   { type: 'workflow', name: 'GMAIL_SYNC', workflow_name: 'recorded-sync', class_name: 'GmailSyncWorkflow' },
   { type: 'assets', name: 'ASSETS' },
   { type: 'ratelimit', name: 'FORM_LIMITER' },
+  { type: 'ratelimit', name: 'INBOUND_LIMITER' },
   plain('AUTH_PROVIDER', 'better-auth'),
   plain('PUBLIC_BASE_URL', 'https://api.demo.invalid'),
   plain('CORS_ALLOWED_ORIGINS', ''),

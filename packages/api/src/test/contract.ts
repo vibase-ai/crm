@@ -7,6 +7,7 @@ import type { AnyResource, Registry } from '../registry.js'
 import { fullPath, openApiPath } from '../surfaces.js'
 import { CRUD_ACTIONS, crudActions, resourcePath, scopeResourceOf, type CrudAction } from '../resources/define.js'
 import { type AppEnv } from '../rest/app.js'
+import type { ReceiptInput, ReceiptOutcome } from '../inbound/receipts.js'
 import type { CaptureInput, CaptureResult } from '../messaging/capture.js'
 import { captureMessage, type CaptureOverrides } from './capture-kit.js'
 import { type Tenant } from './tenant.js'
@@ -32,6 +33,10 @@ export interface FixtureKit {
    * resources get their rows. `over` overrides the generated message (`attachments: n` means n stored attachments).
    */
   capture(over?: CaptureOverrides): Promise<CaptureResult>
+  /**
+   * [[API1091]]: writes one inbound webhook receipt through its write program as the endpoint's agent (the way the read-only resources get their rows: `inbound_webhooks` has no create). D1 only; the objects are not written.
+   */
+  receive(input: ReceiptInput): Promise<ReceiptOutcome>
 }
 export interface ContractFixture {
   /** A valid create body. Required iff the definition generates `create`. May create prerequisite rows through `kit`. */
@@ -43,6 +48,8 @@ export interface ContractFixture {
   make?: (kit: FixtureKit) => Promise<{ id: string }>
   /** Generic routes served by a hand-written operation; the "not generated" case skips them. */
   handwritten?: readonly CrudAction[]
+  /** [[API1090]] 1090.8: where a resource whose get, update and delete name the row in a selector (`?id=`) and not in the path puts it: the path after the resource's own, for an id. Default: `/${id}`. */
+  address?: (id: string) => string
   /** Default ['agent', 'user']. */
   actors?: readonly ContractActor[]
   /** Event types a create emits on the same resource id before the resource's own `<name>.created`, in order (a form's agent principal shares its id, [[CHN420]] D3). Default: none, so a create emits exactly one event. */
@@ -109,6 +116,8 @@ export interface ContractSession {
   insert(t: ContractTenant, table: string, row: Record<string, unknown>): Promise<Record<string, any>>
   /** Runs `recordMessages` as the tenant's user on the session's binding. */
   capture(t: ContractTenant, input: CaptureInput): Promise<CaptureResult>
+  /** [[API1091]]: runs the receipt write program as the endpoint's agent. D1 backends only. */
+  receive?(t: ContractTenant, input: ReceiptInput): Promise<ReceiptOutcome>
   eventsOf: ContractEnv['eventsOf']
   countEvents: ContractEnv['countEvents']
   countRows: ContractEnv['countRows']
@@ -142,10 +151,15 @@ const METHOD: Record<CrudAction, string> = {
   update: 'PATCH',
   delete: 'DELETE',
 }
+/** The fixtures' `address` hooks by resource name, set when a suite starts: `pathOf` is module-level and needs them. */
+const ADDRESS = new Map<string, (id: string) => string>()
 const pathOf = (def: AnyResource, action: CrudAction, id = NO_SUCH): string =>
   fullPath({
     surface: def.surface,
-    path: action === 'list' || action === 'create' ? resourcePath(def) : `${resourcePath(def)}/${id}`,
+    path:
+      action === 'list' || action === 'create'
+        ? resourcePath(def)
+        : `${resourcePath(def)}${(ADDRESS.get(def.name) ?? ((x: string) => `/${x}`))(id)}`,
   })
 
 export function runContractSuite(opts: {
@@ -156,6 +170,7 @@ export function runContractSuite(opts: {
   backend: ContractBackend
 }): void {
   const { registry, fixtures, backend, checks = [] } = opts
+  for (const [name, fx] of Object.entries(fixtures)) if (fx.address) ADDRESS.set(name, fx.address)
 
   describe(`contract (${backend.name})`, () => {
     let session: ContractSession
@@ -220,6 +235,10 @@ export function runContractSuite(opts: {
                 const res = await session.call(t, 'user', fixtureScopes(), 'GET', path)
                 if (res.status !== 200) throw new Error(`fixture get ${path} failed: ${res.status} ${await res.text()}`)
                 return res.json()
+              },
+              receive: (input) => {
+                if (!session.receive) throw new Error('this contract backend cannot write inbound webhook receipts')
+                return session.receive(t, input)
               },
               capture: (over = {}) =>
                 session.capture(t, {

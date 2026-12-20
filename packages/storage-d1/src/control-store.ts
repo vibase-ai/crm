@@ -1073,6 +1073,118 @@ export async function readWebhookSecrets(
   return all.filter((r) => inForce.has(r))
 }
 
+// ---- Inbound endpoint secrets ([[API1095]] D5, 1095.2). The signing secrets of the endpoints, which live in the CRM database: a row is keyed by `endpoint_id` with no foreign key. A write is ONE control batch: the sealed row and its
+// `control_audit` row (the audit detail names the secret row, never the sealed text). Rows are never updated; the newest signs and the one before it verifies for 24 hours (1095.1). ----
+
+/** The 24 hours a rotated or replaced inbound secret keeps verifying ([[API7]] D12's overlap, the same constant). */
+export const INBOUND_ROTATION_OVERLAP_MS = WEBHOOK_ROTATION_OVERLAP_MS
+export type InboundSecretAction =
+  | 'inbound_endpoint.secret_generated'
+  | 'inbound_endpoint.secret_rotated'
+  | 'inbound_endpoint.secret_set'
+export interface NewInboundSecret {
+  endpointId: string
+  secretId: string
+  auditId: string
+  actorId: string
+  /** The secret, sealed by the caller under `CREDENTIALS_KEY`. */
+  sealed: string
+  keyVersion: number
+  action: InboundSecretAction
+  now: string
+}
+export interface StoredInboundSecret {
+  sealed: string
+  keyVersion: number
+  createdAt: string
+}
+
+/** Appends a sealed secret and its audit row in one batch; either both land or neither (a refused insert fails the batch). */
+export async function writeInboundSecret(c: ControlDb, a: NewInboundSecret): Promise<void> {
+  const d1 = raw(c)
+  await d1.batch([
+    d1
+      .prepare(
+        'insert into inbound_endpoint_secrets (id, created_at, created_by, endpoint_id, sealed, key_version) values (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(a.secretId, a.now, a.actorId, a.endpointId, a.sealed, a.keyVersion),
+    d1
+      .prepare(
+        `${AUDIT_INSERT} select ?, ?, ?, ?, 'inbound_endpoint', endpoint_id, json_object('secret_id', id) from inbound_endpoint_secrets where id = ?`,
+      )
+      .bind(a.auditId, a.now, a.actorId, a.action, a.secretId),
+  ])
+}
+
+const storedOf = (r: Record<string, unknown>): StoredInboundSecret => ({
+  sealed: r.sealed as string,
+  keyVersion: r.key_version as number,
+  createdAt: r.created_at as string,
+})
+
+/** The newest secret of an endpoint, `null` when it has none. */
+export async function readNewestInboundSecret(
+  c: ControlDb,
+  a: { endpointId: string },
+): Promise<StoredInboundSecret | null> {
+  const row = await raw(c)
+    .prepare(
+      'select sealed, key_version, created_at from inbound_endpoint_secrets where endpoint_id = ? order by created_at desc, id desc limit 1',
+    )
+    .bind(a.endpointId)
+    .first()
+  return row ? storedOf(row) : null
+}
+
+/** `secret_set_at` of a page of endpoints: the newest `created_at` of each in ONE query; an endpoint with no secret is absent from the answer. */
+export async function readInboundSecretSetAt(
+  c: ControlDb,
+  a: { endpointIds: string[] },
+): Promise<Record<string, string>> {
+  if (a.endpointIds.length === 0) return {}
+  const res = await raw(c)
+    .prepare(
+      'select endpoint_id, max(created_at) as at from inbound_endpoint_secrets where endpoint_id in (select value from json_each(?)) group by endpoint_id',
+    )
+    .bind(JSON.stringify(a.endpointIds))
+    .all()
+  const out: Record<string, string> = {}
+  for (const r of (res.results ?? []) as Array<Record<string, unknown>>) out[r.endpoint_id as string] = r.at as string
+  return out
+}
+
+/** The secrets that verify a request at `now` ([[API7]] D12's rule): the newest, newest first, and the one before it while `now` is under 24 hours past the newest's `created_at`. Empty with no row. */
+export async function readInboundVerification(
+  c: ControlDb,
+  a: { endpointId: string; now: string },
+): Promise<StoredInboundSecret[]> {
+  const res = await raw(c)
+    .prepare(
+      'select sealed, key_version, created_at from inbound_endpoint_secrets where endpoint_id = ? order by created_at desc, id desc limit 2',
+    )
+    .bind(a.endpointId)
+    .all()
+  const [newest, previous] = ((res.results ?? []) as Array<Record<string, unknown>>).map(storedOf)
+  if (!newest) return []
+  if (previous && Date.parse(a.now) - Date.parse(newest.createdAt) < INBOUND_ROTATION_OVERLAP_MS)
+    return [newest, previous]
+  return [newest]
+}
+
+/** The inbound secret store as the port composition hands `@vibase/api`: the methods above bound to one control handle. */
+export interface InboundSecretStore {
+  write: Bound<typeof writeInboundSecret>
+  newest: Bound<typeof readNewestInboundSecret>
+  setAt: Bound<typeof readInboundSecretSetAt>
+  verification: Bound<typeof readInboundVerification>
+}
+export const inboundSecretStore = (c: ControlDb): InboundSecretStore => ({
+  write: (a) => writeInboundSecret(c, a),
+  newest: (a) => readNewestInboundSecret(c, a),
+  setAt: (a) => readInboundSecretSetAt(c, a),
+  verification: (a) => readInboundVerification(c, a),
+})
+
 /**
  * The subscriptions to dispatch: active and live, of the agents the caller names (`eligibleAgentIds`: the CRM facts "live and not delegated", read by the caller, P4), with the position each was last
  * dispatched to. The agent's scopes are the caller's too.
