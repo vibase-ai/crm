@@ -14,6 +14,11 @@ export interface WebhooksRuntime {
   port?: WebhooksPort | null
   /** [[API1095]] D5: the inbound endpoints' secret store in the control plane, built by composition beside `port` and read with `key`. Absent or null: the secret operations answer `501 provider_not_configured` and a signed create is refused the same. */
   inboundSecrets?: InboundSecretsPort | null
+  /**
+   * [[API1091]] D3, 1091.4: `PUBLIC_BASE_URL` with the trailing slashes trimmed, the origin the inbound endpoints' `url` is built on (`<base>/in/<public_id>`). Null or absent: the variable is unset and every endpoint's `url` is null.
+   * Read by `parseWebhooksConfig` beside the credentials key, so every composition that parses the webhook configuration has it.
+   */
+  publicBaseUrl?: string | null
 }
 
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== ''
@@ -38,7 +43,8 @@ export function parseWebhooksConfig(env: Record<string, string | undefined>): {
     else problems.push('CREDENTIALS_KEY_VERSION')
   }
   const key = bytes && !problems.includes('CREDENTIALS_KEY_VERSION') ? { bytes, version } : null
-  return { runtime: { key, allowInsecureUrls: env.WEBHOOK_ALLOW_INSECURE_URLS === 'true' }, problems }
+  const publicBaseUrl = present(env.PUBLIC_BASE_URL) ? env.PUBLIC_BASE_URL.trim().replace(/\/+$/, '') : null
+  return { runtime: { key, allowInsecureUrls: env.WEBHOOK_ALLOW_INSECURE_URLS === 'true', publicBaseUrl }, problems }
 }
 
 /** The startup log line: the names of the malformed variables, never a value. */

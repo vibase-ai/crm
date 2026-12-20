@@ -42,6 +42,9 @@
       },
       {
         "name": "0014_inbound_endpoints.sql"
+      },
+      {
+        "name": "0015_inbound_webhooks.sql"
       }
     ],
     "success": true,

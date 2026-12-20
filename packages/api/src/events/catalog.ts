@@ -42,6 +42,10 @@ function imageOf(def: AnyResource | undefined): z.ZodType {
 const SUMMARIES: Record<string, string> = {
   'contact.merged': 'A contact was merged into another and removed (contacts.merge); after is the removed contact.',
   'deal.stage_changed': 'A deal moved to another stage (deals.move_stage).',
+  'inbound_webhook.received':
+    'A provider delivered a webhook to an inbound endpoint and it was accepted; a retry of an event already received writes none (the ingress).',
+  'inbound_webhook.body_deleted':
+    'The stored body and headers of a delivery were deleted (inbound_webhooks.delete_body); the receipt row stays.',
 }
 const summaryOf = (resourceType: string, action: string) =>
   SUMMARIES[`${resourceType}.${action}`] ?? `A ${resourceType} record was ${action}.`

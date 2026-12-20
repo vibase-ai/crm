@@ -539,6 +539,28 @@ export const CATALOG: Catalog = {
       derived: {
         secret_set_at:
           "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). Read from the control plane, never the secret itself. Derived, read-only.",
+        url: "The address a provider posts to: this instance's public base URL, /in/ and the public id; null when the instance has no public base URL set. For a scheme none endpoint it is the only credential. Derived, read-only, never stored.",
+      },
+    },
+    inbound_webhooks: {
+      label: 'Inbound webhook receipts',
+      description:
+        'What a provider posted to an inbound endpoint: one row per accepted request, written by the ingress and never by an operation. The body and the request headers are stored objects, not columns: read them with the content operation (needs inbound_webhooks:read) and remove them with delete_body, after which the row stays. A retry of an event the endpoint already received (same provider_event_id) is not a second row. Receipts are never deleted automatically. Nothing writes receipts until the ingress route exists.',
+      columns: {
+        endpoint_id: 'The inbound endpoint the request arrived on.',
+        endpoint:
+          "The endpoint's name when the request arrived, which an automation filters on; kept as it was if the endpoint is later deleted and its name taken again.",
+        verified:
+          'Whether the request arrived under a signature check that passed; false on a scheme none endpoint, whose URL is the only credential.',
+        provider_event_id:
+          "The provider's id of the event, from the header or body field the endpoint names; null when it has none. Unique per endpoint where it is set.",
+        content_type: 'The Content-Type the sender declared.',
+        size_bytes: 'The size of the body in bytes.',
+        received_at: 'When the request arrived.',
+        body_deleted_at: 'When the body and headers were deleted by delete_body; null while they are kept.',
+        message_id: 'The message a capture made of this receipt: set once, null until then.',
+        storage_key:
+          'Secret: the object-store prefix of the stored body and headers. Never returned; read them through the content operation.',
       },
     },
     form_allowed_origins: {

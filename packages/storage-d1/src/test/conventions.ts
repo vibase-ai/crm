@@ -809,6 +809,12 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
       'the endpoint public id it had before its last rotation, the same `inb_...` shape with its own CHECK ([[API1090]] D35)',
   },
   {
+    database: 'crm',
+    table: 'inbound_webhooks',
+    column: 'provider_event_id',
+    reason: "the provider's own event id, an opaque string the sender chose (D10), not a Vibase id ([[API1091]])",
+  },
+  {
     database: 'control',
     table: 'control_audit',
     column: 'target_id',

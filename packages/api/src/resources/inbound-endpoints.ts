@@ -49,6 +49,7 @@ export type InboundEndpointRecord = {
   previous_public_id: string | null
   previous_public_id_until: string | null
   secret_set_at?: string | null
+  url?: string | null
   created_by: string
   created_at: string
   updated_at: string
@@ -121,6 +122,13 @@ const record = z.object({
     .optional()
     .describe(
       "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record.",
+    ),
+  url: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "The address a provider posts to: this instance's public base URL, /in/ and the public_id. Derived, never stored. Null when the instance has no public base URL (PUBLIC_BASE_URL) set. For a scheme none endpoint it is the only credential.",
     ),
   created_by: z.uuid().describe('Who created the endpoint.'),
   created_at: z.string(),
@@ -269,7 +277,11 @@ export const inboundEndpoints = withColumnFilters(
       update,
       filters: {},
       // [[API1095]] 1095.6: read through the secret port after the unit (the `after` stage `registerInboundEndpoints` gives each operation); the column the record is read with is a null, never stored and never in an event.
-      derived: { secret_set_at: { kind: 'timestamp', expression: () => sql`null` } },
+      // [[API1091]] 1091.4: `url` is the same kind of field, filled by the same stage from the instance's public base URL (`registerInboundEndpoints`); a registry built with no runtime answers null.
+      derived: {
+        secret_set_at: { kind: 'timestamp', expression: () => sql`null` },
+        url: { kind: 'text', expression: () => sql`null` },
+      },
       override: {
         create: (env, input) => createInboundEndpointOperation(env, input),
         update: (env, input) => {
@@ -708,5 +720,31 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
       prepare: async (env, input, ctx) => rotateUrlOperation(env, await targetOf(input.query, ctx)),
     }),
   )
+  // [[API1091]] D3, 1091.4: the endpoint's `url` on every answer (get, list, create, update, rotate_url), from the public base URL the runtime carries: the base, `/in/` and the record's `public_id`. Added last, so it
+  // follows each operation's own `after` (the secret stage), and the url of an answer that names a rotated id is the NEW one. No base: the field stays the null the read gave it.
+  const base = runtime?.publicBaseUrl?.replace(/\/+$/, '') ?? null
+  if (base !== null) {
+    const withUrl = (rec: InboundEndpointRecord): InboundEndpointRecord => ({
+      ...rec,
+      url: `${base}/in/${rec.public_id}`,
+    })
+    for (const name of [
+      'inbound_endpoints.get',
+      'inbound_endpoints.list',
+      'inbound_endpoints.create',
+      'inbound_endpoints.update',
+      'inbound_endpoints.rotate_url',
+    ])
+      registry.decorate(name, (op) => ({
+        ...op,
+        after: async (value, ctx) => {
+          const answer = op.after ? await op.after(value, ctx) : value
+          const page = answer as { data?: InboundEndpointRecord[] }
+          return Array.isArray(page.data)
+            ? { ...page, data: page.data.map(withUrl) }
+            : withUrl(answer as InboundEndpointRecord)
+        },
+      }))
+  }
   return registry
 }

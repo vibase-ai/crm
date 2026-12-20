@@ -45,6 +45,8 @@ export const STATED_SORT_COSTS: readonly StatedSortCost[] = [
   { list: 'inbound_endpoints', sort: 'created_at', reason: COLUMN },
   { list: 'inbound_endpoints', sort: 'updated_at', reason: COLUMN },
   { list: 'inbound_endpoints', sort: 'name', reason: COLUMN },
+  { list: 'inbound_webhooks', sort: 'created_at', reason: COLUMN },
+  { list: 'inbound_webhooks', sort: 'updated_at', reason: COLUMN },
   { list: 'calendar_events', sort: 'created_at', reason: COLUMN },
   { list: 'calendar_events', sort: 'updated_at', reason: COLUMN },
   { list: 'companies', sort: 'created_at', reason: COLUMN },

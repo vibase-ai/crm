@@ -185,7 +185,8 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'message_sources',
     'thread_sources',
     'forms',
-    // an inbound endpoint names its agent, which is deleted after it ([[API1090]])
+    // a receipt names its endpoint and, once captured, a message ([[API1091]]); an inbound endpoint names its agent, which is deleted after it ([[API1090]])
+    'inbound_webhooks',
     'inbound_endpoints',
     // the erasure tables: the children of `erasures` first ([[CORE875]])
     'erasure_objects',

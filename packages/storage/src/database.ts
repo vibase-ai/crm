@@ -397,6 +397,26 @@ export interface InboundEndpointsTable {
   previous_public_id: string | null
   previous_public_id_until: NullableTimestamp
 }
+/**
+ * [[API1091]] D10, D11, D12: the receipt of a provider's delivery on an inbound endpoint (migration 0015). The body and the request headers are R2 objects under `storage_key`, never columns; `endpoint` is the endpoint's name at receipt time.
+ * Written only by the receipt program, with `inbound_webhook.received`; `message_id` is set once by capture (D20), `body_deleted_at` by `inbound_webhooks.delete_body` (D14). D1 only.
+ */
+export interface InboundWebhooksTable {
+  id: string
+  endpoint_id: string
+  endpoint: string
+  verified: BooleanColumn
+  provider_event_id: string | null
+  content_type: string
+  size_bytes: number
+  received_at: Timestamp
+  body_deleted_at: NullableTimestamp
+  message_id: string | null
+  storage_key: string
+  created_by: string
+  created_at: Timestamp
+  updated_at: Timestamp
+}
 /** [[CHN420]] D8: the browser origins a form accepts (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
 export interface FormAllowedOriginsTable {
   id: string
@@ -687,6 +707,7 @@ export interface StorageDatabase {
   blocked_senders: BlockedSendersTable
   forms: FormsTable
   inbound_endpoints: InboundEndpointsTable
+  inbound_webhooks: InboundWebhooksTable
   form_allowed_origins: FormAllowedOriginsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_streams: ConnectionSyncStreamsTable
@@ -1062,6 +1083,22 @@ export const COLUMN_KINDS = {
     integration: 'text',
     previous_public_id: 'text',
     previous_public_id_until: 'timestamp',
+  },
+  inbound_webhooks: {
+    id: 'uuid',
+    endpoint_id: 'uuid',
+    endpoint: 'text',
+    verified: 'boolean',
+    provider_event_id: 'text',
+    content_type: 'text',
+    size_bytes: 'integer',
+    received_at: 'timestamp',
+    body_deleted_at: 'timestamp',
+    message_id: 'uuid',
+    storage_key: 'text',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
   },
   form_allowed_origins: {
     id: 'uuid',

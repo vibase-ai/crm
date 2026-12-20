@@ -227,6 +227,7 @@ describe('document shape (D10, D11)', () => {
       'contacts',
       'deals',
       'files',
+      'inbound_webhooks',
       'interactions',
       'notes',
       'tags',

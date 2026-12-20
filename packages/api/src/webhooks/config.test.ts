@@ -15,7 +15,20 @@ describe('parseWebhooksConfig', () => {
   })
   it('no key: unconfigured and no problem (webhooks are simply off); an empty key counts as absent', () => {
     for (const env of [{}, { CREDENTIALS_KEY: '' }, { CREDENTIALS_KEY: '   ' }])
-      expect(parseWebhooksConfig(env)).toEqual({ runtime: { key: null, allowInsecureUrls: false }, problems: [] })
+      expect(parseWebhooksConfig(env)).toEqual({
+        runtime: { key: null, allowInsecureUrls: false, publicBaseUrl: null },
+        problems: [],
+      })
+  })
+  it("PUBLIC_BASE_URL is the inbound endpoints' url base, trimmed of whitespace and trailing slashes; blank or unset is null ([[API1091]] 1091.4)", () => {
+    expect(parseWebhooksConfig({ PUBLIC_BASE_URL: ' https://crm.example.test/// ' }).runtime.publicBaseUrl).toBe(
+      'https://crm.example.test',
+    )
+    expect(parseWebhooksConfig({ PUBLIC_BASE_URL: 'https://crm.example.test/api/' }).runtime.publicBaseUrl).toBe(
+      'https://crm.example.test/api',
+    )
+    for (const env of [{}, { PUBLIC_BASE_URL: '' }, { PUBLIC_BASE_URL: '  ' }])
+      expect(parseWebhooksConfig(env).runtime.publicBaseUrl).toBeNull()
   })
   it('a malformed key (not base64, or not 32 bytes) is unconfigured with CREDENTIALS_KEY named, and its value is not', () => {
     for (const bad of [

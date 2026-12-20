@@ -38,7 +38,7 @@ describe('scope areas (UI449 D1, D2)', () => {
       ['crm', ['contacts', 'companies', 'deals', 'pipelines', 'tasks', 'notes', 'tags', 'associations']],
       ['messages', ['interactions', 'calendar_events', 'messages', 'files', 'connections', 'blocked_senders', 'forms']],
       ['activity', ['events', 'action_requests']],
-      ['integrations', ['webhooks', 'inbound_endpoints', 'schema']],
+      ['integrations', ['webhooks', 'inbound_endpoints', 'inbound_webhooks', 'schema']],
       ['admin', ['members', 'agents', 'invitations', 'oauth_clients', 'audit']],
       ['custom', []],
     ])

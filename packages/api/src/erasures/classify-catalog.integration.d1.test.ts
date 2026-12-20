@@ -48,6 +48,8 @@ const RULES: Record<string, string> = {
   'calendar_event_attendees.identity_id -> identities': 'CORE980 D18: every attendee row naming an erased identity',
   'calendar_event_attendees.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
   'calendar_event_sources.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
+  'inbound_webhooks.message_id -> messages':
+    "API1091 D12: null until a capture sets it (API1092); the erasure then clears it and removes the receipt's body (D28, API1092)",
 }
 
 /** A reference of a `__c` table or a `__c` column of an extensible built-in: the classifier reads these from the live schema (D27, D28), declared or not. */

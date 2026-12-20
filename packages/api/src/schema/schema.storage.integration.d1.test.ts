@@ -374,6 +374,7 @@ describe('deals and pipelines ([[CORE130]] D18)', () => {
       'contacts',
       'deals',
       'files',
+      'inbound_webhooks',
       'interactions',
       'notes',
       'tags',

@@ -37,8 +37,8 @@ export const SCOPE_AREAS: readonly ScopeArea[] = [
     key: 'integrations',
     name: 'Integrations',
     sentence:
-      'Webhooks that notify other systems, the addresses other systems post to, and the description of the workspace’s data.',
-    resources: ['webhooks', 'inbound_endpoints', 'schema'],
+      'Webhooks that notify other systems, the addresses other systems post to and what they sent, and the description of the workspace’s data.',
+    resources: ['webhooks', 'inbound_endpoints', 'inbound_webhooks', 'schema'],
   },
   {
     key: 'admin',
@@ -81,6 +81,7 @@ export const RESOURCE_LABELS: Readonly<Record<string, string>> = {
   action_requests: 'Approval queue',
   webhooks: 'Webhooks',
   inbound_endpoints: 'Inbound endpoints',
+  inbound_webhooks: 'Inbound webhook receipts',
   schema: 'Schema',
   members: 'Members',
   agents: 'Agents',

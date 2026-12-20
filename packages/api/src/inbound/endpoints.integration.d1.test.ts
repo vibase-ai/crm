@@ -98,7 +98,8 @@ describe('the resource: create, list, get, update, delete (D3)', () => {
       agent_id: r.body.id,
     })
     expect(r.body.public_id).toMatch(PUBLIC_ID)
-    expect(r.body).not.toHaveProperty('url')
+    // [[API1091]]: the derived url is on every answer, null while the instance has no public base URL (endpoint-url.integration.d1.test.ts)
+    expect(r.body.url).toBeNull()
     expect(r.body).not.toHaveProperty('deleted_at')
     // the secret itself is never on the record; only when it was written (1095.6)
     expect(Object.keys(r.body).filter((k) => /secret/.test(k))).toEqual(['secret_set_at'])

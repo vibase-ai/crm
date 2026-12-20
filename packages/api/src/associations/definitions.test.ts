@@ -5,7 +5,7 @@ import { createVibaseRegistry } from '../operations.js'
 describe('associations registration', () => {
   const registry = createVibaseRegistry()
 
-  it('exactly contacts, companies, deals, tasks, notes, tags, files, threads, interactions and calendar events are associable', () => {
+  it('exactly contacts, companies, deals, tasks, notes, tags, files, threads, interactions, calendar events and inbound webhook receipts are associable', () => {
     expect(
       registry
         .resources()
@@ -18,6 +18,7 @@ describe('associations registration', () => {
       'contacts',
       'deals',
       'files',
+      'inbound_webhooks',
       'interactions',
       'notes',
       'tags',

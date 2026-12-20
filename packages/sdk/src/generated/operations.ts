@@ -4238,6 +4238,237 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'inbound_webhooks.content': {
+    "namespace": "inboundWebhooks",
+    "method": "content",
+    "http": "GET",
+    "path": "/api/v1/inbound-webhooks/{id}/content",
+    "fields": {
+      "id": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_webhooks.delete_body': {
+    "namespace": "inboundWebhooks",
+    "method": "deleteBody",
+    "http": "POST",
+    "path": "/api/v1/inbound-webhooks/{id}/delete-body",
+    "fields": {
+      "id": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_webhooks.get': {
+    "namespace": "inboundWebhooks",
+    "method": "get",
+    "http": "GET",
+    "path": "/api/v1/inbound-webhooks/{id}",
+    "fields": {
+      "id": "path",
+      "include": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_webhooks.list': {
+    "namespace": "inboundWebhooks",
+    "method": "list",
+    "http": "GET",
+    "path": "/api/v1/inbound-webhooks",
+    "fields": {
+      "after": "query",
+      "limit": "query",
+      "id": "query",
+      "endpoint_id": "query",
+      "endpoint": "query",
+      "verified": "query",
+      "provider_event_id": "query",
+      "content_type": "query",
+      "size_bytes": "query",
+      "received_at": "query",
+      "body_deleted_at": "query",
+      "message_id": "query",
+      "created_by": "query",
+      "created_at": "query",
+      "updated_at": "query",
+      "sort": "query",
+      "order": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": true,
+    "proposable": false,
+    "filters": {
+      "id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "endpoint_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "endpoint": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "verified": {
+        "kind": "boolean",
+        "operators": [
+          "eq",
+          "neq"
+        ],
+        "max": 4
+      },
+      "provider_event_id": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "content_type": {
+        "kind": "text",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "like",
+          "ilike"
+        ],
+        "max": 4
+      },
+      "size_bytes": {
+        "kind": "integer",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "received_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "body_deleted_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "message_id": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in",
+          "is"
+        ],
+        "max": 4
+      },
+      "created_by": {
+        "kind": "uuid",
+        "operators": [
+          "eq",
+          "neq",
+          "in"
+        ],
+        "max": 4
+      },
+      "created_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      },
+      "updated_at": {
+        "kind": "timestamp",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in"
+        ],
+        "max": 4
+      }
+    }
+  },
   'interactions.create': {
     "namespace": "interactions",
     "method": "create",
@@ -6384,6 +6615,8 @@ export const builtInEvents: EventTable<BuiltInEvents, BuiltInEventsLists> = {
   'inbound_endpoint.created': { resource_type: 'inbound_endpoint', action: 'created', list: 'inbound_endpoints.list' },
   'inbound_endpoint.deleted': { resource_type: 'inbound_endpoint', action: 'deleted', list: 'inbound_endpoints.list' },
   'inbound_endpoint.updated': { resource_type: 'inbound_endpoint', action: 'updated', list: 'inbound_endpoints.list' },
+  'inbound_webhook.body_deleted': { resource_type: 'inbound_webhook', action: 'body_deleted', list: 'inbound_webhooks.list' },
+  'inbound_webhook.received': { resource_type: 'inbound_webhook', action: 'received', list: 'inbound_webhooks.list' },
   'interaction.created': { resource_type: 'interaction', action: 'created', list: 'interactions.list' },
   'interaction.deleted': { resource_type: 'interaction', action: 'deleted', list: 'interactions.list' },
   'interaction.updated': { resource_type: 'interaction', action: 'updated', list: 'interactions.list' },
