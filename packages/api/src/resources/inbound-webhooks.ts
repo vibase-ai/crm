@@ -13,10 +13,12 @@ import {
   type Row,
 } from '@vibase/storage'
 import { ApiError } from '../errors.js'
+import { inboundCaptureOperation } from '../inbound/capture.js'
 import { receiptBodyKey, receiptHeadersKey } from '../inbound/receipt-keys.js'
 import type { ObjectStore } from '../objects/store.js'
 import { eventStatement } from '../outbox.js'
 import type { Registry, TenantOperation } from '../registry.js'
+import type { BuiltIns } from './built-ins.js'
 import { afterOf, beforeRead, receipt, resultStep, toRecord } from '../storage/crud.js'
 import { withColumnFilters } from '../storage/column-filters.js'
 import { definePreparedResource, type PreparedEnv } from '../storage/definition.js'
@@ -87,8 +89,8 @@ export const inboundWebhooks = withColumnFilters(
       surface: 'api',
       name: 'inbound_webhooks',
       eventName: 'inbound_webhook',
-      // Written by the receipt program (`received`) and `delete_body` (`body_deleted`); capture adds `captured` later ([[API1092]]).
-      emits: ['received', 'body_deleted'],
+      // Written by the receipt program (`received`), `delete_body` and an erasure (`body_deleted`) and `capture` (`captured`).
+      emits: ['received', 'body_deleted', 'captured'],
       table: 'inbound_webhooks',
       scopeResource: 'inbound_webhooks',
       readAction: 'read_metadata',
@@ -317,10 +319,11 @@ const deleteBodyOp: TenantOperation = {
   },
 }
 
-/** Registers the receipts resource (`list`, `get`) and its two hand-written operations, `content` and `delete_body`. There is no creating operation. */
-export function registerInboundWebhooks(registry: Registry): Registry {
+/** Registers the receipts resource (`list`, `get`) and its three hand-written operations, `content`, `delete_body` and `capture`. There is no creating operation. */
+export function registerInboundWebhooks(registry: Registry, builtIns: BuiltIns): Registry {
   registry.registerResource(inboundWebhooks)
   registry.register(contentOperation)
   registry.register(deleteBodyOp)
+  registry.register(inboundCaptureOperation(builtIns))
   return registry
 }

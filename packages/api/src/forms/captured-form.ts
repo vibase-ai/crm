@@ -8,6 +8,7 @@ import {
   readMaybe,
   step,
   unit,
+  type Found,
   type PreparedOperation,
   type QueryContext,
   type Row,
@@ -33,6 +34,12 @@ export interface CapturedFormResult {
 }
 
 const READ = 'captured_form:match'
+
+/** The live form of the name as the program's plan read it: `null` when there is none. A caller composing the program checks its own assumption against this. */
+export const plannedForm = (found: Found): { id: string; intake: string } | null => {
+  const row = found.maybe(READ)
+  return row ? { id: String(row.id), intake: String(row.intake) } : null
+}
 const MAX_NAME = 200
 
 /** The name as the program uses it: trimmed, 1 to 200 characters (`400 validation_error` otherwise). */
@@ -61,9 +68,14 @@ const nameExists = (name: string, id: unknown): ApiError =>
  * `decode` answers `{ id, created }`; `created` is false for the loser of a race. The unit's `events` receipts are the plan's: a loser's are not written, so a composing caller trusts `created`, not the receipts. A caller that composes
  * steps after this one (the capture) names `id`, which for a reused form is known at plan time and for a new one is the unit's own; it must not run those steps when `created` was lost to a race (its reads see the winner at the retry).
  */
-export function capturedFormProgram(env: PreparedEnv, rawName: string): Program<CapturedFormResult> {
+export function capturedFormProgram(
+  env: PreparedEnv,
+  rawName: string,
+  /** The id a created form takes, when the caller has planned its own steps around it (the capture, [[API1097]]). Default: a new one. */
+  planned?: string,
+): Program<CapturedFormResult> {
   const name = capturedFormName(rawName)
-  const id = env.newId()
+  const id = planned ?? env.newId()
   const agentEventId = env.newId()
   const formEventId = env.newId()
   const at = codecs.timestamp.write(env.now)

@@ -60,9 +60,11 @@ export interface ReceiptsKit {
   close(): Promise<void>
 }
 
-export async function openReceiptsKit(opts: { webhooks?: Partial<WebhooksRuntime> } = {}): Promise<ReceiptsKit> {
+export async function openReceiptsKit(
+  opts: { webhooks?: Partial<WebhooksRuntime>; objects?: ObjectStore } = {},
+): Promise<ReceiptsKit> {
   const e = await openD1Engine()
-  const objects = memoryObjectStore()
+  const objects = opts.objects ?? memoryObjectStore()
   const build = () =>
     createApp({
       registry: createVibaseRegistry({ webhooks: { key: null, allowInsecureUrls: false, ...opts.webhooks } }),

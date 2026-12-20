@@ -97,7 +97,7 @@ export function createVibaseRegistry(
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
   registerInboundEndpoints(registry, options.webhooks ?? null)
-  registerInboundWebhooks(registry)
+  registerInboundWebhooks(registry, b)
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )

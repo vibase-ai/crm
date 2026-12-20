@@ -1,0 +1,6 @@
+---
+'@vibase/server-d1': minor
+'@vibase/sdk': minor
+---
+
+An agent can turn a stored inbound webhook into a form submission. `inbound_webhooks.capture` (scope `inbound_webhooks:write`, `POST /api/v1/inbound-webhooks/{id}/capture`, an MCP tool and a CLI command) takes `form`, `submitter` (`{ email }` or `{ phone }`, optionally `name`) and `answers` (a list of `{ name, value }`, at most 200, possibly empty), and in one step finds or creates the named form (a form with no browser intake, matched case-insensitively), finds or creates the submitter's identity and contact, and writes a form thread, the message (its content is the answers, read with `messages.content`), a `form_submission` interaction and the form as its source, all as the calling agent, then links the receipt to the message and emits `inbound_webhook.captured`. Capturing a receipt that is already captured answers `200` with `existing: true` and the first capture's ids, and writes nothing. A blocked sender is refused `409 sender_blocked`. No migration. An erasure of a person now also deletes the body and headers of each receipt their submission came from, clears its `message_id` and keeps the row (`inbound_webhook.body_deleted`); the erasure preview counts them in `counts.cleared.receipt_bodies`.

@@ -84,6 +84,8 @@ export interface ErasureClassification {
     tasks: string[]
     calendar_events: string[]
     custom_records: RecordRef[]
+    /** [[API1097]] D28: the receipts of a webhook capture whose message goes with an erased conversation: each loses its body and its link, and stays. */
+    receipts: string[]
   }
   /** [[CORE980]] D18a: how many attendee rows of the person's leave meetings that are kept. */
   attendees_cleared: number
@@ -877,6 +879,19 @@ export async function classifyErasure(
         .where(memberOf(qc, 'messages', 'thread_id', threads.erase)),
     ),
     links: erasedLinks(qc, erased),
+    receipts: readAll(
+      qc.db
+        .selectFrom('inbound_webhooks')
+        .select('inbound_webhooks.id')
+        .where(
+          'inbound_webhooks.message_id',
+          'in',
+          qc.db
+            .selectFrom('messages')
+            .select('messages.id')
+            .where(memberOf(qc, 'messages', 'thread_id', threads.erase)),
+        ),
+    ),
   }))
 
   // What D5 counts as a record the erasure removes: never a note, a task or another record D5 itself judges (one pass).
@@ -926,6 +941,7 @@ export async function classifyErasure(
     notes: ofType('notes'),
     tasks: ofType('tasks'),
     calendar_events: meetings.erase,
+    receipts: sortedIds(rowsOf<{ id: string }>(parts, 'receipts').map((r) => r.id)),
     custom_records: erasedRecords.filter((r) => r.type !== 'notes' && r.type !== 'tasks').sort(byTypeThenId),
   }
   const refOf = (record: string): RecordRef => {

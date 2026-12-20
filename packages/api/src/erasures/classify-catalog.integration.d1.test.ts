@@ -49,7 +49,7 @@ const RULES: Record<string, string> = {
   'calendar_event_attendees.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
   'calendar_event_sources.event_id -> calendar_events': 'CORE980 D18: removed with a calendar event erased whole',
   'inbound_webhooks.message_id -> messages':
-    "API1091 D12: null until a capture sets it (API1092); the erasure then clears it and removes the receipt's body (D28, API1092)",
+    "API1097 D28: set by inbound_webhooks.capture; an erasure that removes the message clears it and deletes the receipt's body and headers, and the row stays",
 }
 
 /** A reference of a `__c` table or a `__c` column of an extensible built-in: the classifier reads these from the live schema (D27, D28), declared or not. */

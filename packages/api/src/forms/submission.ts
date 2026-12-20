@@ -16,6 +16,7 @@ import {
   bind,
   type EventReceipt,
   type Found,
+  type PreparedOperation,
   type QueryContext,
   type Read,
   type StorageBinding,
@@ -104,8 +105,20 @@ export async function formSubmitterBlocked(
   submitter: FormSubmitter,
 ): Promise<boolean> {
   if (submitter.kind !== 'email') return false
+  return (await execute(ctx.binding, identityOf(ctx, form), submitterBlockedOperation(submitter))).value
+}
+
+/** The blocklist read as a prepared operation, for a caller that runs it on its own identity ([[API1097]]: a webhook capture's actor is the calling agent). */
+export function submitterBlockedOperation(submitter: FormSubmitter): PreparedOperation<boolean> {
+  if (submitter.kind !== 'email')
+    return defineOperation<boolean>({
+      name: 'forms.submitter_blocked',
+      mutates: false,
+      reads: () => ({}),
+      build: () => unit({ steps: [], events: [], decode: () => false }),
+    })
   const { address, domains } = blocklistCandidates(submitter.value)
-  const op = defineOperation<boolean>({
+  return defineOperation<boolean>({
     name: 'forms.submitter_blocked',
     mutates: false,
     reads: (qc) => {
@@ -119,7 +132,6 @@ export async function formSubmitterBlocked(
     },
     build: (found) => unit({ steps: [], events: [], decode: () => found.maybe('hit') !== null }),
   })
-  return (await execute(ctx.binding, identityOf(ctx, form), op)).value
 }
 
 // ---- the program: recordMessages plus the contact additions (D14, P3) --------------------------------------
@@ -133,9 +145,9 @@ const READ = { contact: 'form:contact' } as const
  * ([[CORE806]] D12): tagging by form is done outside Vibase. The fill is guarded in SQL and counted, so a concurrent writer between plan
  * and commit makes the unit fail as drift and the retry plans again: a name written meanwhile is never overwritten.
  */
-function formUnitProgram(
+export function formUnitProgram(
   env: PreparedEnv,
-  form: FormIngress,
+  form: Pick<FormIngress, 'form_id'>,
   submitter: FormSubmitter,
   message: CaptureMessage,
   contacts: BuiltIns['contacts'],
@@ -218,7 +230,7 @@ function formUnitProgram(
 // ---- the capture (D18) -------------------------------------------------------------------------------------
 
 /** A form has no connection and no attachments: the content store never calls this port. */
-const formPort: ChannelPort = {
+export const formPort: ChannelPort = {
   channel: 'form',
   readMessage: async () => ({ skip: 'not_readable' }),
   fetchAttachment: async () => {

@@ -547,7 +547,7 @@ export const CATALOG: Catalog = {
     inbound_webhooks: {
       label: 'Inbound webhook receipts',
       description:
-        'What a provider posted to an inbound endpoint: one row per accepted request, written by the ingress and never by an operation. The body and the request headers are stored objects, not columns: read them with the content operation (needs inbound_webhooks:read) and remove them with delete_body, after which the row stays. A retry of an event the endpoint already received (same provider_event_id) is not a second row. Receipts are never deleted automatically. Nothing writes receipts until the ingress route exists.',
+        'What a provider posted to an inbound endpoint: one row per accepted request, written by the ingress and never by an operation. The body and the request headers are stored objects, not columns: read them with the content operation (needs inbound_webhooks:read) and remove them with delete_body, after which the row stays. Turn a receipt into a form submission with the capture operation (needs inbound_webhooks:write), which sets message_id. A retry of an event the endpoint already received (same provider_event_id) is not a second row. Receipts are never deleted automatically; an erasure of the person a captured receipt became a submission of deletes its body and clears message_id, and the row stays.',
       columns: {
         endpoint_id: 'The inbound endpoint the request arrived on.',
         endpoint:
@@ -559,8 +559,10 @@ export const CATALOG: Catalog = {
         content_type: 'The Content-Type the sender declared.',
         size_bytes: 'The size of the body in bytes.',
         received_at: 'When the request arrived.',
-        body_deleted_at: 'When the body and headers were deleted by delete_body; null while they are kept.',
-        message_id: 'The message a capture made of this receipt: set once, null until then.',
+        body_deleted_at:
+          'When the body and headers were deleted, by delete_body or by an erasure of the person whose submission it became; null while they are kept.',
+        message_id:
+          'The message a capture made of this receipt: set once by capture, null until then, and cleared again if an erasure removes that message.',
         storage_key:
           'Secret: the object-store prefix of the stored body and headers. Never returned; read them through the content operation.',
       },

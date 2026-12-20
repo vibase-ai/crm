@@ -264,7 +264,14 @@ describe('the preview (group 2)', () => {
             counts: {
               erase: { ...base.erase, contracts__c: 3 },
               keep: { ...base.keep, tags: 2 },
-              cleared: { participants: 0, links: 1, blocked_senders: 0, anchored_requests: 0, references_to_null: 0 },
+              cleared: {
+                participants: 0,
+                links: 1,
+                blocked_senders: 0,
+                anchored_requests: 0,
+                references_to_null: 0,
+                receipt_bodies: 0,
+              },
             },
             queued_ahead: { purges: 1, erasures: 2 },
           }),
@@ -763,7 +770,14 @@ describe('usability at real size (921.38)', () => {
             'files',
           ].map((t) => [t, t === 'threads' ? n * 750 : t === 'deals' ? n * 150 : n]),
         ),
-        cleared: { participants: n, links: n, blocked_senders: n, anchored_requests: n, references_to_null: n },
+        cleared: {
+          participants: n,
+          links: n,
+          blocked_senders: n,
+          anchored_requests: n,
+          references_to_null: n,
+          receipt_bodies: 0,
+        },
       },
     })
   const shownAt = async (n: number) => {

@@ -36,6 +36,9 @@ export const countsSchema = z
         blocked_senders: count.describe('A block on their address is erased too, so their mail is captured again.'),
         anchored_requests: count,
         references_to_null: count.describe('References to them from kept records, set to null.'),
+        receipt_bodies: count.describe(
+          'Deliveries captured as their submissions: the raw body and headers are deleted and the delivery stops pointing at the submission; the delivery row stays.',
+        ),
       })
       .describe('The rows naming the person that are removed from, or nulled in, what is kept.'),
   })
@@ -132,6 +135,7 @@ export function countsOf(c: ErasureClassification, definitions: ErasureDefinitio
       blocked_senders: c.always.blocked_senders.length,
       anchored_requests: c.always.action_requests.length,
       references_to_null: c.references_to_null.length,
+      receipt_bodies: c.unless_kept.receipts.length,
     },
   }
 }

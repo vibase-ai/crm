@@ -4328,6 +4328,25 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'inbound_webhooks.capture': {
+    "namespace": "inboundWebhooks",
+    "method": "capture",
+    "http": "POST",
+    "path": "/api/v1/inbound-webhooks/{id}/capture",
+    "fields": {
+      "id": "path",
+      "form": "body",
+      "submitter": "body",
+      "answers": "body",
+      "occurred_at": "body",
+      "subject": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'inbound_webhooks.content': {
     "namespace": "inboundWebhooks",
     "method": "content",
@@ -7298,6 +7317,7 @@ export const workspaceEvents: EventTable<WorkspaceEvents, WorkspaceEventsLists> 
   'inbound_endpoint.deleted': { resource_type: 'inbound_endpoint', action: 'deleted', list: 'inbound_endpoints.list' },
   'inbound_endpoint.updated': { resource_type: 'inbound_endpoint', action: 'updated', list: 'inbound_endpoints.list' },
   'inbound_webhook.body_deleted': { resource_type: 'inbound_webhook', action: 'body_deleted', list: 'inbound_webhooks.list' },
+  'inbound_webhook.captured': { resource_type: 'inbound_webhook', action: 'captured', list: 'inbound_webhooks.list' },
   'inbound_webhook.received': { resource_type: 'inbound_webhook', action: 'received', list: 'inbound_webhooks.list' },
   'interaction.created': { resource_type: 'interaction', action: 'created', list: 'interactions.list' },
   'interaction.deleted': { resource_type: 'interaction', action: 'deleted', list: 'interactions.list' },
