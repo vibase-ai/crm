@@ -162,6 +162,7 @@ describe('administration columns (CORE40 C1)', () => {
       'api_keys',
       'webhook_subscriptions',
       'webhook_secrets',
+      'inbound_endpoint_secrets',
       'webhook_dispatch_state',
       'webhook_deliveries',
     ])

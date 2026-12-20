@@ -43,7 +43,7 @@ place('meta', 'erasures', ['list', 'get', 'preview', 'create'])
 place('meta', 'blocked_senders', ['list', 'get', 'create', 'delete'])
 place('api', 'calendar_events', ['list', 'get'])
 place('meta', 'forms', CRUD)
-place('meta', 'inbound_endpoints', CRUD)
+place('meta', 'inbound_endpoints', [...CRUD, 'secret', 'rotate_secret', 'set_secret', 'rotate_url'])
 place('meta', 'api_keys', [...CRUD, 'revoke'])
 place('meta', 'audit', ['list'])
 place('meta', 'invitations', ['create', 'list', 'revoke'])
@@ -112,7 +112,7 @@ describe('placement (D6)', () => {
         'erasures.list',
         'erasures.preview',
         ...CRUD.map((a) => `forms.${a}`),
-        ...CRUD.map((a) => `inbound_endpoints.${a}`),
+        ...[...CRUD, 'secret', 'rotate_secret', 'set_secret', 'rotate_url'].map((a) => `inbound_endpoints.${a}`),
         'invitations.create',
         'invitations.list',
         'invitations.revoke',
@@ -140,7 +140,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(148)
+    expect(ops.length).toBe(152)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

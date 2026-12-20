@@ -1,4 +1,5 @@
 import { decodeBase64 } from '../connections/config.js'
+import type { InboundSecretsPort } from '../inbound/port.js'
 import type { WebhooksPort } from './port.js'
 
 // [[API7]] D12, D13, "Configuration": what the webhook operations need from the composition. `CREDENTIALS_KEY` and `CREDENTIALS_KEY_VERSION` are shared with [[CHN5]] D4 but are read
@@ -11,6 +12,8 @@ export interface WebhooksRuntime {
   allowInsecureUrls: boolean
   /** [[CORE337]] P5: the control-plane store. Absent or null: the operations answer `501 provider_not_configured` and dispatch and the sender do nothing. Composition sets it; the parser does not. */
   port?: WebhooksPort | null
+  /** [[API1095]] D5: the inbound endpoints' secret store in the control plane, built by composition beside `port` and read with `key`. Absent or null: the secret operations answer `501 provider_not_configured` and a signed create is refused the same. */
+  inboundSecrets?: InboundSecretsPort | null
 }
 
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== ''

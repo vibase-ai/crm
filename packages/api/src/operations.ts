@@ -51,6 +51,7 @@ import { withDisconnected } from './connections/disconnected.js'
 import { messageInjectOperation } from './messaging/inject.js'
 import { messageSendOperation } from './messaging/send.js'
 import type { ConnectorHostApi } from './connectors/host.js'
+import { inboundSecretOperations } from './inbound/operations.js'
 import { webhookOperations } from './webhooks/operations.js'
 import type { WebhooksRuntime } from './webhooks/config.js'
 
@@ -94,7 +95,7 @@ export function createVibaseRegistry(
   registry.registerResource(erasures)
   registry.registerResource(blockedSenders)
   registry.registerResource(forms)
-  registerInboundEndpoints(registry)
+  registerInboundEndpoints(registry, options.webhooks ?? null)
   registry.decorate('connections.delete', (op) =>
     withDeleteCleanup(op, options.connections ?? null, options.credentials ?? null),
   )
@@ -166,5 +167,7 @@ export function createVibaseRegistry(
   for (const op of eventOperations(() => registry)) registry.register(op)
   // [[CORE347]] P1: no `webhook` entry. Subscriptions live in the control plane and their changes are in the audit log (`audit.list`), not the feed; historic `webhook.*` rows are invisible (no entry fails closed).
   for (const op of webhookOperations(options.webhooks ?? null, () => registry)) registry.register(op)
+  // [[API1095]] D5: after the endpoints' resource, which they address.
+  for (const op of inboundSecretOperations(options.webhooks ?? null)) registry.register(op)
   return registry
 }

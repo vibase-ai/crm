@@ -152,7 +152,8 @@ describe('control 0002 over a populated control database (D7)', () => {
 
 describe('the control manifest (D7)', () => {
   it('lists 0002 after genesis, and reads a control database without it as behind and with it as current', async () => {
-    const names = CONTROL_MIGRATIONS.map((m) => m.name)
+    // the chain through 0002 (a later migration of the batch does not edit this test, 1090.18)
+    const names = CONTROL_MIGRATIONS.map((m) => m.name).slice(0, 2)
     expect(names).toEqual([THROUGH, STEP_NAME])
     await withLocalD1(
       ['DB'],

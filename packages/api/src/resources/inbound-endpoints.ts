@@ -19,6 +19,17 @@ import { withColumnFilters } from '../storage/column-filters.js'
 import { definePreparedResource, type PreparedEnv } from '../storage/definition.js'
 import { canonicalId, prepareCreate, prepareUpdate } from '../storage/prepare.js'
 import { withColumnSorts } from '../storage/sorts.js'
+import { openToken } from '../connections/credentials.js'
+import type { InboundSecretsPort } from '../inbound/port.js'
+import {
+  INBOUND_OVERLAP_MS,
+  isSigned,
+  secretFits,
+  storeSecret,
+  generateSecret,
+  type SignedScheme,
+} from '../inbound/secrets.js'
+import type { WebhooksRuntime } from '../webhooks/config.js'
 import { AUTOMATION_NAME_PATTERN, agents } from './agents.js'
 import { parseInput, resourcePath } from './define.js'
 import { deleteWithManagedAgent } from './forms.js'
@@ -37,6 +48,7 @@ export type InboundEndpointRecord = {
   integration: string | null
   previous_public_id: string | null
   previous_public_id_until: string | null
+  secret_set_at?: string | null
   created_by: string
   created_at: string
   updated_at: string
@@ -103,6 +115,13 @@ const record = z.object({
     .string()
     .nullable()
     .describe('When previous_public_id stops being accepted; null with it.'),
+  secret_set_at: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record.",
+    ),
   created_by: z.uuid().describe('Who created the endpoint.'),
   created_at: z.string(),
   updated_at: z.string(),
@@ -249,6 +268,8 @@ export const inboundEndpoints = withColumnFilters(
       create,
       update,
       filters: {},
+      // [[API1095]] 1095.6: read through the secret port after the unit (the `after` stage `registerInboundEndpoints` gives each operation); the column the record is read with is a null, never stored and never in an event.
+      derived: { secret_set_at: { kind: 'timestamp', expression: () => sql`null` } },
       override: {
         create: (env, input) => createInboundEndpointOperation(env, input),
         update: (env, input) => {
@@ -373,13 +394,30 @@ export function updateInboundEndpointOperation(
   env: PreparedEnv,
   rawId: string,
   body: unknown,
+  /** Told the stored row the update is judged against (the scheme it had), for the secret the update may need ([[API1095]] 1095.4). */
+  seen?: (before: InboundEndpointRecord) => void,
 ): PreparedOperation<InboundEndpointRecord> {
   const values = prepareUpdate(inboundEndpoints, env.actor, body)
   if (Object.keys(values).length === 0) throw new ApiError(400, 'validation_error', 'send at least one field to change')
   return updateOperation(inboundEndpoints, env, rawId, body, (before) => {
     checkEndpoint({ ...before, ...values } as SchemeFields)
+    seen?.(before as unknown as InboundEndpointRecord)
     return {}
   }) as PreparedOperation<InboundEndpointRecord>
+}
+
+/**
+ * `inbound_endpoints.rotate_url` ([[API1095]] D35, 1095.9): a new `public_id`; the current one becomes `previous_public_id` and stays accepted until `previous_public_id_until`, 24 hours on. A second rotation replaces the previous one, so at most one old URL lives.
+ * The generic update on the id (a stamp-guarded UPDATE, so a concurrent change applies nothing and answers `409 conflict`, and `inbound_endpoint.updated` with both images), the new values taken from the row it read.
+ */
+export function rotateUrlOperation(env: PreparedEnv, rawId: string): PreparedOperation<InboundEndpointRecord> {
+  const publicId = mintPublicId((n) => env.randomBytes(n), 'inb_')
+  const until = codecs.timestamp.write(new Date(env.now.getTime() + INBOUND_OVERLAP_MS))
+  return updateOperation(inboundEndpoints, env, rawId, {}, (before) => ({
+    public_id: publicId,
+    previous_public_id: (before as unknown as InboundEndpointRecord).public_id,
+    previous_public_id_until: until,
+  })) as PreparedOperation<InboundEndpointRecord>
 }
 
 /** `inbound_endpoints.delete` (D4): the soft delete, and the endpoint's agent is disabled in the same unit with its `agent.updated` before `inbound_endpoint.deleted`; an agent already disabled is left alone and emits nothing. */
@@ -390,7 +428,7 @@ export function deleteInboundEndpointOperation(env: PreparedEnv, rawId: string):
 // ---- addressing by id or by name (1090.8) ---------------------------------------------------------------------------
 
 /** The selector of `get`, `update` and `delete`: exactly one of the endpoint's `id` and its `name`, in the query, so no value is read both ways (a name may look like a UUID). */
-const selector = z.object({
+export const endpointSelector = z.object({
   id: z.uuid().optional().describe("The endpoint's id; send exactly one of id and name."),
   name: nameField.optional().describe("The endpoint's name; send exactly one of id and name."),
 })
@@ -408,7 +446,7 @@ function resolveName(name: string): PreparedOperation<string | null> {
 
 /** The id the call names: `400 validation_error` for both or neither, the id as sent, or the name's live endpoint (`404 not_found` for an unknown or deleted name). */
 async function targetOf(query: unknown, ctx: PrepareContext | undefined): Promise<string> {
-  const { id, name } = parseInput(selector, query) as { id?: string; name?: string }
+  const { id, name } = parseInput(endpointSelector, query) as { id?: string; name?: string }
   if ((id === undefined) === (name === undefined))
     throw new ApiError(400, 'validation_error', 'send exactly one of id and name')
   if (id !== undefined) return canonicalId(inboundEndpoints, id)
@@ -418,11 +456,76 @@ async function targetOf(query: unknown, ctx: PrepareContext | undefined): Promis
   return found
 }
 
+/** What a secret operation needs to know of an endpoint: its id, name and scheme. */
+export type EndpointFacts = { id: string; name: string; scheme: InboundEndpointRecord['scheme'] }
+
+/** The facts of the live endpoint a selector names (`id` or `name`), or null for an unknown or deleted one: the read a control operation's `env.read` runs (the endpoint lives in the CRM database). */
+export function endpointFactsOperation(by: { id: string } | { name: string }): PreparedOperation<EndpointFacts | null> {
+  return defineOperation<EndpointFacts | null>({
+    name: 'inbound_endpoints.facts',
+    mutates: false,
+    reads: (qc) => ({
+      row: readMaybe(
+        qc.db
+          .selectFrom('inbound_endpoints')
+          .select(['inbound_endpoints.id', 'inbound_endpoints.name', 'inbound_endpoints.scheme'])
+          .where('inbound_endpoints.deleted_at', 'is', null)
+          .where(
+            'id' in by ? 'inbound_endpoints.id' : 'inbound_endpoints.name',
+            '=',
+            'id' in by ? canonicalId(inboundEndpoints, by.id) : by.name,
+          )
+          .limit(1),
+      ),
+    }),
+    build: (found) =>
+      unit({
+        steps: [],
+        events: [],
+        decode: () => {
+          const row = found.maybe('row')
+          return row ? ({ id: row.id, name: row.name, scheme: row.scheme } as EndpointFacts) : null
+        },
+      }),
+  })
+}
+
+/** What the secret stage of a write remembers of the call that made its value: the call's environment and, for an update, the scheme the row had. */
+type Remembered = { env: PreparedEnv; oldScheme?: InboundEndpointRecord['scheme'] }
+
+/** A copy of `inner` whose decoded value is remembered with `what`, for the `after` stage (which is handed the value only). */
+function remember(
+  inner: PreparedOperation<unknown>,
+  what: () => Remembered,
+  into: WeakMap<object, Remembered>,
+): PreparedOperation<unknown> {
+  return {
+    ...inner,
+    build: (found, qc) => {
+      const built = inner.build(found, qc)
+      return {
+        ...built,
+        decode: (rows, f) => {
+          const value = built.decode(rows, f)
+          if (typeof value === 'object' && value !== null) into.set(value, what())
+          return value
+        },
+      }
+    },
+  }
+}
+
+const failure = (err: unknown) => (err instanceof Error ? err.name : 'error')
+
 /**
  * Registers the resource and gives it its wire shape: `create` replans once when a racing create took the name, and `get`, `update` and `delete` take the selector (`?id=` or `?name=`) on `…/inbound-endpoints/one`
  * in place of the generic `{id}` path (1090.8: one shape on REST, MCP and the CLI, all derived from the registry). The suites that build their own registry call this too.
+ *
+ * With a `runtime` ([[API1095]], the registry of every deployment passes one, possibly with no store or key) the writes and reads also reach the secrets: a signed `create` is refused `501` before any write when the deployment has no store
+ * or no `CREDENTIALS_KEY`, and once its unit has committed it stores a generated secret (a failure is logged by endpoint name and the create still answers `201` with `secret_set_at` null); an `update` stores one when the scheme calls for it (1095.4);
+ * `get`, `list`, `create` and `update` answer `secret_set_at` from the store, one read per page; `rotate_url` joins. Without a `runtime` the endpoints are the plain resource and `secret_set_at` is null.
  */
-export function registerInboundEndpoints(registry: Registry): Registry {
+export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksRuntime | null): Registry {
   registry.registerResource(inboundEndpoints)
   const path = `${resourcePath(inboundEndpoints)}/one`
   const addressed = (op: TenantOperation, prepare: TenantOperation['prepare']): TenantOperation => ({
@@ -430,22 +533,180 @@ export function registerInboundEndpoints(registry: Registry): Registry {
     path,
     prepare,
   })
-  registry.decorate('inbound_endpoints.create', (op) => ({ ...op, replanOnDrift: true }))
-  registry.reshape('inbound_endpoints.get', (op) => ({
-    ...addressed(op, async (env, input, ctx) => getOperation(inboundEndpoints, env, await targetOf(input.query, ctx))),
-    request: { query: selector },
-  }))
-  registry.reshape('inbound_endpoints.update', (op) => ({
-    ...addressed(op, async (env, input, ctx) => {
-      parseInput(selector, input.query)
-      prepareUpdate(inboundEndpoints, env.actor, input.body) // a bad body is 400 before a name is looked up
-      return updateInboundEndpointOperation(env, await targetOf(input.query, ctx), input.body)
+  const port: InboundSecretsPort | null = runtime?.inboundSecrets ?? null
+  const key = runtime?.key ?? null
+  const remembered = new WeakMap<object, Remembered>()
+  /** `501` for a deployment that cannot hold a secret; the codes are the webhooks' own. */
+  const requireStore = () => {
+    if (!port)
+      throw new ApiError(
+        501,
+        'provider_not_configured',
+        'inbound endpoint secrets are held in the control plane; this deployment has none',
+      )
+    if (!key)
+      throw new ApiError(
+        501,
+        'webhooks_not_configured',
+        'signed inbound endpoints need a credentials key: set CREDENTIALS_KEY (base64 of 32 bytes)',
+      )
+    return { port, key }
+  }
+  /** `secret_set_at` of one record (a read: a store failure is the caller's error). */
+  const withSetAt = async (value: unknown): Promise<unknown> => {
+    if (!port) return value
+    const rec = value as InboundEndpointRecord
+    const at = (await port.setAt({ endpointIds: [rec.id] }))[rec.id] ?? null
+    return { ...rec, secret_set_at: at }
+  }
+  const afterOf1 = (op: TenantOperation): TenantOperation => (port ? { ...op, after: withSetAt } : op)
+  const writeOf = (env: Remembered['env']) => ({
+    actorId: env.actor.id,
+    now: env.now,
+    newId: () => env.newId(),
+    randomBytes: (n: number) => env.randomBytes(n),
+  })
+
+  registry.decorate('inbound_endpoints.create', (op) => {
+    const base = { ...op, replanOnDrift: true }
+    if (runtime === undefined) return base
+    return {
+      ...base,
+      prepare: async (env, input, ctx) => {
+        const inner = (await op.prepare(env, input, ctx)) as PreparedOperation<unknown>
+        const scheme = (input.body as { scheme?: unknown } | null)?.scheme
+        if (typeof scheme === 'string' && isSigned(scheme)) requireStore()
+        return remember(inner, () => ({ env }), remembered)
+      },
+      after: async (value) => {
+        const rec = value as InboundEndpointRecord
+        const what = remembered.get(rec)
+        if (!port || !key || !what || !isSigned(rec.scheme)) return { ...rec, secret_set_at: null }
+        try {
+          const at = await storeSecret(
+            port,
+            key,
+            writeOf(what.env),
+            rec.id,
+            generateSecret(rec.scheme, (n) => what.env.randomBytes(n)),
+            'inbound_endpoint.secret_generated',
+          )
+          return { ...rec, secret_set_at: at }
+        } catch (err) {
+          console.error(`[inbound] the secret of endpoint ${rec.name} was not stored: error=${failure(err)}`)
+          return { ...rec, secret_set_at: null }
+        }
+      },
+    }
+  })
+  registry.decorate('inbound_endpoints.list', (op) =>
+    port
+      ? {
+          ...op,
+          after: async (value) => {
+            const page = value as { data: InboundEndpointRecord[] }
+            const at = await port.setAt({ endpointIds: page.data.map((r) => r.id) })
+            return { ...page, data: page.data.map((r) => ({ ...r, secret_set_at: at[r.id] ?? null })) }
+          },
+        }
+      : op,
+  )
+  registry.reshape('inbound_endpoints.get', (op) =>
+    afterOf1({
+      ...addressed(op, async (env, input, ctx) =>
+        getOperation(inboundEndpoints, env, await targetOf(input.query, ctx)),
+      ),
+      request: { query: endpointSelector },
     }),
-    request: { query: selector, body: update },
-  }))
+  )
+  registry.reshape('inbound_endpoints.update', (op) => {
+    const addressedUpdate: TenantOperation = {
+      ...addressed(op, async (env, input, ctx) => {
+        parseInput(endpointSelector, input.query)
+        prepareUpdate(inboundEndpoints, env.actor, input.body) // a bad body is 400 before a name is looked up
+        // [[API1095]] 1095.31: a body that sets a signed scheme needs a store and a key, as a signed create does: refused before any write.
+        const newScheme = (input.body as { scheme?: unknown } | null)?.scheme
+        if (runtime !== undefined && typeof newScheme === 'string' && isSigned(newScheme)) requireStore()
+        let oldScheme: InboundEndpointRecord['scheme'] | undefined
+        const inner = updateInboundEndpointOperation(env, await targetOf(input.query, ctx), input.body, (before) => {
+          oldScheme = before.scheme
+        })
+        return runtime === undefined
+          ? inner
+          : remember(
+              inner as PreparedOperation<unknown>,
+              () => ({ env, ...(oldScheme ? { oldScheme } : {}) }),
+              remembered,
+            )
+      }),
+      request: { query: endpointSelector, body: update },
+    }
+    if (runtime === undefined) return addressedUpdate
+    return {
+      ...addressedUpdate,
+      after: async (value) => {
+        const rec = value as InboundEndpointRecord
+        const what = remembered.get(rec)
+        if (!port) return rec
+        try {
+          if (key && what && isSigned(rec.scheme)) {
+            const newest = await port.newest({ endpointId: rec.id })
+            const crossing =
+              what.oldScheme !== undefined &&
+              what.oldScheme !== 'none' &&
+              (what.oldScheme === 'standard_webhooks') !== (rec.scheme === 'standard_webhooks')
+            let generate = newest === null || crossing
+            if (!generate && newest) {
+              try {
+                generate = !secretFits(rec.scheme as SignedScheme, await openToken(key.bytes, newest.sealed))
+              } catch {
+                generate = true
+              }
+            }
+            if (generate)
+              await storeSecret(
+                port,
+                key,
+                writeOf(what.env),
+                rec.id,
+                generateSecret(rec.scheme, (n) => what.env.randomBytes(n)),
+                'inbound_endpoint.secret_generated',
+              )
+          }
+          return await withSetAt(rec)
+        } catch (err) {
+          console.error(`[inbound] the secret of endpoint ${rec.name} was not stored: error=${failure(err)}`)
+          return { ...rec, secret_set_at: null }
+        }
+      },
+    }
+  })
   registry.reshape('inbound_endpoints.delete', (op) => ({
     ...addressed(op, async (env, input, ctx) => deleteInboundEndpointOperation(env, await targetOf(input.query, ctx))),
-    request: { query: selector },
+    request: { query: endpointSelector },
   }))
+  registry.register(
+    afterOf1({
+      kind: 'tenant',
+      surface: 'meta',
+      validation: 'handler',
+      tags: [inboundEndpoints.name],
+      d1Only: true,
+      name: 'inbound_endpoints.rotate_url',
+      summary: "Rotate an inbound endpoint's URL",
+      description:
+        'Gives the endpoint a new public id, so a new URL, and keeps the old URL working for 24 hours (previous_public_id and previous_public_id_until) so the provider can be switched without dropping deliveries. Works for every scheme: for a scheme none endpoint the URL is the only credential, so this is how it is rotated. A second rotation within the 24 hours replaces the previous URL: the older one stops at once. By id or by name (exactly one of the two). Emits inbound_endpoint.updated. Example: vibase inbound-endpoints rotate-url --name github',
+      method: 'post',
+      path: `${path}/rotate-url`,
+      scope: { resource: 'inbound_endpoints', action: 'write' },
+      proposal: {
+        eligible: false,
+        reason: 'changing the address a provider posts to is an owner decision and is not proposable',
+      },
+      request: { query: endpointSelector },
+      response: { status: 200, schema: inboundEndpoints.record },
+      prepare: async (env, input, ctx) => rotateUrlOperation(env, await targetOf(input.query, ctx)),
+    }),
+  )
   return registry
 }

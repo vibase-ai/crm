@@ -71,6 +71,8 @@ export interface Command {
   bodyRequired: boolean
   binary: boolean
   paginated: boolean
+  /** [[API1095]] 1095.11: the body property this command takes from stdin only (never a flag, never `--data`), for a secret that must stay out of argv and shell history. */
+  stdinSecret?: string
   /** Why the command cannot run, when derivation failed for this operation. */
   error?: string
 }

@@ -9696,6 +9696,26 @@ export interface paths {
         patch: operations["inbound_endpoints.update"];
         trace?: never;
     };
+    "/meta/v1/inbound-endpoints/one/rotate-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate an inbound endpoint's URL
+         * @description Gives the endpoint a new public id, so a new URL, and keeps the old URL working for 24 hours (previous_public_id and previous_public_id_until) so the provider can be switched without dropping deliveries. Works for every scheme: for a scheme none endpoint the URL is the only credential, so this is how it is rotated. A second rotation within the 24 hours replaces the previous URL: the older one stops at once. By id or by name (exactly one of the two). Emits inbound_endpoint.updated. Example: vibase inbound-endpoints rotate-url --name github
+         */
+        post: operations["inbound_endpoints.rotate_url"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta/v1/connections/authorize": {
         parameters: {
             query?: never;
@@ -10199,6 +10219,66 @@ export interface paths {
          * @description Answers the new secret, shown only now. The previous secret keeps signing alongside it until previous_valid_until (24 hours), so a receiver can switch without dropping deliveries.
          */
         post: operations["webhooks.rotate_secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/inbound-endpoints/one/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an inbound endpoint's signing secret
+         * @description The signing secret of a signed endpoint (hmac, hmac_timestamped or standard_webhooks), in the form its scheme needs, with when it was written: what you paste into the provider. By id or by name (exactly one of the two). 409 no_secret for a scheme none endpoint or one whose secret was not stored (rotate_secret makes it whole); 404 for an unknown or deleted endpoint; 501 without CREDENTIALS_KEY. Example: vibase inbound-endpoints secret --name github
+         */
+        get: operations["inbound_endpoints.secret"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/inbound-endpoints/one/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate an inbound endpoint's signing secret
+         * @description Generates a new signing secret and answers it, shown only now. The previous secret keeps verifying alongside it for 24 hours (previous_valid_until), so the provider can be switched without dropping deliveries. By id or by name (exactly one of the two). 409 no_secret for a scheme none endpoint; 404 for an unknown or deleted endpoint; 501 without CREDENTIALS_KEY. Example: vibase inbound-endpoints rotate-secret --name github
+         */
+        post: operations["inbound_endpoints.rotate_secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meta/v1/inbound-endpoints/one/set-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set an inbound endpoint's signing secret to a value you hold
+         * @description Stores the secret the provider gave (or one you chose) and never echoes it. standard_webhooks needs whsec_ followed by the base64 of 24 to 64 bytes; hmac and hmac_timestamped need 16 to 1024 visible ASCII characters; anything else is 400. The previous secret keeps verifying for 24 hours (previous_valid_until). By id or by name (exactly one of the two). 409 no_secret for a scheme none endpoint; 404 for an unknown or deleted endpoint; 501 without CREDENTIALS_KEY. The CLI reads the secret from stdin, never from an argument: printf %s "$SECRET" | vibase inbound-endpoints set-secret --name github
+         */
+        post: operations["inbound_endpoints.set_secret"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12107,6 +12187,8 @@ export interface operations {
                             previous_public_id: string | null;
                             /** @description When previous_public_id stops being accepted; null with it. */
                             previous_public_id_until: string | null;
+                            /** @description When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record. */
+                            secret_set_at?: string | null;
                             /**
                              * Format: uuid
                              * @description Who created the endpoint.
@@ -12214,6 +12296,8 @@ export interface operations {
                         previous_public_id: string | null;
                         /** @description When previous_public_id stops being accepted; null with it. */
                         previous_public_id_until: string | null;
+                        /** @description When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record. */
+                        secret_set_at?: string | null;
                         /**
                          * Format: uuid
                          * @description Who created the endpoint.
@@ -12285,6 +12369,8 @@ export interface operations {
                         previous_public_id: string | null;
                         /** @description When previous_public_id stops being accepted; null with it. */
                         previous_public_id_until: string | null;
+                        /** @description When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record. */
+                        secret_set_at?: string | null;
                         /**
                          * Format: uuid
                          * @description Who created the endpoint.
@@ -12395,6 +12481,81 @@ export interface operations {
                         previous_public_id: string | null;
                         /** @description When previous_public_id stops being accepted; null with it. */
                         previous_public_id_until: string | null;
+                        /** @description When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record. */
+                        secret_set_at?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Who created the endpoint.
+                         */
+                        created_by: string;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.rotate_url": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's id; also the id of the endpoint's agent, which every receipt is attributed to.
+                         */
+                        id: string;
+                        /** @description The endpoint name, unique among live endpoints: a lower-case letter, then lower-case letters, digits and hyphens (at most 40). Never changes. */
+                        name: string;
+                        /** @description The id in the endpoint URL: inb_ and 26 lowercase base32 characters. Minted by Vibase, never changes (a rotated URL gets a new one) and is never reused. For a scheme none endpoint it is the only credential. */
+                        public_id: string;
+                        /**
+                         * @description How a request is verified: 'hmac' (one header carries the HMAC-SHA256 of the body), 'hmac_timestamped' (a t=,v1= header over the timestamp and body), 'standard_webhooks' (the Standard Webhooks headers), 'none' (no check: the public id is the credential) or 'integration' (a connector's own check).
+                         * @enum {string}
+                         */
+                        scheme: "hmac" | "hmac_timestamped" | "standard_webhooks" | "none" | "integration";
+                        /** @description The header that carries the signature (schemes hmac and hmac_timestamped); null otherwise. */
+                        signature_header: string | null;
+                        /**
+                         * @description How an hmac signature is encoded: hex or base64; null for the other schemes.
+                         * @enum {string|null}
+                         */
+                        signature_encoding: "hex" | "base64" | null;
+                        /** @description Text the hmac header value starts with before the signature (GitHub's 'sha256='), or null. */
+                        signature_prefix: string | null;
+                        /** @description The request header that carries the provider's event id, or null. */
+                        event_id_header: string | null;
+                        /** @description The top-level or dotted JSON path (at most 3 segments) of the provider's event id in the body, or null. */
+                        event_id_field: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The endpoint's agent principal (the same id as the endpoint): keyless, holds no scopes, managed by the endpoint.
+                         */
+                        agent_id: string;
+                        /** @description The connector preset the endpoint was made from; null until presets exist. */
+                        integration: string | null;
+                        /** @description The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null until rotation exists. */
+                        previous_public_id: string | null;
+                        /** @description When previous_public_id stops being accepted; null with it. */
+                        previous_public_id_until: string | null;
+                        /** @description When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). The secret itself is never part of the record. */
+                        secret_set_at?: string | null;
                         /**
                          * Format: uuid
                          * @description Who created the endpoint.
@@ -14278,6 +14439,103 @@ export interface operations {
             };
         };
     };
+    "inbound_endpoints.secret": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The signing secret, in the form the endpoint's scheme needs. */
+                        secret: string;
+                        /** @description When this secret was written. */
+                        secret_set_at: string;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.rotate_secret": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The new signing secret, shown only now (read it again with `secret`). */
+                        secret: string;
+                        /** @description The previous secret still verifies until this time (24 hours); null when the endpoint had none. */
+                        previous_valid_until: string | null;
+                    };
+                };
+            };
+        };
+    };
+    "inbound_endpoints.set_secret": {
+        parameters: {
+            query?: {
+                /** @description The endpoint's id; send exactly one of id and name. */
+                id?: string;
+                /** @description The endpoint's name; send exactly one of id and name. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The signing secret the provider gave, or you chose: for standard_webhooks, whsec_ followed by the base64 of 24 to 64 bytes; for hmac and hmac_timestamped, 16 to 1024 visible ASCII characters. Never echoed back. */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description When the secret was written. */
+                        secret_set_at: string;
+                        /** @description The previous secret still verifies until this time (24 hours); null when the endpoint had none. */
+                        previous_valid_until: string | null;
+                    };
+                };
+            };
+        };
+    };
 }
 }
 
@@ -15081,6 +15339,42 @@ export type BuiltInOperations = {
     proposable: false
     scope: 'inbound_endpoints:read'
     paginated: true
+  }
+  'inbound_endpoints.rotate_secret': {
+    namespace: 'inboundEndpoints'
+    method: 'rotateSecret'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.rotate_secret']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.rotate_secret'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
+  'inbound_endpoints.rotate_url': {
+    namespace: 'inboundEndpoints'
+    method: 'rotateUrl'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.rotate_url']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.rotate_url'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
+  'inbound_endpoints.secret': {
+    namespace: 'inboundEndpoints'
+    method: 'secret'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.secret']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.secret'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
+  }
+  'inbound_endpoints.set_secret': {
+    namespace: 'inboundEndpoints'
+    method: 'setSecret'
+    args: ArgsOf<MetaDocument.operations['inbound_endpoints.set_secret']>
+    result: ResultOf<MetaDocument.operations['inbound_endpoints.set_secret'], 200>
+    proposable: false
+    scope: 'inbound_endpoints:write'
+    paginated: false
   }
   'inbound_endpoints.update': {
     namespace: 'inboundEndpoints'

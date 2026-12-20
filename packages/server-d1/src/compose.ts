@@ -125,6 +125,7 @@ import {
   listInvitations,
   revokeInvitation,
   readControlMigrations,
+  inboundSecretStore,
   webhookStore,
   apiKeyStore,
   credentialStore,
@@ -578,7 +579,12 @@ export function composeD1Worker(
   // [[CORE337]] P5: the subscriptions, their dispatch and the sender run on the control store; the port is the one handle composition gives the API package.
   const webhooks = {
     ...parsedWebhooks,
-    runtime: { ...parsedWebhooks.runtime, port: control ? webhookStore(control) : null },
+    // [[API1095]] D5: the inbound endpoints' secrets live in the same control database, behind the same `CREDENTIALS_KEY`.
+    runtime: {
+      ...parsedWebhooks.runtime,
+      port: control ? webhookStore(control) : null,
+      inboundSecrets: control ? inboundSecretStore(control) : null,
+    },
   }
 
   const clock = deps.clock ?? (() => new Date())

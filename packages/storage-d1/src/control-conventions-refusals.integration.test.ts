@@ -73,6 +73,14 @@ const rows: Record<string, () => Record<string, unknown> | Promise<Record<string
     sealed: 's',
     key_version: 1,
   }),
+  inbound_endpoint_secrets: () => ({
+    id: next(),
+    created_at: AT,
+    created_by: uid(2),
+    endpoint_id: uid(6),
+    sealed: 's',
+    key_version: 1,
+  }),
   // its key is the subscription it belongs to: a fresh subscription per row (the primary key is that column)
   webhook_dispatch_state: async () => {
     const subscription_id = next()
@@ -123,6 +131,7 @@ const CHECKED: Record<string, string[]> = {
   control_audit: ['id', 'actor_id'],
   webhook_subscriptions: ['id', 'created_by', 'agent_id'],
   webhook_secrets: ['id', 'created_by'],
+  inbound_endpoint_secrets: ['id', 'created_by', 'endpoint_id'],
   webhook_dispatch_state: ['created_by', 'cursor_event_id'],
   webhook_deliveries: ['id', 'created_by', 'event_id'],
   api_keys: ['id', 'agent_id', 'created_by'],

@@ -536,6 +536,10 @@ export const CATALOG: Catalog = {
           'The public id the endpoint had before its last rotation, still accepted until previous_public_id_until; null otherwise.',
         previous_public_id_until: 'When previous_public_id stops being accepted; null with it.',
       },
+      derived: {
+        secret_set_at:
+          "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). Read from the control plane, never the secret itself. Derived, read-only.",
+      },
     },
     form_allowed_origins: {
       label: 'Form allowed origins',

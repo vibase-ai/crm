@@ -1,21 +1,37 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { inboundSecretStore, openControlDb } from '@vibase/storage-d1'
+import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
+import { createVibaseRegistry } from '../operations.js'
 import { createApp } from '../rest/app.js'
+import { KEY_BYTES } from '../test/webhook-kit.js'
 import { openD1Engine, type Engine } from '../test/engines.js'
 import { SEED_AT } from '../test/insert.js'
 import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 
 // [[API1090]] D3: the inbound endpoint resource through REST on Miniflare D1: addressing by id or name (1090.8), the name conflict (1090.6), the per-scheme rules (1090.10).
 let e: Engine
+let local: LocalD1
 let app: ReturnType<typeof createApp>
 beforeAll(async () => {
   e = await openD1Engine()
+  local = await openLocalD1(['control'], { control: ['control'] })
 })
 afterAll(async () => {
   await e.close()
+  await local.dispose()
 })
 beforeEach(async () => {
   await e.reset()
-  app = createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
+  await clearD1(local.bindings.control!)
+  // [[API1095]]: a signed endpoint needs the secret store and a credentials key, so the registry holds them (the secrets' own suites are `secrets.integration.d1.test.ts`).
+  const registry = createVibaseRegistry({
+    webhooks: {
+      key: { bytes: KEY_BYTES, version: 1 },
+      allowInsecureUrls: false,
+      inboundSecrets: inboundSecretStore(openControlDb(local.bindings.control!)),
+    },
+  })
+  app = createApp({ registry, storage: () => e.binding, userAuthenticator: fakeUserAuthenticator() })
 })
 
 const BOTH = ['inbound_endpoints:read', 'inbound_endpoints:write', 'agents:read', 'events:read']
@@ -84,7 +100,9 @@ describe('the resource: create, list, get, update, delete (D3)', () => {
     expect(r.body.public_id).toMatch(PUBLIC_ID)
     expect(r.body).not.toHaveProperty('url')
     expect(r.body).not.toHaveProperty('deleted_at')
-    expect(Object.keys(r.body).filter((k) => /secret/.test(k))).toEqual([])
+    // the secret itself is never on the record; only when it was written (1095.6)
+    expect(Object.keys(r.body).filter((k) => /secret/.test(k))).toEqual(['secret_set_at'])
+    expect(r.body.secret_set_at).not.toBeNull()
   })
 
   it('lists with paging and a name filter, gets by id and by name, updates, deletes (soft); a deleted endpoint is gone from list and get', async () => {

@@ -4156,6 +4156,67 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
       }
     }
   },
+  'inbound_endpoints.rotate_secret': {
+    "namespace": "inboundEndpoints",
+    "method": "rotateSecret",
+    "http": "POST",
+    "path": "/meta/v1/inbound-endpoints/one/rotate-secret",
+    "fields": {
+      "id": "query",
+      "name": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.rotate_url': {
+    "namespace": "inboundEndpoints",
+    "method": "rotateUrl",
+    "http": "POST",
+    "path": "/meta/v1/inbound-endpoints/one/rotate-url",
+    "fields": {
+      "id": "query",
+      "name": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.secret': {
+    "namespace": "inboundEndpoints",
+    "method": "secret",
+    "http": "GET",
+    "path": "/meta/v1/inbound-endpoints/one/secret",
+    "fields": {
+      "id": "query",
+      "name": "query"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'inbound_endpoints.set_secret': {
+    "namespace": "inboundEndpoints",
+    "method": "setSecret",
+    "http": "POST",
+    "path": "/meta/v1/inbound-endpoints/one/set-secret",
+    "fields": {
+      "id": "query",
+      "name": "query",
+      "secret": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'inbound_endpoints.update': {
     "namespace": "inboundEndpoints",
     "method": "update",

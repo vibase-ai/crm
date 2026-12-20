@@ -10,7 +10,14 @@ afterAll(() => k.close())
 beforeEach(() => k.reset())
 
 const AGENTS = '/meta/v1/agents'
-const FOUR = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+const SIX = [
+  'agents:read',
+  'agents:write',
+  'webhooks:read',
+  'webhooks:write',
+  'inbound_endpoints:read',
+  'inbound_endpoints:write',
+]
 const principalHas = (p: { scopes: { toStrings(): string[] } } | null, scope: string) =>
   p?.scopes.toStrings().includes(scope) ?? false
 const refusal = (r: { status: number; body: any }) => [r.status, r.body?.error?.code]
@@ -114,21 +121,21 @@ describe('3. 409 agent_reserved (D2)', () => {
 })
 
 describe('4. fixed authority (D3)', () => {
-  it('the reserved agent holds exactly the four scopes whatever its stored scopes say', async () => {
+  it('the reserved agent holds exactly the six scopes whatever its stored scopes say', async () => {
     const d = await k.seedDeploy(['contacts:read'])
     const principal = await k.principalOf(d.key)
     expect(principal?.actor).toEqual({ id: d.id, kind: 'agent', reserved: 'deploy' })
-    expect(principal!.scopes.toStrings().sort()).toEqual([...FOUR].sort())
+    expect(principal!.scopes.toStrings().sort()).toEqual([...SIX].sort())
   })
 
-  it('me.get with the deploy key (the D1 Worker composition) lists exactly the four scopes, after raw SQL rewrote the stored list', async () => {
+  it('me.get with the deploy key (the D1 Worker composition) lists exactly the six scopes, after raw SQL rewrote the stored list', async () => {
     const d = await k.seedDeploy(['contacts:read'])
     const me = await k.withKeyWorkspace(d.key, 'GET', '/meta/v1/me')
     expect(me.status).toBe(200)
-    expect([...me.body.active_organization.scopes].sort()).toEqual([...FOUR].sort())
+    expect([...me.body.active_organization.scopes].sort()).toEqual([...SIX].sort())
   })
 
-  it.each(FOUR)('%s is held even when the stored list is empty (a named case per scope)', async (scope) => {
+  it.each(SIX)('%s is held even when the stored list is empty (a named case per scope)', async (scope) => {
     const d = await k.seedDeploy([])
     expect(principalHas(await k.principalOf(d.key), scope)).toBe(true)
   })

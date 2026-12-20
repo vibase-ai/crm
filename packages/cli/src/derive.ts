@@ -1,6 +1,9 @@
 import { usage } from './errors.js'
 import type { Command, FlagSpec, FlagType, JsonSchema, Operation } from './types.js'
 
+/** [[API1095]] 1095.11: the operations whose one body property is a secret, read from stdin only: operation id to property. `login --api-key` reads its key the same way. */
+export const STDIN_SECRETS: Readonly<Record<string, string>> = { 'inbound_endpoints.set_secret': 'secret' }
+
 /** Names the CLI owns. A body property with one is reachable only through `--data`; a query parameter with one cannot be derived. */
 export const RESERVED_FLAGS: readonly string[] = ['data', 'all', 'refresh', 'profile', 'server', 'output', 'help']
 
@@ -158,6 +161,7 @@ export function deriveCommand(op: Operation): Command {
     pathParams: [...op.path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!),
     flags: [] as FlagSpec[],
     dataOnly: [] as string[],
+    stdinSecret: undefined as string | undefined,
     hasBody: op.body !== null,
     bodyRequired: op.body?.required ?? false,
     binary: op.binary,
@@ -193,6 +197,10 @@ export function deriveCommand(op: Operation): Command {
   const props = isObj(op.body?.schema?.properties) ? (op.body!.schema!.properties as Obj) : {}
   const required = Array.isArray(op.body?.schema?.required) ? (op.body!.schema!.required as string[]) : []
   for (const [prop, raw] of Object.entries(props)) {
+    if (STDIN_SECRETS[op.id] === prop) {
+      base.stdinSecret = prop
+      continue
+    }
     const name = kebab(prop)
     if (RESERVED_FLAGS.includes(name) || taken.has(name)) {
       base.dataOnly.push(prop)

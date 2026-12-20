@@ -5,4 +5,8 @@
 export const CONTROL_MIGRATIONS: readonly { readonly name: string; readonly sha256: string }[] = [
   { name: '0001_genesis.sql', sha256: '51facb449efa0de689e9730b9c1ddfcd6765829338e4fd8a8b7ba21e150ebb89' },
   { name: '0002_webhook_conditions.sql', sha256: 'f46acb2b56dce1c46ec20476f4746d3e4a2d7ada909774a66f1d27755cec4e3d' },
+  {
+    name: '0003_inbound_endpoint_secrets.sql',
+    sha256: 'c8568efadcc828e6fc6a1f0fd873b1dc34da557e0fc00904d915acc056b7cbf0',
+  },
 ]

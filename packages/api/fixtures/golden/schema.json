@@ -6650,7 +6650,19 @@
                     "references": null
                   }
                 ],
-                "derived": [],
+                "derived": [
+                  {
+                    "name": "secret_set_at",
+                    "kind": "timestamp",
+                    "nullable": true,
+                    "writable": false,
+                    "label": "Secret set at",
+                    "description": "When the endpoint's signing secret was last written (generated, rotated or set), or null when it has none (scheme none, or a signed endpoint whose secret was not stored: rotate_secret makes it whole). Read from the control plane, never the secret itself. Derived, read-only.",
+                    "requires": null,
+                    "filters": [],
+                    "sortable": false
+                  }
+                ],
                 "foreign_keys": [
                   {
                     "columns": ["created_by"],
