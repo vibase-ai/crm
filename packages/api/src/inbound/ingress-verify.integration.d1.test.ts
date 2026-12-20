@@ -114,7 +114,8 @@ describe('hmac_timestamped (D8)', () => {
     expect((await send({ 'Stripe-Signature': stripeHeader(secret!, T0 - 4 * MIN) })).status).toBe(202)
     expect((await send({ 'Stripe-Signature': stripeHeader(secret!, T0 + 4 * MIN) })).status).toBe(202)
     const bad = [
-      stripeHeader(secret!, at).replace(/v1=./, 'v1=0'),
+      // the first signature character changed to a different one (the secret is random: a fixed '0' equals the real one 1 time in 16)
+      stripeHeader(secret!, at).replace(/v1=(.)/, (_, c: string) => `v1=${c === '0' ? '1' : '0'}`),
       stripeHeader(secret!, T0 - 6 * MIN),
       stripeHeader(secret!, T0 + 6 * MIN),
       'garbage',
