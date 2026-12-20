@@ -10,6 +10,7 @@ import {
   type StorageIdentity,
 } from '@vibase/storage'
 import { openToken } from '../connections/credentials.js'
+import type { InstalledConnector } from '../connections/installed.js'
 import { ApiError } from '../errors.js'
 import type { RateLimiter } from '../forms/ingress.js'
 import type { ObjectStore } from '../objects/store.js'
@@ -17,6 +18,7 @@ import { ScopeSet } from '../scopes.js'
 import type { PreparedEnv } from '../storage/definition.js'
 import { keyBytes } from '../webhooks/signing.js'
 import type { InboundSecretsPort } from './port.js'
+import { installedPresets, runVerify, VERIFY_BUDGET_MS, type InboundPreset } from './presets.js'
 import { receiptKeys, recordReceiptOperation, type ReceiptInput } from './receipts.js'
 
 // [[API1096]]: the public ingress of the inbound webhooks, `POST /in/<public_id>` ([[API1087]] D7, D8, D9, D10, D11, D15, D16, D35), as a function of a Request and injected ports. The D1 Worker routes `/in/*` to it. Never throws: every
@@ -39,6 +41,10 @@ export interface InboundIngressPorts {
   limiter?: RateLimiter | undefined
   /** One line per outcome, tagged `[inbound:<name>]` or `[inbound]`: never a body, a header value or a secret. */
   log?: (line: string) => void
+  /** [[API1093]] D33: the installed connectors, whose presets an endpoint of scheme `integration` verifies by. Absent: none installed, so such an endpoint answers 503. */
+  connectors?: readonly InstalledConnector[]
+  /** The budget of a verify callback in milliseconds (D33: one second); tests only. */
+  verifyBudgetMs?: number
 }
 
 export const MAX_BODY_BYTES = 1024 * 1024
@@ -68,6 +74,7 @@ interface Endpoint {
   id: string
   name: string
   scheme: string
+  integration: string | null
   signature_header: string | null
   signature_encoding: 'hex' | 'base64' | null
   signature_prefix: string | null
@@ -257,6 +264,7 @@ async function lookup(ports: InboundIngressPorts, publicId: string, now: Date): 
             'id',
             'name',
             'scheme',
+            'integration',
             'signature_header',
             'signature_encoding',
             'signature_prefix',
@@ -285,6 +293,7 @@ async function lookup(ports: InboundIngressPorts, publicId: string, now: Date): 
               id: String(row.id),
               name: String(row.name),
               scheme: String(row.scheme),
+              integration: text(row.integration),
               signature_header: text(row.signature_header),
               signature_encoding: text(row.signature_encoding) as Endpoint['signature_encoding'],
               signature_prefix: text(row.signature_prefix),
@@ -314,8 +323,8 @@ export async function handleInboundIngress(
   let tag = '[inbound]'
   const say = (status: number, code: string, detail = '') =>
     ports.log?.(`${tag} ${status} ${code}${detail === '' ? '' : ` ${detail}`}`)
-  const answer = (err: ApiError, headers: Record<string, string> = {}): Response => {
-    say(err.status, err.code)
+  const answer = (err: ApiError, headers: Record<string, string> = {}, detail = ''): Response => {
+    say(err.status, err.code, detail)
     return refusal(err, headers)
   }
   const failed = (err: unknown, where: string): Response => {
@@ -353,9 +362,17 @@ export async function handleInboundIngress(
     if (endpoint === null) return answer(new ApiError(404, 'not_found', 'not found'))
     tag = `[inbound:${endpoint.name}]`
 
-    // 4. A connector's own check is #1093's: until its resolver lands the integration is not installed (D33, 1096.2).
-    if (endpoint.scheme === 'integration')
-      return answer(new ApiError(503, 'integration_unavailable', 'the integration for this endpoint is not installed'))
+    // 4. An endpoint that verifies by a connector's callback needs the connector installed (D33): the fault is the instance's, not the sender's, so the provider retries (503, nothing written).
+    let preset: InboundPreset | null = null
+    if (endpoint.scheme === 'integration') {
+      preset = endpoint.integration ? (installedPresets(ports.connectors).get(endpoint.integration) ?? null) : null
+      if (preset === null || preset.verify === null)
+        return answer(
+          new ApiError(503, 'integration_unavailable', 'the integration for this endpoint is not installed'),
+          {},
+          `integration ${endpoint.integration ?? '(none)'} not installed`,
+        )
+    }
 
     // 5. Media type and declared size, then the body with its cap.
     const contentType = request.headers.get('content-type') ?? ''
@@ -389,7 +406,20 @@ export async function handleInboundIngress(
         // The deployment cannot read the secret (no or a wrong CREDENTIALS_KEY, the control plane down): the provider retries (1096.3).
         return failed(err, 'secret')
       }
-      if (!(await verifies(endpoint, request.headers, bytes, secrets, now)))
+      if (preset !== null) {
+        // The callback runs here, after the capped body read and before any parse, so a 413 or 415 never reaches connector code. The request's headers go in as received (1093.6); the outcome is logged by connector, integration and how it failed, never by a message.
+        const outcome = await runVerify(
+          preset,
+          { body: bytes, headers: request.headers, secrets },
+          ports.verifyBudgetMs ?? VERIFY_BUDGET_MS,
+        )
+        if (!outcome.ok)
+          return answer(
+            new ApiError(401, 'invalid_signature', 'invalid signature'),
+            {},
+            `integration ${preset.connector}/${preset.integration} ${outcome.why}`,
+          )
+      } else if (!(await verifies(endpoint, request.headers, bytes, secrets, now)))
         return answer(new ApiError(401, 'invalid_signature', 'invalid signature'))
       verified = true
     }

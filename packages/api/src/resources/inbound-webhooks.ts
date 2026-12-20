@@ -12,6 +12,7 @@ import {
   type PreparedOperation,
   type Row,
 } from '@vibase/storage'
+import type { InstalledConnector } from '../connections/installed.js'
 import { ApiError } from '../errors.js'
 import { inboundCaptureOperation } from '../inbound/capture.js'
 import { receiptBodyKey, receiptHeadersKey } from '../inbound/receipt-keys.js'
@@ -110,7 +111,7 @@ export const inboundWebhooks = withColumnFilters(
 
 const idParams = z.object({ id: z.uuid() })
 
-interface ContentFound {
+export interface ContentFound {
   id: string
   content_type: string
   storage_key: string
@@ -145,7 +146,7 @@ const contentBody = z.object({
 })
 
 /** What the object stage of `content` makes of the two stored objects. */
-async function readContent(found: ContentFound, store: ObjectStore) {
+export async function readContent(found: ContentFound, store: ObjectStore) {
   const gone = () => new ApiError(404, 'content_unavailable', 'no content is stored for this delivery')
   const body = await store.get(receiptBodyKey(found.storage_key))
   if (!body) throw gone()
@@ -320,10 +321,15 @@ const deleteBodyOp: TenantOperation = {
 }
 
 /** Registers the receipts resource (`list`, `get`) and its three hand-written operations, `content`, `delete_body` and `capture`. There is no creating operation. */
-export function registerInboundWebhooks(registry: Registry, builtIns: BuiltIns): Registry {
+export function registerInboundWebhooks(
+  registry: Registry,
+  builtIns: BuiltIns,
+  /** [[API1093]] D33: the installed connectors, whose normalizers `capture` runs. */
+  connectors: readonly InstalledConnector[] = [],
+): Registry {
   registry.registerResource(inboundWebhooks)
   registry.register(contentOperation)
   registry.register(deleteBodyOp)
-  registry.register(inboundCaptureOperation(builtIns))
+  registry.register(inboundCaptureOperation(builtIns, connectors))
   return registry
 }

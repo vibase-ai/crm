@@ -31,3 +31,51 @@ describe('CHN1066 D4 declarations', () => {
     expect(Object.isFrozen(config)).toBe(false)
   })
 })
+
+// API1093 group 1 (D33): the run-time half of the declaration's union, for a declaration that got past the types.
+describe('API1093 D33 inbound declarations', () => {
+  const verify = async () => true
+  it('a connector that only contributes presets is a frozen declaration with no connect, channels or capabilities', () => {
+    const c = defineConnector({ id: 'tally', provider, inbound: { tally: { verify, unsigned: true } } })
+    expect(c).toMatchObject({ kind: 'vibase.connector', version: 1, id: 'tally' })
+    expect(Object.isFrozen(c)).toBe(true)
+    expect(c.connect).toBeUndefined()
+    expect(Object.keys(c.inbound)).toEqual(['tally'])
+  })
+  it('a connector with a connection may carry presets beside it', () => {
+    const c = defineConnector({
+      id: 'a',
+      provider,
+      channels: ['email'],
+      capabilities: ['capture'],
+      connect,
+      inbound: { x: { verify } },
+    })
+    expect(c.connect).toBe(connect)
+    expect(Object.keys(c.inbound ?? {})).toEqual(['x'])
+  })
+  it('throws for a declaration with neither connect nor inbound', () => {
+    expect(() => defineConnector({ id: 'neither', provider } as never)).toThrow(
+      'declare connect (with channels and capabilities) or inbound',
+    )
+  })
+  it('throws for connect without channels and capabilities, and for channels without connect', () => {
+    expect(() => defineConnector({ id: 'p', provider, connect } as never)).toThrow(
+      'connect needs channels and capabilities',
+    )
+    expect(() =>
+      defineConnector({ id: 'q', provider, channels: ['email'], inbound: { a: { verify } } } as never),
+    ).toThrow('channels and capabilities need connect')
+  })
+  it.each(['Tally', '1tally', 'tally_forms', '', 'a'.repeat(41), '-tally'])(
+    'throws for the inbound key %j, outside the name pattern',
+    (name) => {
+      expect(() => defineConnector({ id: 'k', provider, inbound: { [name]: { verify } } } as never)).toThrow(
+        'is not an integration name',
+      )
+    },
+  )
+  it('accepts the longest name the pattern allows', () => {
+    expect(() => defineConnector({ id: 'k', provider, inbound: { ['a'.repeat(40)]: { verify } } })).not.toThrow()
+  })
+})

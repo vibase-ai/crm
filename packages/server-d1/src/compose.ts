@@ -1764,6 +1764,8 @@ export function composeD1Worker(
               randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
               secrets: webhooks.runtime.inboundSecrets ?? null,
               key: webhooks.runtime.key,
+              // [[API1093]] D33: the installed connectors, whose callbacks verify an endpoint of an integration.
+              connectors: installed,
               limiter: env.INBOUND_LIMITER,
               log: (line) => console.log(line),
             },

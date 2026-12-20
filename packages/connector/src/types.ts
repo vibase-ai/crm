@@ -222,13 +222,114 @@ export interface DisconnectedConnection {
   capabilities: readonly Capability[]
 }
 
-export interface ConnectorConfig {
+/** D33 (1093): `FormAnswer`, the kit's own declaration of what a normalizer's answers are. A type test in `@vibase/api` holds it equal to core's. */
+export interface FormAnswer {
+  name: string
+  value: string | string[]
+}
+
+/** D33: one of D8's data schemes, as a preset's `verify`: expanded into the endpoint's generic columns when an endpoint is created from the preset, so it keeps verifying if the connector is removed. */
+export type InboundDataVerify =
+  | { scheme: 'hmac'; signature_header: string; signature_encoding: 'hex' | 'base64'; signature_prefix?: string }
+  | { scheme: 'hmac_timestamped'; signature_header: string }
+  | { scheme: 'standard_webhooks' }
+
+/** D33 (1093.6): what a verify callback is given: the raw body, the request's headers as received (authorization and cookie included: connectors are trusted code) and the endpoint's secrets, the current one then the previous one while it still verifies. */
+export interface InboundVerifyInput {
+  body: Uint8Array
+  headers: Headers
+  secrets: readonly [current: string, previous?: string]
+}
+/** D33: a verify callback. Core gives it one second: a timeout, a throw or `false` is a failed check (`401 invalid_signature`). */
+export type InboundVerifyCallback = (input: InboundVerifyInput) => Promise<boolean>
+
+/** D33: where the provider puts its event id, as data: stored on the endpoint, so dedupe at the door runs before any connector code. */
+export type InboundEventId = { header: string } | { field: string }
+
+/** D33, D13: what a normalizer reads: a stored delivery as `inbound_webhooks.content` answers it. */
+export interface InboundBody {
+  content_type: string
+  headers: Readonly<Record<string, string>>
+  body: string
+  json?: unknown
+  form?: Readonly<Record<string, string | string[]>>
+}
+
+/** D33, D20: what a normalizer answers: the form's name, who submitted and the answers. Each is used only where the capture call did not give it. */
+export interface NormalizedSubmission {
+  form?: string
+  submitter?: { email?: string; phone?: string; name?: string }
+  answers: readonly FormAnswer[]
+}
+
+/** D33: one integration a connector contributes to inbound endpoints. */
+export interface InboundPreset {
+  verify: InboundDataVerify | InboundVerifyCallback
+  event_id?: InboundEventId
+  /** An endpoint of this integration may be created unsigned (`signed: false`, scheme none). */
+  unsigned?: boolean
+  normalize?: (body: InboundBody) => NormalizedSubmission | Promise<NormalizedSubmission>
+}
+
+/** The name pattern of an integration: `AUTOMATION_NAME_PATTERN`, a lower-case letter then lower-case letters, digits and hyphens, at most 40. */
+export const INTEGRATION_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/
+
+type Lower =
+  | 'a'
+  | 'b'
+  | 'c'
+  | 'd'
+  | 'e'
+  | 'f'
+  | 'g'
+  | 'h'
+  | 'i'
+  | 'j'
+  | 'k'
+  | 'l'
+  | 'm'
+  | 'n'
+  | 'o'
+  | 'p'
+  | 'q'
+  | 'r'
+  | 's'
+  | 't'
+  | 'u'
+  | 'v'
+  | 'w'
+  | 'x'
+  | 'y'
+  | 'z'
+type Tail = Lower | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '-'
+type TailOk<S extends string, N extends unknown[] = []> = S extends `${infer H}${infer R}`
+  ? H extends Tail
+    ? N['length'] extends 39
+      ? false
+      : TailOk<R, [...N, 0]>
+    : false
+  : true
+/** Type-level `INTEGRATION_NAME_PATTERN`: true for a lower-case letter followed by at most 39 lower-case letters, digits and hyphens. */
+export type IsIntegrationName<S extends string> = S extends `${infer H}${infer R}`
+  ? H extends Lower
+    ? TailOk<R>
+    : false
+  : false
+/** The `inbound` map with every key held to the pattern: a key outside it turns its preset into `never`, so the call site is a type error. A key known only as `string` (a spread declaration) passes here and meets `defineConnector`'s run-time check. */
+export type InboundMap<I> = {
+  [K in keyof I]: K extends string
+    ? string extends K
+      ? InboundPreset
+      : IsIntegrationName<K> extends true
+        ? InboundPreset
+        : never
+    : never
+}
+
+interface ConnectorBase {
   id: string
   provider: ProviderDeclaration
-  channels: readonly [ConnectorChannel, ...ConnectorChannel[]]
-  capabilities: readonly [Capability, ...Capability[]]
   receives?: Claim
-  connect: (input: ConnectInput) => Promise<ConnectAnswer> | ConnectAnswer
   send?: (input: SendInput, host: ConnectorHost) => Promise<SendOutcome> | SendOutcome
   reconcile?: (input: SendInput, host: ConnectorHost) => Promise<ReconcileOutcome> | ReconcileOutcome
   inject?: (input: InjectInput, host: ConnectorHost) => Promise<void> | void
@@ -238,10 +339,28 @@ export interface ConnectorConfig {
   tick?: ConnectorTick
 }
 
-export interface ConnectorDeclaration extends ConnectorConfig {
-  readonly kind: 'vibase.connector'
-  readonly version: 1
+/** A connector with a connection: `channels`, `capabilities` and `connect` together (D33), and optionally presets. */
+export interface ConnectableConfig extends ConnectorBase {
+  channels: readonly [ConnectorChannel, ...ConnectorChannel[]]
+  capabilities: readonly [Capability, ...Capability[]]
+  connect: (input: ConnectInput) => Promise<ConnectAnswer> | ConnectAnswer
+  inbound?: Readonly<Record<string, InboundPreset>>
 }
+
+/** A connector that only contributes presets (D33): no channel, capability or `connect`; `connections.create` answers `400 connector_not_connectable` for it. */
+export interface PresetConfig extends ConnectorBase {
+  channels?: undefined
+  capabilities?: undefined
+  connect?: undefined
+  inbound: Readonly<Record<string, InboundPreset>>
+}
+
+/** D33: a connector declares `connect` (with `channels` and `capabilities`) or `inbound`, or both. */
+export type ConnectorConfig = ConnectableConfig | PresetConfig
+
+export type ConnectableDeclaration = ConnectableConfig & { readonly kind: 'vibase.connector'; readonly version: 1 }
+export type PresetDeclaration = PresetConfig & { readonly kind: 'vibase.connector'; readonly version: 1 }
+export type ConnectorDeclaration = ConnectableDeclaration | PresetDeclaration
 
 /** What the host's error codes are (1070.12, 1072.8): lower snake case, named, never carrying content. The one union: core's host and the kit's fake host both throw it. */
 export type ConnectorHostErrorCode =

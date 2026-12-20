@@ -4,6 +4,7 @@ import { uuidv7 } from '@vibase/storage'
 import { inboundSecretStore, openControlDb, webhookStore, type D1Like } from '@vibase/storage-d1'
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { openToken } from '../connections/credentials.js'
+import type { InstalledConnector } from '../connections/installed.js'
 import type { InboundSecretsPort } from '../inbound/port.js'
 import type { ObjectStore } from '../objects/store.js'
 import { createVibaseRegistry } from '../operations.js'
@@ -71,6 +72,8 @@ export async function openInboundKit(
     clock?: () => Date
     withPort?: boolean
     objects?: ObjectStore
+    /** [[API1093]]: the installed connectors the registry resolves integrations through. */
+    connectors?: readonly InstalledConnector[]
   } = {},
 ): Promise<InboundKit> {
   const e = await openD1Engine()
@@ -89,7 +92,10 @@ export async function openInboundKit(
     port: webhookStore(openControlDb(control)),
     ...(opts.withPort === false ? {} : { inboundSecrets: port }),
   }
-  const registry = createVibaseRegistry({ webhooks: runtime })
+  const registry = createVibaseRegistry({
+    webhooks: runtime,
+    ...(opts.connectors ? { connectors: opts.connectors } : {}),
+  })
   const clock = opts.clock ?? (() => new Date())
   const kit = {} as InboundKit
   const logs: string[] = []

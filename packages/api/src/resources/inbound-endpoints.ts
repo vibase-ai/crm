@@ -21,14 +21,9 @@ import { canonicalId, prepareCreate, prepareUpdate } from '../storage/prepare.js
 import { withColumnSorts } from '../storage/sorts.js'
 import { openToken } from '../connections/credentials.js'
 import type { InboundSecretsPort } from '../inbound/port.js'
-import {
-  INBOUND_OVERLAP_MS,
-  isSigned,
-  secretFits,
-  storeSecret,
-  generateSecret,
-  type SignedScheme,
-} from '../inbound/secrets.js'
+import { integrationUnknown, installedPresets, presetColumns, type InboundPreset } from '../inbound/presets.js'
+import type { InstalledConnector } from '../connections/installed.js'
+import { INBOUND_OVERLAP_MS, secretFits, secretFormat, storeSecret, generateSecret } from '../inbound/secrets.js'
 import type { WebhooksRuntime } from '../webhooks/config.js'
 import { AUTOMATION_NAME_PATTERN, agents } from './agents.js'
 import { parseInput, resourcePath } from './define.js'
@@ -105,7 +100,9 @@ const record = z.object({
   integration: z
     .string()
     .nullable()
-    .describe('The connector preset the endpoint was made from; null until presets exist.'),
+    .describe(
+      'The integration (a connector preset) the endpoint was made from, by name; null for a hand-written endpoint. An endpoint made from a data preset keeps verifying if its connector is removed; one made from a callback preset answers 503 integration_unavailable then.',
+    ),
   previous_public_id: z
     .string()
     .nullable()
@@ -144,6 +141,13 @@ const nameField = z
   .describe(
     'The endpoint name: a lower-case letter, then lower-case letters, digits and hyphens (at most 40); unique among live endpoints. Never changes.',
   )
+/** An integration's name: the same pattern as an automation's (D33). */
+const integrationField = z
+  .string()
+  .regex(
+    AUTOMATION_NAME_PATTERN,
+    'integration must be a lower-case letter, then lower-case letters, digits and hyphens, at most 40 characters',
+  )
 /** An HTTP header name as the schemes need it: letters, digits, `-` and `_`. */
 const headerName = (field: string) =>
   z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, `${field} must be a header name: 1 to 100 letters, digits, - and _`)
@@ -165,7 +169,19 @@ const create = z.strictObject({
   name: nameField,
   scheme: z
     .enum(WRITABLE_SCHEMES, { error: `scheme must be one of ${WRITABLE_SCHEMES.join(', ')}` })
-    .describe(schemeDescription),
+    .optional()
+    .describe(`${schemeDescription} Required unless you give integration.`),
+  integration: integrationField
+    .optional()
+    .describe(
+      "A connector's integration by name (schema_get lists them, with each connector): the server expands its verify scheme and event id into the endpoint, so you give no scheme or signature field. An unknown name is 400 integration_unknown. Not with scheme, signature_* or event_id_*.",
+    ),
+  signed: z
+    .boolean()
+    .optional()
+    .describe(
+      'With integration only: false creates the endpoint unsigned (scheme none, the public id is the only credential) where the integration allows it (the provider may send no signature); default true.',
+    ),
   signature_header: headerName('signature_header')
     .nullable()
     .default(null)
@@ -192,6 +208,14 @@ const create = z.strictObject({
 })
 const update = z
   .strictObject({
+    integration: integrationField.describe(
+      "Move the endpoint onto a connector's integration by name: its verify scheme and event id replace the endpoint's scheme fields. An unknown name is 400 integration_unknown. Not with scheme, signature_* or event_id_*; changing any of those instead makes the endpoint hand-written (integration null).",
+    ),
+    signed: z
+      .boolean()
+      .describe(
+        'With integration only: false makes the endpoint unsigned (scheme none) where the integration allows it.',
+      ),
     scheme: z
       .enum(WRITABLE_SCHEMES, { error: `scheme must be one of ${WRITABLE_SCHEMES.join(', ')}` })
       .describe(schemeDescription),
@@ -210,7 +234,7 @@ type SchemeFields = Pick<
 /**
  * [[API1090]] 1090.10, from D8 and D9: which fields each scheme requires or forbids, judged on the merged row (an update re-validates the whole row, not only the patch).
  * `hmac` needs a header and an encoding (the prefix is optional); `hmac_timestamped` needs a header and has a fixed encoding and no prefix; `standard_webhooks` and `none` carry no signature field.
- * The event id comes from at most one place. A scheme `integration` row (a connector's check, [[API1093]]) has its own rules and is not judged here.
+ * The event id comes from at most one place. A scheme `integration` row (a connector's check, [[API1093]]) carries no signature field.
  */
 export function checkEndpoint(m: SchemeFields): void {
   const need = (field: keyof SchemeFields) => {
@@ -227,7 +251,7 @@ export function checkEndpoint(m: SchemeFields): void {
     need('signature_header')
     forbid('signature_encoding')
     forbid('signature_prefix')
-  } else if (m.scheme === 'standard_webhooks' || m.scheme === 'none') {
+  } else if (m.scheme === 'standard_webhooks' || m.scheme === 'none' || m.scheme === 'integration') {
     forbid('signature_header')
     forbid('signature_encoding')
     forbid('signature_prefix')
@@ -295,6 +319,66 @@ export const inboundEndpoints = withColumnFilters(
   ),
 )
 
+/** The generic fields an `integration` may not be combined with: given non-null, they are the endpoint's own scheme (D33). */
+const GENERIC_FIELDS = [
+  'scheme',
+  'signature_header',
+  'signature_encoding',
+  'signature_prefix',
+  'event_id_header',
+  'event_id_field',
+] as const
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** What an `integration` call is: the name and the `signed` choice, from the raw body, with the 400s of a mix of integration, signed and generic fields. */
+function integrationOf(
+  raw: unknown,
+  allowNullGeneric: boolean,
+): { integration: string; signed: boolean | undefined } | null {
+  const given = isObject(raw) ? raw : {}
+  const integration = given.integration
+  const signed = given.signed
+  if (integration === undefined) {
+    if (signed !== undefined) throw new ApiError(400, 'validation_error', 'signed needs integration')
+    return null
+  }
+  const clash = GENERIC_FIELDS.filter((f) => given[f] !== undefined && (!allowNullGeneric || given[f] !== null))
+  if (clash.length > 0)
+    throw new ApiError(
+      400,
+      'validation_error',
+      `send integration or the scheme fields, not both (${clash.join(', ')} given with integration ${String(integration)})`,
+    )
+  return { integration: String(integration), signed: signed as boolean | undefined }
+}
+
+/** The preset a name resolves to, or `400 integration_unknown`. */
+function presetNamed(presets: ReadonlyMap<string, InboundPreset>, name: string): InboundPreset {
+  const preset = presets.get(name)
+  if (!preset) throw integrationUnknown(name)
+  return preset
+}
+
+/** What a create writes: the scheme fields (from the body, or expanded from the integration's preset) and the integration's name. */
+function planCreate(
+  env: PreparedEnv,
+  input: unknown,
+  presets: ReadonlyMap<string, InboundPreset>,
+): { values: Record<string, unknown>; integration: string | null } {
+  const asked = integrationOf(input, true)
+  if (asked === null) {
+    const values = prepareCreate(inboundEndpoints, env.actor, input)
+    if (values.scheme === undefined)
+      throw new ApiError(400, 'validation_error', 'scheme is required (or give integration)')
+    checkEndpoint(values as unknown as SchemeFields)
+    return { values, integration: null }
+  }
+  const parsed = parseInput(create, input) as { name: string }
+  const columns = presetColumns(presetNamed(presets, asked.integration), asked.signed)
+  return { values: { name: parsed.name, ...columns }, integration: asked.integration }
+}
+
 /**
  * `inbound_endpoints.create`: in one unit, first a commit-time assertion that no live endpoint holds the name (a race aborts the whole unit as drift, nothing of it applies, and the operation replans once, so the second plan answers the 409:
  * an `ON CONFLICT` cannot do it across the principal and agent rows, and a caught constraint error would not save the transaction), then the principal, the agents row and its `agent.created`, the endpoint row and `inbound_endpoint.created`, then the result.
@@ -303,9 +387,9 @@ export const inboundEndpoints = withColumnFilters(
 export function createInboundEndpointOperation(
   env: PreparedEnv,
   input: unknown,
+  presets: ReadonlyMap<string, InboundPreset> = new Map(),
 ): PreparedOperation<InboundEndpointRecord> {
-  const values = prepareCreate(inboundEndpoints, env.actor, input)
-  checkEndpoint(values as unknown as SchemeFields)
+  const { values, integration } = planCreate(env, input, presets)
   const name = values.name as string
   const id = env.newId()
   const agentEventId = env.newId()
@@ -372,7 +456,7 @@ export function createInboundEndpointOperation(
               event_id_header: values.event_id_header as string | null,
               event_id_field: values.event_id_field as string | null,
               agent_id: id,
-              integration: null,
+              integration,
               previous_public_id: null,
               previous_public_id_until: null,
             }),
@@ -401,21 +485,50 @@ export function createInboundEndpointOperation(
   })
 }
 
-/** `inbound_endpoints.update`: the generic update (a stamp-guarded UPDATE and `inbound_endpoint.updated`), refusing an empty body, with the merged row re-validated by scheme against the stored one. The agent is left alone: the name never changes. */
+/**
+ * `inbound_endpoints.update`: the generic update (a stamp-guarded UPDATE and `inbound_endpoint.updated`), refusing an empty body, with the merged row re-validated by scheme against the stored one. The agent is left alone: the name never changes.
+ * [[API1093]] 1093.3 (D33): `integration` replaces every scheme field with the preset's and stores its name; generic scheme or event-id fields clear the integration (the endpoint becomes hand-written); the two in one body are `400`.
+ */
 export function updateInboundEndpointOperation(
   env: PreparedEnv,
   rawId: string,
   body: unknown,
   /** Told the stored row the update is judged against (the scheme it had), for the secret the update may need ([[API1095]] 1095.4). */
   seen?: (before: InboundEndpointRecord) => void,
+  presets: ReadonlyMap<string, InboundPreset> = new Map(),
 ): PreparedOperation<InboundEndpointRecord> {
+  const asked = integrationOf(body, false)
+  if (asked !== null) {
+    const columns = presetColumns(presetNamed(presets, asked.integration), asked.signed)
+    return updateOperation(inboundEndpoints, env, rawId, {}, (before) => {
+      seen?.(before as unknown as InboundEndpointRecord)
+      return { ...columns, integration: asked.integration }
+    }) as PreparedOperation<InboundEndpointRecord>
+  }
   const values = prepareUpdate(inboundEndpoints, env.actor, body)
   if (Object.keys(values).length === 0) throw new ApiError(400, 'validation_error', 'send at least one field to change')
   return updateOperation(inboundEndpoints, env, rawId, body, (before) => {
-    checkEndpoint({ ...before, ...values } as SchemeFields)
+    const merged = { ...before, ...values } as SchemeFields
+    checkEndpoint(merged)
+    // 1093.19: a generic update that leaves scheme `integration` would clear the integration and leave a row no delivery can pass.
+    if (merged.scheme === 'integration')
+      throw new ApiError(
+        400,
+        'validation_error',
+        'this endpoint verifies by its integration: send scheme to make it hand-written (with its fields), or integration to change its preset',
+      )
     seen?.(before as unknown as InboundEndpointRecord)
-    return {}
+    // Any scheme or event-id field written by hand makes the endpoint hand-written (1093.3).
+    return { integration: null }
   }) as PreparedOperation<InboundEndpointRecord>
+}
+
+/** The scheme an update or create body will leave the endpoint with, when the body says (an `integration`, or a `scheme`): what the secret stage needs to know before any write. */
+function schemeAfter(body: unknown, presets: ReadonlyMap<string, InboundPreset>): string | undefined {
+  const asked = integrationOf(body, false)
+  if (asked !== null) return presetColumns(presetNamed(presets, asked.integration), asked.signed).scheme
+  const scheme = isObject(body) ? body.scheme : undefined
+  return typeof scheme === 'string' ? scheme : undefined
 }
 
 /**
@@ -537,7 +650,12 @@ const failure = (err: unknown) => (err instanceof Error ? err.name : 'error')
  * or no `CREDENTIALS_KEY`, and once its unit has committed it stores a generated secret (a failure is logged by endpoint name and the create still answers `201` with `secret_set_at` null); an `update` stores one when the scheme calls for it (1095.4);
  * `get`, `list`, `create` and `update` answer `secret_set_at` from the store, one read per page; `rotate_url` joins. Without a `runtime` the endpoints are the plain resource and `secret_set_at` is null.
  */
-export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksRuntime | null): Registry {
+export function registerInboundEndpoints(
+  registry: Registry,
+  runtime?: WebhooksRuntime | null,
+  /** [[API1093]] D33: the installed connectors, whose presets `integration` resolves through. Read on each call, so a list that changes is never stale. */
+  connectors: readonly InstalledConnector[] = [],
+): Registry {
   registry.registerResource(inboundEndpoints)
   const path = `${resourcePath(inboundEndpoints)}/one`
   const addressed = (op: TenantOperation, prepare: TenantOperation['prepare']): TenantOperation => ({
@@ -545,6 +663,7 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
     path,
     prepare,
   })
+  const presetsNow = () => installedPresets(connectors)
   const port: InboundSecretsPort | null = runtime?.inboundSecrets ?? null
   const key = runtime?.key ?? null
   const remembered = new WeakMap<object, Remembered>()
@@ -584,23 +703,25 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
     if (runtime === undefined) return base
     return {
       ...base,
-      prepare: async (env, input, ctx) => {
-        const inner = (await op.prepare(env, input, ctx)) as PreparedOperation<unknown>
-        const scheme = (input.body as { scheme?: unknown } | null)?.scheme
-        if (typeof scheme === 'string' && isSigned(scheme)) requireStore()
+      prepare: async (env, input) => {
+        const presets = presetsNow()
+        const inner = createInboundEndpointOperation(env, input.body, presets) as PreparedOperation<unknown>
+        const scheme = schemeAfter(input.body, presets)
+        if (typeof scheme === 'string' && secretFormat(scheme) !== null) requireStore()
         return remember(inner, () => ({ env }), remembered)
       },
       after: async (value) => {
         const rec = value as InboundEndpointRecord
         const what = remembered.get(rec)
-        if (!port || !key || !what || !isSigned(rec.scheme)) return { ...rec, secret_set_at: null }
+        const format = secretFormat(rec.scheme)
+        if (!port || !key || !what || format === null) return { ...rec, secret_set_at: null }
         try {
           const at = await storeSecret(
             port,
             key,
             writeOf(what.env),
             rec.id,
-            generateSecret(rec.scheme, (n) => what.env.randomBytes(n)),
+            generateSecret(format, (n) => what.env.randomBytes(n)),
             'inbound_endpoint.secret_generated',
           )
           return { ...rec, secret_set_at: at }
@@ -635,14 +756,23 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
     const addressedUpdate: TenantOperation = {
       ...addressed(op, async (env, input, ctx) => {
         parseInput(endpointSelector, input.query)
-        prepareUpdate(inboundEndpoints, env.actor, input.body) // a bad body is 400 before a name is looked up
-        // [[API1095]] 1095.31: a body that sets a signed scheme needs a store and a key, as a signed create does: refused before any write.
-        const newScheme = (input.body as { scheme?: unknown } | null)?.scheme
-        if (runtime !== undefined && typeof newScheme === 'string' && isSigned(newScheme)) requireStore()
+        const presets = presetsNow()
+        // a bad body is 400 before a name is looked up: an integration body is judged by its own rules, any other by the schema
+        if (integrationOf(input.body, false) === null) prepareUpdate(inboundEndpoints, env.actor, input.body)
+        else parseInput(update, input.body)
+        // [[API1095]] 1095.31: a body that sets a signed scheme (or an integration that is signed) needs a store and a key, as a signed create does: refused before any write.
+        const newScheme = schemeAfter(input.body, presets)
+        if (runtime !== undefined && typeof newScheme === 'string' && secretFormat(newScheme) !== null) requireStore()
         let oldScheme: InboundEndpointRecord['scheme'] | undefined
-        const inner = updateInboundEndpointOperation(env, await targetOf(input.query, ctx), input.body, (before) => {
-          oldScheme = before.scheme
-        })
+        const inner = updateInboundEndpointOperation(
+          env,
+          await targetOf(input.query, ctx),
+          input.body,
+          (before) => {
+            oldScheme = before.scheme
+          },
+          presets,
+        )
         return runtime === undefined
           ? inner
           : remember(
@@ -661,16 +791,17 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
         const what = remembered.get(rec)
         if (!port) return rec
         try {
-          if (key && what && isSigned(rec.scheme)) {
+          const format = secretFormat(rec.scheme)
+          if (key && what && format !== null) {
             const newest = await port.newest({ endpointId: rec.id })
             const crossing =
               what.oldScheme !== undefined &&
               what.oldScheme !== 'none' &&
-              (what.oldScheme === 'standard_webhooks') !== (rec.scheme === 'standard_webhooks')
+              (what.oldScheme === 'standard_webhooks') !== (format === 'standard_webhooks')
             let generate = newest === null || crossing
             if (!generate && newest) {
               try {
-                generate = !secretFits(rec.scheme as SignedScheme, await openToken(key.bytes, newest.sealed))
+                generate = !secretFits(format, await openToken(key.bytes, newest.sealed))
               } catch {
                 generate = true
               }
@@ -681,7 +812,7 @@ export function registerInboundEndpoints(registry: Registry, runtime?: WebhooksR
                 key,
                 writeOf(what.env),
                 rec.id,
-                generateSecret(rec.scheme, (n) => what.env.randomBytes(n)),
+                generateSecret(format, (n) => what.env.randomBytes(n)),
                 'inbound_endpoint.secret_generated',
               )
           }

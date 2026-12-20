@@ -1,6 +1,7 @@
 // Test-only: never import from non-test code. The harness of the inbound webhook receipt suites ([[API1091]]): the D1 engine, an in-memory object store, the real REST app on a registry built the way composition builds it (`createVibaseRegistry`),
 // callers with explicit token scopes, and `receive`, a seam that does what the ingress ([[API1096]]) does for one delivery without a request: it puts the body and headers objects in the store and then runs the receipt write program.
 import { uuidv7 } from '@vibase/storage'
+import type { InstalledConnector } from '../connections/installed.js'
 import { receiptKeys, recordReceiptOperation, type ReceiptOutcome } from '../inbound/receipts.js'
 import { memoryObjectStore, type ObjectStore } from '../objects/store.js'
 import { createVibaseRegistry } from '../operations.js'
@@ -61,13 +62,21 @@ export interface ReceiptsKit {
 }
 
 export async function openReceiptsKit(
-  opts: { webhooks?: Partial<WebhooksRuntime>; objects?: ObjectStore } = {},
+  opts: {
+    webhooks?: Partial<WebhooksRuntime>
+    objects?: ObjectStore
+    /** [[API1093]]: the installed connectors the registry resolves integrations and capture's normalizer through. */
+    connectors?: readonly InstalledConnector[]
+  } = {},
 ): Promise<ReceiptsKit> {
   const e = await openD1Engine()
   const objects = opts.objects ?? memoryObjectStore()
   const build = () =>
     createApp({
-      registry: createVibaseRegistry({ webhooks: { key: null, allowInsecureUrls: false, ...opts.webhooks } }),
+      registry: createVibaseRegistry({
+        webhooks: { key: null, allowInsecureUrls: false, ...opts.webhooks },
+        ...(opts.connectors ? { connectors: opts.connectors } : {}),
+      }),
       storage: () => e.binding,
       userAuthenticator: fakeUserAuthenticator(),
       objects,

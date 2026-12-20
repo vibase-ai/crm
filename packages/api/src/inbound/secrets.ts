@@ -11,6 +11,13 @@ export type SignedScheme = 'hmac' | 'hmac_timestamped' | 'standard_webhooks'
 export const isSigned = (scheme: string): scheme is SignedScheme =>
   scheme === 'hmac' || scheme === 'hmac_timestamped' || scheme === 'standard_webhooks'
 
+/**
+ * The secret format an endpoint of `scheme` holds, or null when it holds none ([[API1093]] 1093.2): a signed scheme's own, and the `hmac` format for a connector's callback (`integration`): printable ASCII bytes the callback is given as they are.
+ * An endpoint made unsigned (`none`, `signed: false`) holds none.
+ */
+export const secretFormat = (scheme: string): SignedScheme | null =>
+  isSigned(scheme) ? scheme : scheme === 'integration' ? 'hmac' : null
+
 /** The previous secret keeps verifying for this long after a rotation or a replacement: the webhooks' overlap, one constant. */
 export const INBOUND_OVERLAP_MS = ROTATION_OVERLAP_MS
 export const STANDARD_PREFIX = 'whsec_'

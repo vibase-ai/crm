@@ -8,8 +8,8 @@ import type { InboundSecretsPort } from './port.js'
 import {
   INBOUND_OVERLAP_MS,
   generateSecret,
-  isSigned,
   refuseSecret,
+  secretFormat,
   storeSecret,
   type SignedScheme,
 } from './secrets.js'
@@ -81,8 +81,9 @@ export function inboundSecretOperations(runtime: WebhooksRuntime | null): Contro
     return facts
   }
   const signed = (facts: EndpointFacts): SignedScheme => {
-    if (!isSigned(facts.scheme)) throw noSecret(facts)
-    return facts.scheme
+    const format = secretFormat(facts.scheme)
+    if (format === null) throw noSecret(facts)
+    return format
   }
   const write = (env: ControlEnv) => ({
     actorId: env.actor.id,

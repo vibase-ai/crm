@@ -3873,6 +3873,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "name": "body",
       "scheme": "body",
+      "integration": "body",
+      "signed": "body",
       "signature_header": "body",
       "signature_encoding": "body",
       "signature_prefix": "body",
@@ -4242,6 +4244,8 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "fields": {
       "id": "query",
       "name": "query",
+      "integration": "body",
+      "signed": "body",
       "scheme": "body",
       "signature_header": "body",
       "signature_encoding": "body",

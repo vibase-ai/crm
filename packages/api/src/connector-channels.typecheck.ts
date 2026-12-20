@@ -14,3 +14,15 @@ export const declarationIsInstalled = (c: ConnectorDeclaration): InstalledConnec
 export const noDeclaration = (): InstalledConnector =>
   // @ts-expect-error a plain object is not a declaration: its connect answers nothing the host understands
   ({ id: 1, provider: { id: 'p' }, channels: ['email'], capabilities: ['capture'], connect: () => undefined })
+
+// API1093 group 1 (D33): the kit's `FormAnswer` and core's are mutually assignable, and equal. The equality sits here, on the core side, so the kit stays import-free of core (its `boundary.test.ts`): a change to either breaks this file.
+import type { FormAnswer as KitFormAnswer, PresetDeclaration } from '@vibase/connector'
+import type { FormAnswer as CoreFormAnswer } from './forms/map-submission.js'
+
+export const formAnswerEqual: Equals<KitFormAnswer, CoreFormAnswer> = true
+export const kitToCore = (a: KitFormAnswer): CoreFormAnswer => a
+export const coreToKit = (a: CoreFormAnswer): KitFormAnswer => a
+// @ts-expect-error a value that is not a string or a list of strings is no answer in either type
+export const notAnAnswer: KitFormAnswer = { name: 'q', value: 1 }
+// a connector that only contributes presets is an installed connector with no channel, capability or connect
+export const presetOnlyIsInstalled = (c: PresetDeclaration): InstalledConnector => c

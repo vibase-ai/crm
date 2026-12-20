@@ -2,6 +2,7 @@
 // clock and a log sink, and `post`, which calls `handleInboundIngress` with a real Request and the kit's ports (any of which a test may replace for one call).
 import { createHmac } from 'node:crypto'
 import { uuidv7 } from '@vibase/storage'
+import type { InstalledConnector } from '../connections/installed.js'
 import type { RateLimiter } from '../forms/ingress.js'
 import { handleInboundIngress, type InboundIngressPorts } from '../inbound/ingress.js'
 import { receiptKeys } from '../inbound/receipts.js'
@@ -37,13 +38,16 @@ export interface IngressKit {
   close(): Promise<void>
 }
 
-export async function openIngressKit(opts: { key?: Uint8Array | null } = {}): Promise<IngressKit> {
+export async function openIngressKit(
+  opts: { key?: Uint8Array | null; connectors?: readonly InstalledConnector[] } = {},
+): Promise<IngressKit> {
   const clock = { now: T0 }
   const objects = memoryObjectStore()
   const k = await openInboundKit({
     clock: () => new Date(clock.now),
     objects,
     ...(opts.key !== undefined ? { key: opts.key } : {}),
+    ...(opts.connectors ? { connectors: opts.connectors } : {}),
   })
   const lines: string[] = []
   const cors: string[] = []
@@ -55,6 +59,7 @@ export async function openIngressKit(opts: { key?: Uint8Array | null } = {}): Pr
     newId: () => uuidv7(new Date(clock.now)),
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     secrets: k.port,
+    ...(opts.connectors ? { connectors: opts.connectors } : {}),
     key: opts.key === null ? null : { bytes: opts.key ?? KEY_BYTES, version: 3 },
     log: (line) => {
       lines.push(line)

@@ -54,6 +54,16 @@ A refusal is a `ConnectorHostError` whose `code` is one of `ConnectorHostErrorCo
 
 A provider that declares `ingress` receives requests of any method at `/connectors/<provider>/...`, with no Vibase sign-in: `ingress(request, settings)` checks the request and answers `{ events }`, or `{ refused: { status, code, message? } }` with a `4xx` status for one it rejects. Each event goes to the one connector whose claim accepts it; an event nobody claims is ignored. A connector that throws answers `500 connector_failed` for that request only, and the provider's retry is safe.
 
+## Inbound presets
+
+A connector can contribute integrations for inbound webhook endpoints: `inbound: { 'my-provider': { verify, event_id?, unsigned?, normalize? } }`, one entry per integration name (a lower-case letter, then lower-case letters, digits and hyphens, at most 40). A connector that only does this declares no `channels`, `capabilities` or `connect`; it has no connection, and `connections create` refuses it. An endpoint made with `integration: 'my-provider'` takes the preset's verification and event id by name.
+
+- `verify` is either one of the built-in schemes as data (`{ scheme: 'hmac', signature_header, signature_encoding, signature_prefix? }`, `{ scheme: 'hmac_timestamped', signature_header }` or `{ scheme: 'standard_webhooks' }`), expanded into the endpoint so it keeps verifying if the connector is removed, or an async callback `({ body, headers, secrets }) => boolean`. The callback gets the raw bytes, the request's headers as received and the endpoint's secrets (the current one, then the previous one for 24 hours after a change), and has one second: `false`, a throw or a timeout is a failed check (`401`). A callback endpoint answers `503` while the connector is not installed.
+- `event_id` says where the provider puts its event id, as data: `{ header }` or `{ field }`. `unsigned: true` lets an endpoint of the integration be created without a signature (`signed: false`).
+- `normalize(body)` turns a stored delivery (`content_type`, `headers`, `body`, `json`, `form`) into `{ form?, submitter?, answers }` for `inbound-webhooks capture` when the call leaves those out. Answers over the limits are cut, and a throw is `422 normalize_failed`.
+
+`hmac(algorithm, key, data, encoding)` (SHA-256 or SHA-1, hex or base64), `timingSafeEqual`, `base64Encode`, `base64Decode`, `hexEncode` and `hexDecode` are the helpers a callback needs; compare a signature with `timingSafeEqual`, never `===`.
+
 ## Workflows and ticks
 
 `workflows: { key: Class }` brings Cloudflare Workflows: each class is a plain class with `run(event, step, host)`, and the deploy exports it under its class name, binds it (`CONNECTOR_<ID>_<KEY>`) and names it `vb-<id>-<key>-<env>` (at most 64 characters; the key follows the id rule). Core constructs the class with the Workflow's own `ctx` and `env` and passes the host bound to your connector as the third argument. Do the work in `step.do` and return plain data from each step.

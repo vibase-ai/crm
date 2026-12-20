@@ -7,10 +7,13 @@ export interface InstalledConnector {
     /** CHN1070 D18: present when the provider receives webhooks on `/connectors/<provider>/*`; answers `{ events }` or `{ refused }`, parsed at runtime. */
     readonly ingress?: (...args: never[]) => unknown
   }
-  readonly channels: readonly string[]
-  readonly capabilities: readonly string[]
-  /** Called as `connect({ address, capabilities })`; its answer is parsed by `connections.create`. */
-  readonly connect: (...args: never[]) => unknown
+  /** Absent on a connector that only contributes inbound presets ([[API1093]] D33): it has no connection, so no channel, capability or `connect`. Every consumer tolerates the absence. */
+  readonly channels?: readonly string[] | undefined
+  readonly capabilities?: readonly string[] | undefined
+  /** Called as `connect({ address, capabilities })`; its answer is parsed by `connections.create`. Absent: the connector is not connectable (`400 connector_not_connectable`). */
+  readonly connect?: ((...args: never[]) => unknown) | undefined
+  /** [[API1093]] D33: the integrations the connector contributes to inbound endpoints, by name, parsed at runtime by `inbound/presets.ts` (the kit's `InboundPreset`). */
+  readonly inbound?: unknown
   /** Present when the connector declares `inject` (D19): what `schema.get` lists as `injectable`; called as `inject(input, host)` by `messages.inject`. */
   readonly inject?: unknown
   /** CHN1070 D18: which of the provider's events this connector claims (the kit's `Claim`); routed by the composition's `route`. */
