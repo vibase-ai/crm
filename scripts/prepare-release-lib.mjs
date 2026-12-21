@@ -42,7 +42,7 @@ export function publishLines(version) {
 /** The last instruction `prepare-release` prints, after the npm publish lines: the template repository is updated only once the version is on npm ([[OPS784]], #935). */
 export function templateLines(version) {
   return [
-    `Last, only after all seven npm publishes above have succeeded, update the Deploy to Cloudflare template (benocodes/deploy-vibase-to-cloudflare):`,
+    `Last, only after all seven npm publishes above have succeeded, update the Deploy to Cloudflare template (vibase-ai/deploy-vibase-to-cloudflare):`,
     `  pnpm publish-template ${version}   (add --dry-run to see the diff first)`,
     `Do it after the publish, never before: the template pins @vibase/server-d1@${version}, and until npm has it every button install fails.`,
   ]

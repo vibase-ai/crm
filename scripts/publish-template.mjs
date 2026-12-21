@@ -16,7 +16,7 @@ const flag = (name) => {
 }
 const dryRun = args.includes('--dry-run')
 const fromFlag = flag('--from')
-const repo = flag('--repo') ?? 'https://github.com/benocodes/deploy-vibase-to-cloudflare.git'
+const repo = flag('--repo') ?? 'https://github.com/vibase-ai/deploy-vibase-to-cloudflare.git'
 const version = args.find((a) => !a.startsWith('--'))
 
 const fail = (msg) => {

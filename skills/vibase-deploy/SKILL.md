@@ -24,7 +24,7 @@ it: give the person the link and let them do the browser part.
 
 1. Give the person this link and say what it does (it copies a template repository into their GitHub account, creates the
    Cloudflare resources and deploys; around 2 minutes, nothing to fill in):
-   https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare
+   https://deploy.workers.cloudflare.com/?url=https://github.com/vibase-ai/deploy-vibase-to-cloudflare
    They need a Cloudflare account with a workers.dev subdomain (the Workers Paid plan is recommended) and a GitHub account.
 2. The build log ends with `https://<host>/app/setup`. Tell the person to open it and create the owner account **at once**:
    until someone claims it, anyone who can reach the address can. Never open that address yourself.
