@@ -232,6 +232,42 @@ a {
   color: color-mix(in srgb, var(--fg) 85%, var(--bg));
 }
 
+/* Home: the foundation section under the strips. */
+.strips {
+  padding-bottom: 32px;
+}
+.foundation {
+  padding: 56px 0 96px;
+  border-top: 1px solid var(--line);
+}
+.foundation h2 {
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 12px;
+}
+.foundation .lede {
+  margin: 0 0 32px;
+  max-width: 36em;
+}
+.pillars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.pillars li {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+.pillars strong {
+  color: var(--strong);
+}
+
 /* Inner pages */
 .page {
   padding: 72px 0 96px;
