@@ -1,5 +1,5 @@
 # [[OPS210]] D19, D24 / [[OPS237]]: build and check the release tarballs from a fresh checkout. Dispatch: upload them as a workflow artifact.
-# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk, packages/automation, packages/connector, packages/connector-sandbox and packages/connector-tally (changesets, version.yml); a tag must be v<version>. A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests are skipped only when a green dispatch run passed them on the same tree), then a DRAFT GitHub Release carrying exactly the eight tarballs (CLI, server, SDK, automation, connector, sandbox, Tally, and the Deploy button's template) and SHA256SUMS. Nothing is published to npm; a person does that.
+# The version is the fixed group of packages/cli, packages/server-d1, packages/sdk, packages/automation and packages/connector (changesets, version.yml); a tag must be v<version>. The sandbox and Tally have their own versions (CHN1117): the build and the check cover them every time, the release carries one only when its version changed since the previous v* tag (hence the full-history checkout). A `v*` tag: the tag check, the build and the release check only (lint, typecheck and tests are skipped only when a green dispatch run passed them on the same tree), then a DRAFT GitHub Release carrying exactly the tarballs `release:ci assets` lists (the five product packages, the Deploy button's template and the connectors carried) and SHA256SUMS, with notes from `release:ci notes`. Nothing is published to npm; a person does that.
 name: release
 
 on:
@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # CHN1117 D8: the previous release tag decides which connectors this release carries, so the tags and the history must be here.
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -74,19 +76,21 @@ jobs:
         run: pnpm release:check
       - name: List the release assets
         run: pnpm release:ci assets
+      - name: Write the release notes
+        run: pnpm --silent release:ci notes > "$RUNNER_TEMP/release-notes.md"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vibase-release
+          # Exactly what `release:ci assets` listed: a connector the release does not carry is in dist/uncarried, outside these paths.
           path: |
-            packages/release/dist/vibase-cli-*.tgz
-            packages/release/dist/vibase-server-d1-*.tgz
-            packages/release/dist/vibase-sdk-*.tgz
-            packages/release/dist/vibase-automation-*.tgz
-            packages/release/dist/vibase-connector-[0-9]*.tgz
-            packages/release/dist/vibase-connector-sandbox-*.tgz
-            packages/release/dist/vibase-connector-tally-*.tgz
-            packages/release/dist/vibase-template-*.tgz
+            packages/release/dist/*.tgz
             packages/release/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vibase-release-notes
+          path: ${{ runner.temp }}/release-notes.md
           if-no-files-found: error
           retention-days: 7
 
@@ -101,9 +105,13 @@ jobs:
         with:
           name: vibase-release
           path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vibase-release-notes
+          path: notes
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -1 assets
-          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes "Draft release $GITHUB_REF_NAME: the eight tarballs (@vibase/cli, @vibase/server-d1, @vibase/sdk, @vibase/automation, @vibase/connector, @vibase/connector-sandbox, @vibase/connector-tally and the Deploy to Cloudflare template, built from this tag) and SHA256SUMS. Changes: packages/cli/CHANGELOG.md, packages/server-d1/CHANGELOG.md, packages/sdk/CHANGELOG.md, packages/automation/CHANGELOG.md, packages/connector/CHANGELOG.md, packages/connector-sandbox/CHANGELOG.md and packages/connector-tally/CHANGELOG.md at this tag. Check the tarballs against SHA256SUMS, then publish to npm (SDK first, then automation, then connector, then sandbox and Tally, then client, then server), then update the template repository (the last step of pnpm prepare-release says how), and publish this release by hand."
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes/release-notes.md

@@ -2,11 +2,14 @@
 // Maintainer helper: tag the release, wait for release.yml, download and verify the tarballs.
 // `pnpm prepare-release [--dry-run]`. Publishing to npm stays a person's step (packages/release/README.md).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, existsSync, readdirSync } from 'node:fs'
+import { mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
+  assertProductListed,
+  carriedSummary,
   publishLines,
+  publishPlan,
   releaseDir,
   releaseVersion,
   templateLines,
@@ -151,8 +154,21 @@ try {
   fail(e.message)
 }
 
-console.log(`\nVerified. Publish from ${dest}:`)
-for (const line of publishLines(version)) console.log(`  ${line}`)
+// [[CHN1117]] D8: the packages to publish are the ones `SHA256SUMS` lists, so a connector this release does not carry is not here.
+const plan = publishPlan(readFileSync(join(dest, 'SHA256SUMS'), 'utf8'))
+try {
+  assertProductListed(plan, version)
+} catch (e) {
+  fail(e.message)
+}
+for (const p of plan)
+  try {
+    verifyListed(dest, p.file)
+  } catch (e) {
+    fail(e.message)
+  }
+console.log(`\nVerified (${carriedSummary(plan)}). Publish from ${dest}:`)
+for (const line of publishLines(plan)) console.log(`  ${line}`)
 console.log('then publish the draft GitHub Release.')
 console.log(
   `Or do all of it, waiting for npm in between: pnpm publish-release ${version}  (add --dry-run to see the steps)`,

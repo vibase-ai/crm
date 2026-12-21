@@ -22,6 +22,9 @@ export function installableInstalledProblems(c: InstallableConnector, modulesDir
   }
   for (const want of ['connector', own])
     if (!existsSync(join(modulesDir, '@vibase', want))) out.push(`the install does not hold @vibase/${want}`)
+  // CHN1117 D4: the kit is a peer, so there is one copy in the folder, the instance's: none nested under the connector.
+  if (existsSync(join(modulesDir, '@vibase', own, 'node_modules', '@vibase', 'connector')))
+    out.push(`${c.name} holds its own copy of @vibase/connector: the kit is a peer dependency, one copy in the folder`)
   return out
 }
 
@@ -41,13 +44,16 @@ export function checkInstallableConnectorTarball(
     tarball: string
     connectorTarball: string
     root: string
+    /** The connector's own version. */
     version: string
+    /** The release's kit version. */
+    kitVersion: string
     databaseIds: string[]
     log: (line: string) => void
     consumer: InstallableConsumer
   },
 ): void {
-  const { root, version, log } = o
+  const { root, version, kitVersion, log } = o
   const mkdir = (name: string) => {
     const d = join(root, name)
     mkdirSync(d)
@@ -57,7 +63,7 @@ export function checkInstallableConnectorTarball(
   sh('tar', ['-xzf', o.tarball, '-C', extract], root)
   const pkgDir = join(extract, 'package')
   assertNoForbidden(pkgDir, { databaseIds: o.databaseIds })
-  assertInstallableConnectorLayout(c, pkgDir, version)
+  assertInstallableConnectorLayout(c, pkgDir, version, kitVersion)
   log(
     `${c.key} tarball ok: ${c.name} ${version}, ${readdirSync(pkgDir).length} top-level entries, imports only its own files and the kit`,
   )

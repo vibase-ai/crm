@@ -397,7 +397,12 @@ export const assertConnectorLayout = (dir: string, version: string): void =>
   refuse('the connector package (@vibase/connector) is not as D4 lists it', connectorProblems(dir, version))
 
 /** What is wrong with an installable connector package directory ([[CHN1071]] D4, D6; [[API1099]] D34); empty means it is exactly that package at `version`: the kit's layout, which may import only its own files and `@vibase/connector`. */
-export function installableConnectorProblems(c: InstallableConnector, dir: string, version: string): string[] {
+export function installableConnectorProblems(
+  c: InstallableConnector,
+  dir: string,
+  version: string,
+  kitVersion: string,
+): string[] {
   const found = listFiles(dir)
   const isDist = (f: string) => f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.d.ts'))
   const out = fileDiff(found, (f) => SDK_ROOT_FILES.includes(f) || isDist(f), [
@@ -421,7 +426,7 @@ export function installableConnectorProblems(c: InstallableConnector, dir: strin
     out.push('README.md tells the reader to run pnpm -C packages/: a customer has no repository')
   const pkg = readJson(join(dir, 'package.json'))
   if (pkg) {
-    const want = installableConnectorJson(c, version)
+    const want = installableConnectorJson(c, version, kitVersion)
     for (const k of new Set([...Object.keys(want), ...Object.keys(pkg)]))
       if (JSON.stringify(pkg[k]) !== JSON.stringify(want[k]))
         out.push(
@@ -430,16 +435,21 @@ export function installableConnectorProblems(c: InstallableConnector, dir: strin
   }
   return out
 }
-export const sandboxProblems = (dir: string, version: string): string[] =>
-  installableConnectorProblems(SANDBOX, dir, version)
-export const tallyProblems = (dir: string, version: string): string[] =>
-  installableConnectorProblems(TALLY, dir, version)
-export const assertInstallableConnectorLayout = (c: InstallableConnector, dir: string, version: string): void =>
+export const sandboxProblems = (dir: string, version: string, kitVersion: string): string[] =>
+  installableConnectorProblems(SANDBOX, dir, version, kitVersion)
+export const tallyProblems = (dir: string, version: string, kitVersion: string): string[] =>
+  installableConnectorProblems(TALLY, dir, version, kitVersion)
+export const assertInstallableConnectorLayout = (
+  c: InstallableConnector,
+  dir: string,
+  version: string,
+  kitVersion: string,
+): void =>
   refuse(
     `the ${c.noun.replace(/^the /, '')} package (${c.name}) is not as D4 lists it`,
-    installableConnectorProblems(c, dir, version),
+    installableConnectorProblems(c, dir, version, kitVersion),
   )
-export const assertSandboxLayout = (dir: string, version: string): void =>
-  assertInstallableConnectorLayout(SANDBOX, dir, version)
-export const assertTallyLayout = (dir: string, version: string): void =>
-  assertInstallableConnectorLayout(TALLY, dir, version)
+export const assertSandboxLayout = (dir: string, version: string, kitVersion: string): void =>
+  assertInstallableConnectorLayout(SANDBOX, dir, version, kitVersion)
+export const assertTallyLayout = (dir: string, version: string, kitVersion: string): void =>
+  assertInstallableConnectorLayout(TALLY, dir, version, kitVersion)

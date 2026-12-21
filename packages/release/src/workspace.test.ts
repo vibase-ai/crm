@@ -40,8 +40,8 @@ describe('OPS262 workspace package names', () => {
     expect(sdkPackageJson('1.2.3').name).toBe(byDir.sdk)
     expect(automationPackageJson('1.2.3').name).toBe(byDir.automation)
     expect(connectorPackageJson('1.2.3').name).toBe(byDir.connector)
-    expect(sandboxPackageJson('1.2.3').name).toBe(byDir['connector-sandbox'])
-    expect(tallyPackageJson('1.2.3').name).toBe(byDir['connector-tally'])
+    expect(sandboxPackageJson('1.2.3', '4.5.6').name).toBe(byDir['connector-sandbox'])
+    expect(tallyPackageJson('1.2.3', '4.5.6').name).toBe(byDir['connector-tally'])
   })
   it('none of the published package.json files depends on any @vibase/* package, except @vibase/automation on @vibase/sdk and @vibase/server-d1 on @vibase/cli, each at its own version (AGT1045 D8)', () => {
     expect(serverPackageJson('1.2.3', '4.5.6', {}).dependencies).toMatchObject({ '@vibase/cli': '1.2.3' })
@@ -58,10 +58,6 @@ describe('OPS262 workspace package names', () => {
     expect(Object.keys(server.dependencies as object).filter((d) => d.startsWith('@vibase/'))).toEqual(['@vibase/cli'])
     for (const field of ['devDependencies', 'peerDependencies', 'optionalDependencies'])
       expect(Object.keys((server[field] as object) ?? {})).toEqual([])
-    // CHN1071 D4: the sandbox depends on the kit at its own version, and on nothing else.
-    expect(sandboxPackageJson('1.2.3').dependencies).toEqual({ '@vibase/connector': '1.2.3' })
-    // API1099 D34: and so does Tally.
-    expect(tallyPackageJson('1.2.3').dependencies).toEqual({ '@vibase/connector': '1.2.3' })
     const automation = automationPackageJson('1.2.3')
     expect(automation.dependencies).toEqual({ '@vibase/sdk': '1.2.3' })
     for (const field of ['devDependencies', 'optionalDependencies'])
@@ -75,12 +71,57 @@ describe('OPS262 workspace package names', () => {
       sdkPackageJson('1.2.3'),
       automationPackageJson('1.2.3'),
       connectorPackageJson('1.2.3'),
-      sandboxPackageJson('1.2.3'),
-      tallyPackageJson('1.2.3'),
+      sandboxPackageJson('1.2.3', '4.5.6'),
+      tallyPackageJson('1.2.3', '4.5.6'),
     ]) {
       const { directory } = p.repository as { directory: string }
       const own = workspace.find((w) => w.pkg.name === p.name)
       expect(directory).toBe(`packages/${own?.dir}`)
     }
+  })
+})
+
+// CHN1117 D4: a published connector has no dependencies and one peer, the kit at `>=K <1` (K the kit of the release that publishes it), not optional.
+/** `>=X.Y.Z <N` on plain x.y.z versions (what the published range is), without a semver dependency. */
+function satisfies(version: string, range: string): boolean {
+  const m = /^>=(\d+)\.(\d+)\.(\d+) <(\d+)$/.exec(range)
+  if (!m) throw new Error(`not a >=X.Y.Z <N range: ${range}`)
+  const v = version.split('.').map(Number) as [number, number, number]
+  const floor = [Number(m[1]), Number(m[2]), Number(m[3])] as const
+  const cmp = v[0] - floor[0] || v[1] - floor[1] || v[2] - floor[2]
+  return cmp >= 0 && v[0] < Number(m[4])
+}
+
+describe.each([
+  ['the sandbox', sandboxPackageJson],
+  ['Tally', tallyPackageJson],
+])('%s published manifest (CHN1117 D4)', (_name, json) => {
+  const m = json('0.3.1', '0.12.0')
+  it('has its own version and no dependencies of any kind but the one peer', () => {
+    expect(m.version).toBe('0.3.1')
+    for (const field of [
+      'dependencies',
+      'devDependencies',
+      'optionalDependencies',
+      'bundledDependencies',
+      'bundleDependencies',
+    ])
+      expect(m[field], field).toBeUndefined()
+  })
+  it('peers on exactly one @vibase package, the kit, at >=K <1 with K the kit version passed in', () => {
+    expect(m.peerDependencies).toEqual({ '@vibase/connector': '>=0.12.0 <1' })
+    expect(json('0.3.1', '0.15.2').peerDependencies).toEqual({ '@vibase/connector': '>=0.15.2 <1' })
+  })
+  it('does not make the peer optional', () => {
+    expect(m.peerDependenciesMeta).toBeUndefined()
+  })
+  it('the range admits the kit of its own release and not the next major', () => {
+    const range = (m.peerDependencies as Record<string, string>)['@vibase/connector']!
+    const [, floor] = /^>=(\S+) <1$/.exec(range)!
+    expect(floor).toBe('0.12.0')
+    expect(satisfies('0.12.0', range)).toBe(true)
+    expect(satisfies('0.99.4', range)).toBe(true)
+    expect(satisfies('0.11.9', range)).toBe(false)
+    expect(satisfies('1.0.0', range)).toBe(false)
   })
 })

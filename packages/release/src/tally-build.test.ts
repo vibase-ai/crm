@@ -43,6 +43,6 @@ describe('buildTally', () => {
     expect(walk(TALLY)).toEqual(before)
   })
   it('the built output passes the layout assertion once staged with the license and README', () => {
-    expect(tallyProblems(built.staged, built.version)).toEqual([])
+    expect(tallyProblems(built.staged, built.version, built.kitVersion)).toEqual([])
   })
 })

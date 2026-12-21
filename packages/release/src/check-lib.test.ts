@@ -1,13 +1,14 @@
-// [[OPS709]] D7: `release:check`'s arguments (zero or seven tarballs) and the SHA256SUMS step over all seven.
+// [[OPS709]] D7, [[CHN1117]] D8: `release:check`'s arguments (zero or seven tarballs; a connector the release does not carry is in dist/uncarried, at its own version) and the SHA256SUMS step.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CHECK_USAGE, CheckUsageError, resolveCheckArgs, verifyBesideSums } from './check-lib.js'
 import { ReleaseRefusal } from './errors.js'
+import { UNCARRIED_DIR } from './pack.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
 const dirs: string[] = []
@@ -16,20 +17,38 @@ afterEach(() => {
 })
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
+const OWN = { sandbox: '0.3.0', tally: '0.4.2' }
+
 describe('D7 arguments: zero or seven tarballs', () => {
-  it('zero arguments default all seven to dist/vibase-<name>-<version>.tgz', () => {
-    expect(resolveCheckArgs([], '/d', '1.2.3')).toEqual({
-      client: '/d/vibase-cli-1.2.3.tgz',
-      server: '/d/vibase-server-d1-1.2.3.tgz',
-      sdk: '/d/vibase-sdk-1.2.3.tgz',
-      automation: '/d/vibase-automation-1.2.3.tgz',
-      connector: '/d/vibase-connector-1.2.3.tgz',
-      sandbox: '/d/vibase-connector-sandbox-1.2.3.tgz',
-      tally: '/d/vibase-connector-tally-1.2.3.tgz',
+  it('zero arguments default the five product tarballs to dist/vibase-<name>-<version>.tgz and a connector to its own version, beside them when carried', () => {
+    const d = mkdtempSync(join(tmpdir(), 'chn1117-args-'))
+    dirs.push(d)
+    writeFileSync(join(d, 'vibase-connector-sandbox-0.3.0.tgz'), 's')
+    writeFileSync(join(d, 'vibase-connector-tally-0.4.2.tgz'), 't')
+    expect(resolveCheckArgs([], d, '1.2.3', OWN)).toEqual({
+      client: join(d, 'vibase-cli-1.2.3.tgz'),
+      server: join(d, 'vibase-server-d1-1.2.3.tgz'),
+      sdk: join(d, 'vibase-sdk-1.2.3.tgz'),
+      automation: join(d, 'vibase-automation-1.2.3.tgz'),
+      connector: join(d, 'vibase-connector-1.2.3.tgz'),
+      sandbox: join(d, 'vibase-connector-sandbox-0.3.0.tgz'),
+      tally: join(d, 'vibase-connector-tally-0.4.2.tgz'),
     })
   })
+  it('a connector the release does not carry is found in dist/uncarried, a carried one beside the others', () => {
+    const d = mkdtempSync(join(tmpdir(), 'chn1117-args-'))
+    dirs.push(d)
+    mkdirSync(join(d, UNCARRIED_DIR))
+    writeFileSync(join(d, UNCARRIED_DIR, 'vibase-connector-sandbox-0.3.0.tgz'), 's')
+    writeFileSync(join(d, 'vibase-connector-tally-0.4.2.tgz'), 't')
+    const got = resolveCheckArgs([], d, '1.2.3', OWN)
+    expect(got.sandbox).toBe(join(d, UNCARRIED_DIR, 'vibase-connector-sandbox-0.3.0.tgz'))
+    expect(got.tally).toBe(join(d, 'vibase-connector-tally-0.4.2.tgz'))
+  })
   it('seven arguments are cli, server, sdk, automation, connector, sandbox, tally in that order', () => {
-    expect(resolveCheckArgs(['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz', 'e.tgz', 'f.tgz', 'g.tgz'], '/d', '1.2.3')).toEqual({
+    expect(
+      resolveCheckArgs(['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz', 'e.tgz', 'f.tgz', 'g.tgz'], '/d', '1.2.3', OWN),
+    ).toEqual({
       client: 'a.tgz',
       server: 'b.tgz',
       sdk: 'c.tgz',
@@ -41,8 +60,8 @@ describe('D7 arguments: zero or seven tarballs', () => {
   })
   it.each([1, 2, 3, 4, 5, 6, 8])('%i arguments are refused with the usage line', (n) => {
     const args = Array.from({ length: n }, (_, i) => `t${i}.tgz`)
-    expect(() => resolveCheckArgs(args, '/d', '1.2.3')).toThrow(CheckUsageError)
-    expect(() => resolveCheckArgs(args, '/d', '1.2.3')).toThrow(CHECK_USAGE)
+    expect(() => resolveCheckArgs(args, '/d', '1.2.3', OWN)).toThrow(CheckUsageError)
+    expect(() => resolveCheckArgs(args, '/d', '1.2.3', OWN)).toThrow(CHECK_USAGE)
   })
   it('the script refuses two arguments with the usage line and exit 2, before any work', () => {
     const r = spawnSync('pnpm', ['exec', 'tsx', 'scripts/check.ts', 'one.tgz', 'two.tgz'], {
@@ -55,7 +74,7 @@ describe('D7 arguments: zero or seven tarballs', () => {
   })
 })
 
-describe('D7 sums: SHA256SUMS beside the tarballs is verified over all seven', () => {
+describe('D7 sums: SHA256SUMS beside the tarballs is verified', () => {
   function dist(sdkLineHash?: string) {
     const d = mkdtempSync(join(tmpdir(), 'ops709-sums-'))
     dirs.push(d)
@@ -85,8 +104,17 @@ describe('D7 sums: SHA256SUMS beside the tarballs is verified over all seven', (
       tally: join(d, 'vibase-connector-tally-1.0.0.tgz'),
     }
   }
-  it('right sums: the log line names seven tarballs', () => {
-    expect(verifyBesideSums(dist())).toMatch(/SHA256SUMS ok: .*seven tarballs.*sandbox, tally/)
+  it('right sums: the log line says SHA256SUMS is ok', () => {
+    expect(verifyBesideSums(dist())).toMatch(/SHA256SUMS ok/)
+  })
+  it('a connector the release does not carry sits in dist/uncarried, is not listed, and does not stop the product tarballs being verified', () => {
+    const t = dist()
+    const d = join(t.client, '..')
+    mkdirSync(join(d, UNCARRIED_DIR))
+    writeFileSync(join(d, UNCARRIED_DIR, 'vibase-connector-sandbox-0.3.0.tgz'), 'x')
+    expect(verifyBesideSums({ ...t, sandbox: join(d, UNCARRIED_DIR, 'vibase-connector-sandbox-0.3.0.tgz') })).toMatch(
+      /SHA256SUMS ok/,
+    )
   })
   it('an SDK line that does not match the SDK tarball is refused, naming that tarball', () => {
     const t = dist('0'.repeat(64))

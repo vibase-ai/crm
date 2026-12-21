@@ -1,6 +1,6 @@
 // CHN1066 group 5 (D7, D8): every static refusal, one case each, on what the reader found; and all problems of a folder come back together.
 import { describe, expect, it } from 'vitest'
-import { checkConnectors, type RawConnector } from './check.js'
+import { checkConnectors, READ_CONTRACTS, type RawConnector } from './check.js'
 
 const VERSION = '0.9.0'
 const raw = (id: string, over: Record<string, unknown> = {}): RawConnector => ({
@@ -30,7 +30,6 @@ describe('CHN1066 D7 refusals, declaration shape', () => {
       raw('a', { kind: 'vibase.automation' }),
       [/not a defineConnector declaration/],
     ],
-    ['an unknown contract version', raw('a', { version: 2 }), [/version 2/, /install @vibase\/connector@0\.9\.0/]],
     [
       'a provider that is not a provider declaration',
       raw('a', { provider: { id: 'acme' } }),
@@ -328,5 +327,51 @@ describe('API1099 D33 the deploy check, presets only', () => {
       /connectors\/e\.ts.*at least one channel/,
     ])
       expect(p).toMatch(re)
+  })
+})
+
+// CHN1117 D5: the contracts this server reads are named in one place; a declaration outside them is refused with the file, the contract it declares, the contracts read and the way out.
+describe('CHN1117 D5 the contract refusal', () => {
+  const provider = (version: unknown) => ({ kind: 'vibase.provider', version, id: 'acme', fingerprint: 'p1' })
+  it('names the contracts this server reads in one list', () => {
+    expect(READ_CONTRACTS).toContain(1)
+  })
+  it('accepts contract 1', () => {
+    expect(checkConnectors([raw('a')], VERSION)).toEqual([])
+  })
+  it('refuses a newer contract: the file, the declared contract, the contracts read, and upgrade vibase-server', () => {
+    const [m, ...rest] = checkConnectors([raw('a', { version: 2 })], VERSION)
+    expect(rest).toEqual([])
+    expect(m).toMatch(/^connectors\/a\.ts:/)
+    expect(m).toMatch(/contract 2/)
+    expect(m).toMatch(/reads contract 1\b/)
+    expect(m).toMatch(/upgrade vibase-server/)
+    expect(m).not.toMatch(/install a version of/)
+  })
+  it('refuses an older contract: the way out is a version of the connector written for a contract this server reads', () => {
+    const [m, ...rest] = checkConnectors([raw('a', { version: 0 })], VERSION)
+    expect(rest).toEqual([])
+    expect(m).toMatch(/^connectors\/a\.ts:/)
+    expect(m).toMatch(/contract 0/)
+    expect(m).toMatch(/reads contract 1\b/)
+    expect(m).toMatch(/install a version of this connector written for contract 1/)
+    expect(m).not.toMatch(/upgrade vibase-server/)
+  })
+  it('refuses a provider declaration of another contract the same way', () => {
+    const [m] = checkConnectors([raw('a', { provider: provider(2) })], VERSION)
+    expect(m).toMatch(/^connectors\/a\.ts:/)
+    expect(m).toMatch(/provider/)
+    expect(m).toMatch(/contract 2/)
+    expect(m).toMatch(/upgrade vibase-server/)
+  })
+  // The extent: all three paths read the one list. Widening it to [1, 2] (the mutation, as a parameter) turns each refusal into an acceptance.
+  it('widening the list accepts contract 2 on the connector, the provider and the duplicate filter', () => {
+    expect(checkConnectors([raw('a', { version: 2 })], VERSION)).not.toEqual([])
+    expect(checkConnectors([raw('a', { version: 2 })], VERSION, [1, 2])).toEqual([])
+    expect(checkConnectors([raw('a', { provider: provider(2) })], VERSION)).not.toEqual([])
+    expect(checkConnectors([raw('a', { provider: provider(2) })], VERSION, [1, 2])).toEqual([])
+    const twins = [raw('a', { version: 2 }), { ...raw('a', { version: 2 }), file: 'connectors/a/index.ts' }]
+    expect(checkConnectors(twins, VERSION).join('\n')).not.toMatch(/both declare the id/)
+    expect(checkConnectors(twins, VERSION, [1, 2]).join('\n')).toMatch(/both declare the id "a"/)
   })
 })

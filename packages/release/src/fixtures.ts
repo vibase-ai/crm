@@ -184,6 +184,7 @@ export function connectorSources(): {
 export function sandboxSources(): {
   root: string
   version: string
+  kitVersion: string
   license: string
   sandboxReadme: string
   sandboxDistDir: string
@@ -199,6 +200,7 @@ export function sandboxSources(): {
   return {
     root,
     version: '0.1.0',
+    kitVersion: '0.12.0',
     license: 'LICENSE text\n',
     sandboxReadme: '# @vibase/connector-sandbox\n\nnpm install @vibase/connector-sandbox\n',
     sandboxDistDir: dist,
@@ -208,6 +210,7 @@ export function sandboxSources(): {
 export function tallySources(): {
   root: string
   version: string
+  kitVersion: string
   license: string
   tallyReadme: string
   tallyDistDir: string
@@ -223,6 +226,7 @@ export function tallySources(): {
   return {
     root,
     version: '0.1.0',
+    kitVersion: '0.12.0',
     license: 'LICENSE text\n',
     tallyReadme: '# @vibase/connector-tally\n\nnpm install @vibase/connector-tally\n',
     tallyDistDir: dist,

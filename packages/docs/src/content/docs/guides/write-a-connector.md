@@ -11,7 +11,7 @@ A connector is trusted code. Your instance bundles it into its own Worker on eve
 npm install @vibase/connector
 ```
 
-Install it at the same version as `@vibase/server-d1`: a deploy refuses a folder whose kit is at another version.
+Install it at the same version as `@vibase/server-d1`: a deploy refuses a folder whose kit is at another version. A connector package has a version of its own; the kit is the one thing that moves with the server.
 
 ## The declaration
 
@@ -116,6 +116,15 @@ it('captures a ticket on the connection it names', async () => {
 ```
 
 `host.recorded` holds `captures`, `statuses`, `storedCredentials` and `workflowCreations`. List the Workflow names your connector declares in `workflows` so that `host.workflow(name)` answers them.
+
+## Publish a connector
+
+A connector you publish is a package that default-exports its declaration. Two rules keep it installable beside any server that reads its contract:
+
+- The kit is a **peer dependency**, never a dependency and never bundled: `"peerDependencies": { "@vibase/connector": ">=<the kit you built with> <1" }`. The folder holds one kit, the instance's, and your connector uses it. Keep the kit in `devDependencies` for your own build and tests.
+- The **contract version** is what the deploy checks. `defineConnector` stamps the declaration with the contract it is written for (today `1`); a server refuses a declaration whose contract it does not read, and says whether to upgrade `vibase-server` or to install a version of your connector written for a contract it reads. Nothing within contract 1 changes in a way that breaks a published connector: declaration fields, host methods and the kit's exports keep their names and meaning, and new ones are only added.
+
+Operators install your package together with the kit at their server's version: `npm install <your-package> @vibase/connector@<their server version>`.
 
 ## An example
 

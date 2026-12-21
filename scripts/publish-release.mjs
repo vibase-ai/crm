@@ -1,13 +1,22 @@
 #!/usr/bin/env node
 // Maintainer helper: after `pnpm prepare-release` has downloaded and verified a release, publish it. Checks the
-// checksums, logs in to npm if needed, publishes the seven packages in order (skipping any already on npm), waits for
+// checksums, logs in to npm if needed, publishes the packages `SHA256SUMS` lists in order (skipping any already on npm), waits for
 // the registry to show them (it scans a new version for a few minutes), publishes the draft GitHub Release, then runs
 // `pnpm publish-template`.
 // `pnpm publish-release <version> [--dry-run] [--no-wait] [--skip-template] [--from <release dir>]`. A person runs it; agents never do.
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { publishLines, releaseDir, verifyListed } from './prepare-release-lib.mjs'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  assertProductListed,
+  carriedSummary,
+  publishLines,
+  publishPlan,
+  releaseDir,
+  verifyListed,
+} from './prepare-release-lib.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name) => {
@@ -33,22 +42,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 if (!version) fail('usage: pnpm publish-release <version> [--dry-run] [--no-wait] [--skip-template]')
 const dir = fromFlag ? resolve(fromFlag) : releaseDir(version)
 const tag = `v${version}`
-// The order of `publishLines`: the server depends on the CLI, so the CLI is on npm first.
-const NAMES = ['sdk', 'automation', 'connector', 'connector-sandbox', 'connector-tally', 'cli', 'server-d1']
-const npmName = (n) => `@vibase/${n}`
-const onNpm = (n) => {
-  const r = sh('npm', ['view', `${npmName(n)}@${version}`, 'version'])
-  return r.status === 0 && r.stdout.trim() === version
-}
-
-// 1. The downloaded release is intact.
+// 1. The downloaded release is intact, and says what to publish: the packages `SHA256SUMS` lists (CHN1117 D8), in the order of `publishLines` (the server depends on the CLI, so the CLI is on npm first).
 step(`Checking ${dir}`)
+let plan
 try {
-  for (const n of NAMES) verifyListed(dir, `vibase-${n}-${version}.tgz`)
+  plan = publishPlan(readFileSync(join(dir, 'SHA256SUMS'), 'utf8'))
+  assertProductListed(plan, version)
+  for (const p of plan) verifyListed(dir, p.file)
 } catch (e) {
   fail(`${e.message}. Run \`pnpm prepare-release\` first.`)
 }
-console.log('checksums OK')
+console.log(`checksums OK (${carriedSummary(plan)})`)
+const onNpm = (p) => {
+  const r = sh('npm', ['view', `${p.name}@${p.version}`, 'version'])
+  return r.status === 0 && r.stdout.trim() === p.version
+}
 
 // 2. The GitHub Release for the tag exists (a draft is expected).
 const rel = sh('gh', ['release', 'view', tag, '--json', 'isDraft', '-q', '.isDraft'])
@@ -58,8 +66,8 @@ console.log(isDraft ? `${tag} is a draft release` : `${tag} is already published
 
 if (dryRun) {
   step('Dry run: would do')
-  for (const l of publishLines(version)) console.log(`  (in ${dir}) ${l}   [skipped if already on npm]`)
-  console.log(`  wait up to ${WAIT_MS / 60_000} min for the registry to show all seven`)
+  for (const l of publishLines(plan)) console.log(`  (in ${dir}) ${l}   [skipped if already on npm]`)
+  console.log(`  wait up to ${WAIT_MS / 60_000} min for the registry to show ${plan.map((p) => p.name).join(', ')}`)
   if (isDraft) console.log(`  gh release edit ${tag} --draft=false`)
   if (!skipTemplate) console.log(`  pnpm publish-template ${version}`)
   process.exit(0)
@@ -75,9 +83,9 @@ console.log(`logged in as ${sh('npm', ['whoami']).stdout.trim()}`)
 
 // 4. Publish in order, skipping what the registry already shows.
 step('Publishing to npm')
-const lines = publishLines(version)
-NAMES.forEach((n, i) => {
-  if (onNpm(n)) return console.log(`${npmName(n)}@${version} is already on npm: skipped`)
+const lines = publishLines(plan)
+plan.forEach((p, i) => {
+  if (onNpm(p)) return console.log(`${p.name}@${p.version} is already on npm: skipped`)
   console.log(`$ ${lines[i]}`)
   const [cmd, ...a] = lines[i].split(' ')
   if (sh(cmd, a, { cwd: dir, stdio: 'inherit' }).status !== 0)
@@ -89,20 +97,22 @@ if (noWait) {
   console.log('\nPublished. --no-wait: rerun this command later to finish (draft release, template).')
   process.exit(0)
 }
-step('Waiting for the registry to show all seven (it scans new versions; usually about 5 minutes)')
+step(
+  `Waiting for the registry to show ${plan.map((p) => p.name).join(', ')} (it scans new versions; usually about 5 minutes)`,
+)
 const started = Date.now()
-let missing = NAMES
+let missing = plan
 while (true) {
-  missing = missing.filter((n) => !onNpm(n))
+  missing = missing.filter((p) => !onNpm(p))
   if (missing.length === 0) break
   if (Date.now() - started > WAIT_MS)
     fail(
-      `still not on npm after ${WAIT_MS / 60_000} min: ${missing.map(npmName).join(', ')}. Rerun this command to keep waiting.`,
+      `still not on npm after ${WAIT_MS / 60_000} min: ${missing.map((p) => p.name).join(', ')}. Rerun this command to keep waiting.`,
     )
-  console.log(`  ${Math.round((Date.now() - started) / 1000)}s: waiting for ${missing.map(npmName).join(', ')}`)
+  console.log(`  ${Math.round((Date.now() - started) / 1000)}s: waiting for ${missing.map((p) => p.name).join(', ')}`)
   await sleep(POLL_MS)
 }
-console.log('all seven are on npm')
+console.log('all of them are on npm')
 
 // 6. The GitHub Release.
 if (isDraft) {

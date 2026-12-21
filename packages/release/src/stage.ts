@@ -337,8 +337,12 @@ export const SANDBOX_EXPORTS: Record<string, unknown> = {
   './package.json': './package.json',
 }
 
-/** The published `package.json` of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34): ESM only, no side effects, no bin, and one dependency: the kit at the release's own version (the deploy refuses a kit at another). */
-export function installableConnectorJson(c: InstallableConnector, version: string): Record<string, unknown> {
+/** The published `package.json` of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34; [[CHN1117]] D4): ESM only, no side effects, no bin, no dependencies, and one peer dependency, the kit at `>=<kitVersion> <1` (`kitVersion` is the kit of the release that publishes this connector version; the folder has one kit, the instance's). */
+export function installableConnectorJson(
+  c: InstallableConnector,
+  version: string,
+  kitVersion: string,
+): Record<string, unknown> {
   return {
     name: c.name,
     version,
@@ -349,17 +353,21 @@ export function installableConnectorJson(c: InstallableConnector, version: strin
     sideEffects: false,
     engines: ENGINES,
     publishConfig: PUBLISH_CONFIG,
-    dependencies: { '@vibase/connector': version },
+    peerDependencies: { '@vibase/connector': `>=${kitVersion} <1` },
     exports: SANDBOX_EXPORTS,
   }
 }
-export const sandboxPackageJson = (version: string): Record<string, unknown> =>
-  installableConnectorJson(SANDBOX, version)
-export const tallyPackageJson = (version: string): Record<string, unknown> => installableConnectorJson(TALLY, version)
+export const sandboxPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
+  installableConnectorJson(SANDBOX, version, kitVersion)
+export const tallyPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
+  installableConnectorJson(TALLY, version, kitVersion)
 
 export interface SandboxStageInput {
   outDir: string
+  /** The sandbox's own version. */
   version: string
+  /** The kit's version in this release: the floor of the peer range. */
+  kitVersion: string
   license: string
   sandboxReadme: string
   /** The built `dist/` directory (`buildSandbox`'s `<outDir>/dist`), copied to `dist/`. */
@@ -367,7 +375,10 @@ export interface SandboxStageInput {
 }
 export interface TallyStageInput {
   outDir: string
+  /** Tally's own version. */
   version: string
+  /** The kit's version in this release: the floor of the peer range. */
+  kitVersion: string
   license: string
   tallyReadme: string
   /** The built `dist/` directory (`buildTally`'s `<outDir>/dist`), copied to `dist/`. */
@@ -377,13 +388,16 @@ export interface TallyStageInput {
 /** An installable connector package: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1071]] D4, D6; [[API1099]] D34). */
 export function stageInstallableConnector(
   c: InstallableConnector,
-  i: { outDir: string; version: string; license: string; readme: string; distDir: string },
+  i: { outDir: string; version: string; kitVersion: string; license: string; readme: string; distDir: string },
 ): void {
   const out = i.outDir
   for (const f of listFiles(i.distDir)) copyInto(join(out, 'dist', f), join(i.distDir, f))
   writeFileSync(join(out, 'LICENSE'), i.license)
   writeFileSync(join(out, 'README.md'), i.readme)
-  writeFileSync(join(out, 'package.json'), `${JSON.stringify(installableConnectorJson(c, i.version), null, 2)}\n`)
+  writeFileSync(
+    join(out, 'package.json'),
+    `${JSON.stringify(installableConnectorJson(c, i.version, i.kitVersion), null, 2)}\n`,
+  )
 }
 export const stageSandbox = (i: SandboxStageInput): void =>
   stageInstallableConnector(SANDBOX, { ...i, readme: i.sandboxReadme, distDir: i.sandboxDistDir })

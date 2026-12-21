@@ -43,6 +43,6 @@ describe('buildSandbox', () => {
     expect(walk(SANDBOX)).toEqual(before)
   })
   it('the built output passes the layout assertion once staged with the license and README', () => {
-    expect(sandboxProblems(built.staged, built.version)).toEqual([])
+    expect(sandboxProblems(built.staged, built.version, built.kitVersion)).toEqual([])
   })
 })

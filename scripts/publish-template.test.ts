@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   checkTemplatePin,
   publishLines,
+  publishPlan,
   releaseDir,
   replaceContents,
   templateLines,
@@ -46,7 +47,10 @@ const release = (root: string, version: string, pin: string, extra: Record<strin
 
 describe('closing lines', () => {
   it('end with the template step, after the publish lines, naming the command and the order', () => {
-    const lines = [...publishLines('1.2.3'), ...templateLines('1.2.3')]
+    const sums = ['cli', 'server-d1', 'sdk', 'automation', 'connector']
+      .map((n) => `${'a'.repeat(64)}  vibase-${n}-1.2.3.tgz`)
+      .join('\n')
+    const lines = [...publishLines(publishPlan(sums)), ...templateLines('1.2.3')]
     expect(lines.at(-2)).toContain('pnpm publish-template 1.2.3')
     expect(lines.join('\n')).not.toContain('release:build')
     expect(lines.at(-1)).toContain('after the publish, never before')

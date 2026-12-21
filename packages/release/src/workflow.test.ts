@@ -105,29 +105,37 @@ export function workflowProblems(src: string): string[] {
   }
   if (runs.some((r) => /--allow-dirty/.test(r))) out.push('release:build must not use --allow-dirty')
   if (runs.some((r) => /test:postgres/.test(r))) out.push('Postgres suites must stay off')
-  // The upload.
-  const upload = (build?.steps ?? []).find((s) => s.uses?.startsWith('actions/upload-artifact@'))
-  if (!upload) out.push('build job has no upload-artifact step')
+  // CHN1117 D8: the previous release tag decides what is carried, so the checkout must see the tags.
+  const checkout = (build?.steps ?? []).find((s) => s.uses?.startsWith('actions/checkout@'))
+  if (String(checkout?.with?.['fetch-depth']) !== '0' && checkout?.with?.['fetch-tags'] !== true)
+    out.push('the build job checkout must fetch the previous v* tags (fetch-depth: 0 or fetch-tags: true)')
+  // The upload: what `release:ci assets` listed, no fixed connector glob.
+  const uploads = (build?.steps ?? []).filter((s) => s.uses?.startsWith('actions/upload-artifact@'))
+  const upload = uploads.find((s) => s.with?.name === 'vibase-release')
+  const notesUpload = uploads.find((s) => s.with?.name === 'vibase-release-notes')
+  if (!upload) out.push('build job has no vibase-release upload-artifact step')
   else {
     const paths = String(upload.with?.path ?? '')
       .split('\n')
       .map((p) => p.trim())
-      .filter(Boolean)
-    for (const want of [
-      'vibase-cli-',
-      'vibase-server-d1-',
-      'vibase-sdk-*.tgz',
-      'vibase-automation-*.tgz',
-      'vibase-connector-[0-9]*.tgz',
-      'vibase-connector-sandbox-*.tgz',
-      'vibase-connector-tally-*.tgz',
-      'vibase-template-',
-      'SHA256SUMS',
-    ])
-      if (!paths.some((p) => p.includes(want))) out.push(`the artifact does not carry ${want}`)
-    if (paths.length !== 9) out.push(`the artifact carries ${paths.length} paths, expected exactly 9`)
+      .filter((p) => p !== '' && !p.startsWith('#'))
+    if (!paths.some((p) => /dist\/\*\.tgz$/.test(p)))
+      out.push('the artifact does not carry the dist tarballs by one glob')
+    if (!paths.some((p) => p.endsWith('SHA256SUMS'))) out.push('the artifact does not carry SHA256SUMS')
+    if (paths.some((p) => /connector-|sandbox|tally/.test(p)))
+      out.push('the artifact names a connector by a fixed glob: a connector is carried only when the release lists it')
+    if (paths.length !== 2)
+      out.push(`the artifact carries ${paths.length} paths, expected exactly 2 (the tarballs and SHA256SUMS)`)
     if (upload.with?.['retention-days'] !== 7) out.push('retention-days must be 7')
+    const assetsAt = at(/release:ci assets/)
+    const uploadAt = (build?.steps ?? []).indexOf(upload)
+    if (assetsAt < 0 || assetsAt > uploadAt) out.push('the asset list must be checked before the upload')
   }
+  if (!notesUpload) out.push('the release notes are not uploaded for the release job')
+  if (runs.some((r) => /release:ci notes/.test(r) && !/pnpm\s+(--silent|-s)\s+release:ci notes/.test(r)))
+    out.push('the notes step captures pnpm run banners: use pnpm --silent')
+  if (!runs.some((r) => /release:ci notes/.test(r)))
+    out.push('the build job does not write the release notes (release:ci notes)')
   // The draft release.
   const rel = (release?.steps ?? []).map((s) => s.run ?? '').filter((r) => /gh release/.test(r))
   if (rel.length !== 1) out.push(`the release job has ${rel.length} gh release steps, expected 1`)
@@ -135,22 +143,12 @@ export function workflowProblems(src: string): string[] {
     if (!/gh release create/.test(rel[0]!)) out.push('the release must be created with gh release create')
     if (!/--draft(\s|$)/.test(rel[0]!)) out.push('the release is not created as a draft')
     if (/gh release (edit|upload|delete)/.test(rel[0]!)) out.push('the workflow must never edit or replace a release')
-    if (!/CHANGELOG\.md/.test(rel[0]!)) out.push('the draft body must point to the CHANGELOG.md files')
-    if (!/packages\/sdk\/CHANGELOG\.md/.test(rel[0]!))
-      out.push('the draft body must point to packages/sdk/CHANGELOG.md')
-    if (!/packages\/automation\/CHANGELOG\.md/.test(rel[0]!))
-      out.push('the draft body must point to packages/automation/CHANGELOG.md')
-    if (!/@vibase\/sdk|the SDK/.test(rel[0]!)) out.push('the draft body must name the SDK')
-    if (!/packages\/connector\/CHANGELOG\.md/.test(rel[0]!))
-      out.push('the draft body must point to packages/connector/CHANGELOG.md')
-    if (!/@vibase\/automation/.test(rel[0]!)) out.push('the draft body must name @vibase/automation')
-    if (!/@vibase\/connector/.test(rel[0]!)) out.push('the draft body must name @vibase/connector')
-    if (!/packages\/connector-sandbox\/CHANGELOG\.md/.test(rel[0]!))
-      out.push('the draft body must point to packages/connector-sandbox/CHANGELOG.md')
-    if (!/@vibase\/connector-sandbox/.test(rel[0]!)) out.push('the draft body must name @vibase/connector-sandbox')
-    if (!/packages\/connector-tally\/CHANGELOG\.md/.test(rel[0]!))
-      out.push('the draft body must point to packages/connector-tally/CHANGELOG.md')
-    if (!/@vibase\/connector-tally/.test(rel[0]!)) out.push('the draft body must name @vibase/connector-tally')
+    if (!/--notes-file/.test(rel[0]!)) out.push('the draft notes must come from the computed notes file (--notes-file)')
+    if (/--notes\s/.test(rel[0]!))
+      out.push('the draft notes are fixed text: they must name the connectors this release carries')
+    if (/connector-(sandbox|tally)/.test(rel[0]!))
+      out.push('the release step names a connector: the carried assets and notes are computed')
+    if (!/assets\/\*/.test(rel[0]!)) out.push('the release assets are not the downloaded artifact')
   }
   return out
 }
@@ -336,59 +334,53 @@ describe('release.yml (D19, D24, P3)', () => {
     /allow-dirty/,
   )
   mutate(
-    'the SDK tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-sdk-\*\.tgz\n/m, ''),
-    /vibase-sdk-/,
+    'the tarball glob dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/\*\.tgz\n/m, ''),
+    /does not carry the dist tarballs/,
   )
   mutate(
-    'the automation tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-automation-\*\.tgz\n/m, ''),
-    /vibase-automation-/,
+    'SHA256SUMS dropped from the artifact',
+    (t) => t.replace(/^ +packages\/release\/dist\/SHA256SUMS\n/m, ''),
+    /does not carry SHA256SUMS/,
   )
   mutate(
-    'the connector tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-\[0-9\]\*\.tgz\n/m, ''),
-    /vibase-connector-/,
+    'a fixed connector glob in the artifact',
+    (t) =>
+      t.replace(
+        /^( +)packages\/release\/dist\/SHA256SUMS\n/m,
+        '$&$1packages/release/dist/vibase-connector-tally-*.tgz\n',
+      ),
+    /fixed glob/,
+  )
+  mutate('the checkout without the tags', (t) => t.replace(/^ +fetch-depth: 0\n/m, ''), /fetch the previous v\* tags/)
+  mutate(
+    'the notes step dropped',
+    (t) => t.replace(/run: pnpm --silent release:ci notes/, 'run: echo skipped'),
+    /does not write the release notes/,
   )
   mutate(
-    'the sandbox tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-sandbox-\*\.tgz\n/m, ''),
-    /vibase-connector-sandbox-/,
+    'the draft notes as fixed text',
+    (t) => t.replace(/--notes-file notes\/release-notes\.md/, '--notes "Draft"'),
+    /computed notes file|fixed text/,
   )
   mutate(
-    'the Tally tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-connector-tally-\*\.tgz\n/m, ''),
-    /vibase-connector-tally-/,
+    'the notes step without --silent',
+    (t) => t.replace('pnpm --silent release:ci notes', 'pnpm release:ci notes'),
+    /pnpm run banners/,
   )
   mutate(
-    'the draft notes without the Tally changelog',
-    (t) => t.replace(/packages\/connector-tally\/CHANGELOG\.md/g, 'x'),
-    /packages\/connector-tally\/CHANGELOG/,
+    'the notes upload dropped',
+    (t) =>
+      t.replace(
+        /name: vibase-release-notes\n( +)path: \$\{\{ runner\.temp \}\}\/release-notes\.md/,
+        'name: other\n$1path: x',
+      ),
+    /notes are not uploaded/,
   )
   mutate(
-    'the draft notes without the sandbox changelog',
-    (t) => t.replace(/packages\/connector-sandbox\/CHANGELOG\.md/g, 'x'),
-    /packages\/connector-sandbox\/CHANGELOG/,
-  )
-  mutate(
-    'the draft notes without the connector changelog',
-    (t) => t.replace(/packages\/connector\/CHANGELOG\.md/g, 'x'),
-    /packages\/connector\/CHANGELOG/,
-  )
-  mutate(
-    'the draft notes without the automation changelog',
-    (t) => t.replace(/packages\/automation\/CHANGELOG\.md/g, 'x'),
-    /packages\/automation\/CHANGELOG/,
-  )
-  mutate(
-    'the template tarball dropped from the artifact',
-    (t) => t.replace(/^ +packages\/release\/dist\/vibase-template-\*\.tgz\n/m, ''),
-    /vibase-template-/,
-  )
-  mutate(
-    'the draft notes without the SDK changelog',
-    (t) => t.replace(/packages\/sdk\/CHANGELOG\.md/g, 'x'),
-    /packages\/sdk\/CHANGELOG/,
+    'the asset list step dropped',
+    (t) => t.replace(/run: pnpm release:ci assets/, 'run: echo skipped'),
+    /no asset list step/,
   )
   mutate('retention changed', (t) => t.replace(/retention-days: 7/, 'retention-days: 90'), /retention-days/)
   mutate(
@@ -400,6 +392,5 @@ describe('release.yml (D19, D24, P3)', () => {
       ),
     /changesets\/action/,
   )
-  mutate('the draft body without the CHANGELOG pointer', (t) => t.replace(/CHANGELOG\.md/g, 'notes'), /CHANGELOG/)
   mutate('the tag check dropped', (t) => t.replace(/release:ci tag/, 'echo skipped'), /no tag check/)
 })
