@@ -286,6 +286,8 @@ export const ADMITTED_VIEWS: readonly string[] = ['record_links']
 export const ADDED_COLUMN_CHECKS: readonly string[] = [
   'crm.interactions_logged_points_nowhere',
   'crm.interactions_captured_not_deleted',
+  // [[CHN1069]] D11: both-or-neither of `connector` and `capabilities`, attached to the second column by `0012`.
+  'crm.connections_connector_capabilities',
 ]
 
 /**
@@ -792,6 +794,25 @@ export const CONVENTION_EXEMPTIONS: readonly ConventionExemption[] = [
     table: 'forms',
     column: 'public_id',
     reason: 'the public form id `frm_...`, a different shape with its own CHECK',
+  },
+  {
+    database: 'crm',
+    table: 'inbound_endpoints',
+    column: 'public_id',
+    reason: 'the public endpoint id `inb_...`, a different shape with its own CHECK ([[API1090]])',
+  },
+  {
+    database: 'crm',
+    table: 'inbound_endpoints',
+    column: 'previous_public_id',
+    reason:
+      'the endpoint public id it had before its last rotation, the same `inb_...` shape with its own CHECK ([[API1090]] D35)',
+  },
+  {
+    database: 'crm',
+    table: 'inbound_webhooks',
+    column: 'provider_event_id',
+    reason: "the provider's own event id, an opaque string the sender chose (D10), not a Vibase id ([[API1091]])",
   },
   {
     database: 'control',

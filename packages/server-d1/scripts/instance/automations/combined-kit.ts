@@ -6,7 +6,15 @@ import { dirname, join } from 'node:path'
 import { EMPTY_SCHEMA_FILE, loadSchemaFile, sha256Hex } from '../schema-file.js'
 import { instanceKeysListed, bindingOf, captureHealthBody, CONTROL_ALL, PKG_COMMIT, trackerJson } from '../test-kit.js'
 import { runRedeploy, runUpgrade } from '../upgrade.js'
-import { API_ORIGIN, describeCall, isWrite, makeAutomations, SHARED, type AutomationWorld } from './test-kit.js'
+import {
+  API_ORIGIN,
+  ENDPOINT_SCOPES,
+  describeCall,
+  isWrite,
+  makeAutomations,
+  SHARED,
+  type AutomationWorld,
+} from './test-kit.js'
 import { packageEventTypesOf } from './wire.js'
 import type { AutomationDeclaration } from './ports.js'
 
@@ -91,6 +99,11 @@ export async function makeCombined(
           ? sha256Hex(readFileSync(module))
           : null
       w.fake.noAutomationColumn = false
+      // [[API1094]] 1094.5: the deployed server has the endpoints, and its deploy agent holds their scopes.
+      if (w.fake.noEndpoints) {
+        w.fake.noEndpoints = false
+        w.fake.scopes = [...new Set([...w.fake.scopes, ...ENDPOINT_SCOPES])]
+      }
       // What the deployed Worker publishes: the real registry over the attached module, or the fake's list.
       w.fake.catalog = w.fake.realPackageEvents
         ? packageEventTypesOf(server.schemaDigest === null ? null : loadSchemaFile(module))

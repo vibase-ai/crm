@@ -85,6 +85,17 @@ const MATRIX: [resourceType: string, readScope: string | null, types: string[]][
   ['agent', 'agents:read', ['agent.created', 'agent.updated']],
   ['connection', 'connections:read', ['connection.created', 'connection.updated']],
   ['form', 'forms:read', ['form.created', 'form.updated', 'form.deleted']],
+  [
+    'inbound_endpoint',
+    'inbound_endpoints:read',
+    ['inbound_endpoint.created', 'inbound_endpoint.updated', 'inbound_endpoint.deleted'],
+  ],
+  // [[API1091]]: as a message's, a receipt's events are shown under `read` here (this matrix holds the `:read` scopes); `read_metadata` alone shows them too, proven in inbound/receipts-scopes.integration.d1.test.ts.
+  [
+    'inbound_webhook',
+    'inbound_webhooks:read',
+    ['inbound_webhook.received', 'inbound_webhook.body_deleted', 'inbound_webhook.captured'],
+  ],
   ['blocked_sender', 'blocked_senders:read', ['blocked_sender.created', 'blocked_sender.deleted']],
   ['erasure', 'contacts:read', ['erasure.created', 'erasure.updated']],
   ['membership', 'members:read', ['membership.created', 'membership.updated', 'membership.deleted']],

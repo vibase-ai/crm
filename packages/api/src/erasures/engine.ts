@@ -65,6 +65,7 @@ import { eventSetStatement } from '../outbox.js'
 import type { AnyResource } from '../registry.js'
 import { calendarEvents } from '../resources/calendar-events.js'
 import { connections } from '../resources/connections.js'
+import { inboundWebhooks } from '../resources/inbound-webhooks.js'
 import { interactions } from '../resources/interactions.js'
 import { afterOf, columnsOf } from '../storage/crud.js'
 import { columnKindsOf } from '../storage/definition.js'
@@ -307,6 +308,22 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         "interactions"."updated_at", "interactions"."deleted_at")`.as('fp'),
     )
   const participantSet = (qc: QueryContext) => participantsOf(qc).select(participantFingerprint.as('fp'))
+  // [[API1097]] D28: the receipts of a webhook capture that name a message of these threads, whether it is taken or not.
+  const receiptsOf = (qc: QueryContext) =>
+    qc.db
+      .selectFrom('inbound_webhooks')
+      .where('inbound_webhooks.message_id', 'in', messagesOf(qc).select('messages.id'))
+  const receiptSet = (qc: QueryContext) =>
+    receiptsOf(qc).select(
+      fingerprint('inbound_webhooks', [
+        'id',
+        'message_id',
+        'body_deleted_at',
+        'storage_key',
+        'created_at',
+        'updated_at',
+      ]).as('fp'),
+    )
   const identitySet = (qc: QueryContext) =>
     qc.db
       .selectFrom('identities')
@@ -361,6 +378,9 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
           .select(['id', 'thread_id'])
           .where(memberOf(qc, 'thread_sources', 'thread_id', threads)),
       ),
+      receiptSet: readAll(receiptSet(qc)),
+      receipts: readAll(receiptsOf(qc).select(fingerprinted(inboundWebhooks, qc))),
+      receiptKeys: readAll(receiptsOf(qc).select(['inbound_webhooks.id', 'inbound_webhooks.storage_key'])),
       requests: readAll(
         qc.db
           .selectFrom('action_requests')
@@ -451,6 +471,19 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         requests.map((r) => ({ id: r.record.id, fingerprint: r.fingerprint })),
       )
       const set = (key: string) => rowsOf<{ fp: string }>(found, key)
+      // D28: each receipt that names a message this chunk removes loses its body and headers (the objects are recorded below) and its link, so the foreign key does not block the delete.
+      const receipts = readRecords(inboundWebhooks, found, 'receipts').filter(({ record: r }) =>
+        takenIds.has(r.message_id as string),
+      )
+      const receiptIds = receipts.map(({ record: r }) => r.id as string)
+      const receiptKeys = rowsOf<{ id: string; storage_key: string }>(found, 'receiptKeys').filter((r) =>
+        receiptIds.includes(r.id),
+      )
+      const receiptEvents = receipts.map(({ record: r }) => ({
+        eventId: env.newId(),
+        resourceId: r.id as string,
+        before: r,
+      }))
       const removedRefs = (type: string, ids: readonly string[]) => ids.map((id) => ({ type, id }))
       const removed = [
         ...removedRefs('threads', rows.threads),
@@ -486,6 +519,7 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         unchanged(qc, participantSet(qc), set('participantSet')),
         unchanged(qc, identitySet(qc), set('identitySet')),
         unchanged(qc, endpointLinkSet(qc), set('linkSet')),
+        unchanged(qc, receiptSet(qc), set('receiptSet')),
         progressUnchanged(qc, erasureId, erasure.progress as string),
         // Every request it detaches is as read, so `action_request.updated` carries a true `before`.
         assertStep(
@@ -496,10 +530,38 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         noNewEvents(qc, records, eventCount(found, 'events', resources)),
         stage(qc, staged),
         ...detached.steps,
+        ...(receipts.length === 0
+          ? []
+          : [
+              step(
+                qc.db
+                  .updateTable('inbound_webhooks')
+                  .set({
+                    message_id: null,
+                    body_deleted_at: sql<string>`coalesce("inbound_webhooks"."body_deleted_at", ${at})`,
+                    updated_at: at,
+                  })
+                  .where(memberOf(qc, 'inbound_webhooks', 'id', receiptIds)),
+              ),
+              step(
+                eventSetStatement(qc, {
+                  at,
+                  actorId: erasure.created_by as string,
+                  type: 'inbound_webhook.body_deleted',
+                  resourceType: inboundWebhooks.eventName,
+                  after: afterOf(inboundWebhooks),
+                  rows: receiptEvents,
+                }),
+              ),
+            ]),
         ...removeCaptured(qc, rows),
         scrub(qc, at, records),
         recordKeys(
           taken.flatMap((m) => (m.content_key === null ? [] : [{ key: m.content_key }])),
+          'message_prefix',
+        ),
+        recordKeys(
+          receiptKeys.map((r) => ({ key: r.storage_key })),
           'message_prefix',
         ),
         recordKeys(
@@ -509,7 +571,13 @@ function conversationChunk(env: InternalEnv, erasureId: string, threads: readonl
         writeProgress(qc, erasureId, next),
         ...unstage(qc, staged),
       ]
-      return unit({ steps, events: detached.events, decode: () => undefined })
+      const receiptReceipts: EventReceipt[] = receiptEvents.map((r) => ({
+        id: r.eventId,
+        type: 'inbound_webhook.body_deleted',
+        resourceType: inboundWebhooks.eventName,
+        resourceId: r.resourceId,
+      }))
+      return unit({ steps, events: [...detached.events, ...receiptReceipts], decode: () => undefined })
     },
   })
 }

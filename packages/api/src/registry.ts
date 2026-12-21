@@ -69,6 +69,8 @@ export interface Authorisation {
 export interface ExecutionDecl {
   retry?: RetryPolicy
   transport: string
+  /** [[CHN1071]] D21: the transport of an execution whose resolution says otherwise (a send on a connector's connection goes to `connector`, every other to `transport`). Absent: `transport`. */
+  transportFor?: (resolution: Record<string, unknown>) => string
   /** The scope that lets a caller read this operation's executions ([[AGT8]] D57). */
   readScope: Scope
   input: z.ZodObject
@@ -350,6 +352,21 @@ export class Registry {
     const next = change(op)
     if (next.name !== op.name || next.method !== op.method || next.path !== op.path)
       throw new Error(`decorate: ${name} must keep its name, method and path`)
+    this.ops[at] = next
+    return this
+  }
+
+  /**
+   * [[API1090]] 1090.8: `decorate` that may also move the operation to another path of its own (its method stays), for a definition whose get, update and delete name the row by a selector in the query and not by the path's `{id}`.
+   * Everything derived from the registry (REST, MCP, the CLI, the documents) follows.
+   */
+  reshape(name: string, change: (op: TenantOperation) => TenantOperation): this {
+    const at = this.ops.findIndex((o) => o.name === name)
+    const op = this.ops[at]
+    if (op?.kind !== 'tenant') throw new Error(`reshape: no tenant operation ${name}`)
+    const next = change(op)
+    if (next.name !== op.name || next.method !== op.method)
+      throw new Error(`reshape: ${name} must keep its name and method`)
     this.ops[at] = next
     return this
   }

@@ -11,7 +11,14 @@ beforeAll(async () => {
 afterAll(() => k.close())
 beforeEach(() => k.reset())
 
-const FOUR = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']
+const SIX = [
+  'agents:read',
+  'agents:write',
+  'webhooks:read',
+  'webhooks:write',
+  'inbound_endpoints:read',
+  'inbound_endpoints:write',
+]
 const run = (newId: () => string = () => uuidv7(NOW)) => ensureDeployAgent(k.e.binding, { now: NOW, newId })
 const counts = async () => ({
   ...(await k.snapshot()),
@@ -26,13 +33,13 @@ const seedSystem = () =>
     .run()
 
 describe('7. the creation unit (D5)', () => {
-  it('empty state: writes the principal, the agent with the four scopes created by the system principal, and one agent.created in the same unit', async () => {
+  it('empty state: writes the principal, the agent with the six scopes created by the system principal, and one agent.created in the same unit', async () => {
     const before = await counts()
     const id = await run()
     const system = (await k.crm("select id from principals where kind = 'system'"))[0]!.id as string
     const agent = (await k.crm('select * from agents where id = ?', id))[0]!
     expect(agent).toMatchObject({ name: 'vibase-deploy', reserved: 'deploy', created_by: system })
-    expect((JSON.parse(agent.scopes) as string[]).sort()).toEqual([...FOUR].sort())
+    expect((JSON.parse(agent.scopes) as string[]).sort()).toEqual([...SIX].sort())
     expect((await k.crm('select kind from principals where id = ?', id))[0]!.kind).toBe('agent')
     const events = await k.crm("select * from events where resource_id = ? and type = 'agent.created'", id)
     expect(events).toHaveLength(1)

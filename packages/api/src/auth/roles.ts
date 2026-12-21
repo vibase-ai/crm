@@ -22,8 +22,10 @@ export const SCOPE_POLICY: ScopePolicy = {
   'interactions:read': { member: true, agentGrantable: true },
   // [[CORE847]] ([[CORE135]] D4): logging touches. No `request_approval`: a log has no effect outside Vibase.
   'interactions:write': { member: true, agentGrantable: true },
-  // Meetings ([[CORE980]] D11), apart from mail and touches. Read only: capture writes them, and no operation does.
+  // Meetings ([[CORE980]] D11), apart from mail and touches. Capture writes them and no operation creates, changes or deletes one ([[CORE980]] D14).
   'calendar_events:read': { member: true, agentGrantable: true },
+  // [[CHN1101]] D8: gates `calendar_events.inject` only (a sandbox connector's meeting handed to its capture); it opens no other operation.
+  'calendar_events:write': { member: true, agentGrantable: true },
   // [[API514]] D4, [[API516]]: the subject level of messages and threads; `messages:read` (the content) implies it.
   'messages:read_metadata': { member: true, agentGrantable: true },
   'messages:read': { member: true, agentGrantable: true },
@@ -65,6 +67,14 @@ export const SCOPE_POLICY: ScopePolicy = {
   // Webhook subscriptions ([[API7]] D2): integration plumbing, administered by owners and by the agent that owns one. Members never hold them (an endpoint may embed a token); no request_approval (a create answers a secret once).
   'webhooks:read': { member: false, agentGrantable: true },
   'webhooks:write': { member: false, agentGrantable: true },
+  // Inbound endpoints ([[API1090]] 1090.4, [[API1087]] D3): owners and the agents they grant, as webhooks; members never hold them, because under scheme `none` the endpoint's URL is its credential (D35) and `read` shows it. No request_approval (not proposable).
+  'inbound_endpoints:read': { member: false, agentGrantable: true },
+  'inbound_endpoints:write': { member: false, agentGrantable: true },
+  // Inbound webhook receipts ([[API1091]] 1091.2, [[API1087]] D12): what providers sent, which can be personal data or an unsigned sender's claim. Owners and the agents they grant; members never hold them. `read` (the body) implies `read_metadata`
+  // (the row). No request_approval: the one write deletes a body and is not proposable.
+  'inbound_webhooks:read_metadata': { member: false, agentGrantable: true },
+  'inbound_webhooks:read': { member: false, agentGrantable: true },
+  'inbound_webhooks:write': { member: false, agentGrantable: true },
   // Schema discovery ([[API63]] D8): designing against the schema is expected agent work.
   'schema:read': { member: true, agentGrantable: true },
   // Administration ([[CORE3]] D8, D15): humans only. Members read; only owners write agents. On Clerk memberships are read-only (Clerk is the source of truth, [[CORE3]] D1);

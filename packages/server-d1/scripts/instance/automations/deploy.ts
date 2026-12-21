@@ -11,6 +11,17 @@ import { assertWithinCap, workflowName } from './build-shared.js'
 import { placementOf, type WorkerPlacement } from './placement.js'
 import { entryPath } from './reader.js'
 import {
+  applyEndpoints,
+  checkDeclarations,
+  collect,
+  endpointLines,
+  endpointsIdle,
+  lacksEndpoints,
+  noEndpointsRefusal,
+  planEndpoints,
+  type EndpointPlan,
+} from './endpoints.js'
+import {
   isIdle,
   orphanLines,
   planAutomation,
@@ -129,6 +140,8 @@ export interface PrepareOptions {
 export interface Prepared {
   s: Session
   plans: Plan[]
+  /** [[API1094]] D17: the inbound endpoints the files name, planned (a declared one is created, updated or kept; a referenced one is only checked to exist). */
+  endpoints: EndpointPlan[]
   /** The agents that carry an automation name no file has. */
   orphans: Agent[]
   prune: boolean
@@ -167,6 +180,9 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
   assertWithinCap(deps.fileNames(s.folder.dir))
   const { declarations: read, files } = await deps.declarations(s.folder.dir, [])
   const chosen = select(read, s.settings.env, s.folder.dir)
+  // [[API1094]] D17: what the files say about the endpoints is checked before the instance is read at all.
+  const named = collect(chosen)
+  checkDeclarations(named, s.folder.dir, deps.connectorIntegrations)
   // [[DX1052]] D1: a run with nothing to reconcile has only the empty Worker to put, with the credentials that deploy the instance's own: only a run that touches agents checks the account.
   if (files.length > 0 || o.prune) await checkAccount(s)
   const placed = placementOf(deps)({ env: s.settings.env, names: files })
@@ -183,7 +199,8 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
   let columnAbsent = false
   let keyed = false
   if (needsKey) {
-    keyed = await acquireKey(s, { deploysServer: o.deploysServer })
+    // [[API1094]] 1094.2: the endpoint scopes are the key's to hold only when a file names an endpoint; a run that deploys the server is judged by the server it is about to deploy, whose key holds them.
+    keyed = await acquireKey(s, { deploysServer: o.deploysServer, endpoints: named.length > 0 && !o.deploysServer })
     columnAbsent = !keyed
   }
   // D8: every agent that carries an automation name. D11: a run that deploys the server may be reading one that does not know the filter; only its answer says so (the key's scopes are proven above by `me get`).
@@ -195,6 +212,17 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
       columnAbsent = true
     }
   }
+  // [[API1094]] 1094.5: a server that has no endpoints yet (a run that deploys it, or one with no deploy agent) has none to read: every declaration is to be created, and a reference cannot exist.
+  let endpointsAbsent = !keyed && named.length > 0
+  if (keyed && named.length > 0)
+    try {
+      s.vibase.endpointOf(named[0]!.name)
+    } catch (e) {
+      if (!lacksEndpoints(e)) throw e
+      if (!o.deploysServer) throw noEndpointsRefusal()
+      endpointsAbsent = true
+    }
+  const endpoints = planEndpoints(s, named, { absent: endpointsAbsent })
   const shared: HostedPlan[] = []
   for (const [i, placement] of placed.entries()) {
     const built = builds[i]!
@@ -213,12 +241,13 @@ async function prepareWith(s: Session, o: PrepareOptions, deps: AutomationDeps):
   return {
     s,
     plans,
+    endpoints,
     orphans,
     prune: o.prune,
     shared,
     uploaded: new Map(),
     columnAbsent,
-    idle: !columnAbsent && !pruning && !shared.some((w) => w.upload) && plans.every(isIdle),
+    idle: !columnAbsent && !pruning && !shared.some((w) => w.upload) && endpointsIdle(endpoints) && plans.every(isIdle),
     keyed,
     release: () => s.release(),
   }
@@ -240,6 +269,7 @@ export function sectionLines(p: Prepared): string[] {
         ]
       : []),
     ...p.shared.map(sharedLine),
+    ...endpointLines(p.endpoints),
     ...p.plans.flatMap(planLines),
     ...orphanLines(p.orphans, p.prune),
   ]
@@ -273,6 +303,8 @@ export async function execute(p: Prepared, deps: AutomationDeps, progress: Progr
   const changed: string[] = []
   uploadShared(p, progress)
   changed.push(...p.uploaded.values())
+  // [[API1094]] D17: the endpoints exist, and match the files, before any automation's subscription is written.
+  changed.push(...applyEndpoints(s, p.endpoints, (name, what) => progress.begin(name, what)))
   for (const plan of plans) {
     const host = hostOf(p.shared, plan.declared.name)
     const done = await apply(s, plan, host.worker, host.configPath, progress)

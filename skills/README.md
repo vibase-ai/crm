@@ -6,8 +6,8 @@ format. Install them with the [`skills` CLI](https://github.com/vercel-labs/skil
 ```bash
 npx skills add docs.vibase.ai                # from the docs site: pick from the list
 npx skills add 'https://docs.vibase.ai#@vibase-crm'   # one skill
-npx skills add benocodes/crm                 # from the repository
-npx skills add benocodes/crm --skill vibase-crm
+npx skills add vibase-ai/crm                 # from the repository
+npx skills add vibase-ai/crm --skill vibase-crm
 ```
 
 The docs build publishes this folder at `https://docs.vibase.ai/.well-known/agent-skills/index.json` (the Agent Skills
@@ -36,6 +36,7 @@ Rules for writing them:
 | `vibase-crm` | an agent doing CRM work: discover, search before create, link, filter, aggregate, propose, run outreach campaigns | draft |
 | `vibase-schema` | an agent or operator adding extension fields or custom objects in `vibase.schema.json`: where a fact belongs, names, object options (`taggable`), field kinds and options (`indexed`), refused changes, the redeploy | draft |
 | `vibase-build-app` | a developer or coding agent building a dashboard or front end with `@vibase/sdk` and first-party OAuth | draft |
+| `vibase-build-automation` | a coding agent writing and deploying an automation in `automations/` with `@vibase/automation`: on Vibase events or an inbound webhook (`inbound()`), retry-safe steps, scopes, the agent and key the deploy makes | draft |
 | `vibase-deploy` | an agent setting up a new instance for a person in their Cloudflare account (`vibase-server init`, `setup`), without touching the token or the owner link | draft |
 | `vibase-claim-agent-invite` | an agent claiming its own agent account from an invite link, then signing the CLI in as that agent (macOS) | draft |
 

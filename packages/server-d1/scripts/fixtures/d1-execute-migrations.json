@@ -33,6 +33,21 @@
       },
       {
         "name": "0011_agent_reserved.sql"
+      },
+      {
+        "name": "0012_connection_connectors.sql"
+      },
+      {
+        "name": "0013_form_submission_kind.sql"
+      },
+      {
+        "name": "0014_inbound_endpoints.sql"
+      },
+      {
+        "name": "0015_inbound_webhooks.sql"
+      },
+      {
+        "name": "0016_forms_intake.sql"
       }
     ],
     "success": true,

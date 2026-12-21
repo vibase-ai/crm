@@ -17,17 +17,29 @@ export const INTERACTION_KINDS = [
   'connection_request',
   'connection_accepted',
   'comment',
+  'form_submission',
 ] as const
 /**
- * The interaction kinds that can be logged ([[CORE135]] D2): every kind that does not point at a message. The same rule as the `interactions_logged_points_nowhere` CHECK
+ * The interaction kinds that can be logged ([[CORE135]] D2): every kind that does not point at a message, except `form_submission`, which is capture-only ([[API1087]] D29: the `interactions_logged_points_nowhere` CHECK is not widened, so the database admits it on a logged row and the operation refuses it). The same rule as the `interactions_logged_points_nowhere` CHECK
  * (`kind NOT IN` the message kinds), which a test holds equal on the database.
  */
 export const LOGGABLE_INTERACTION_KINDS = INTERACTION_KINDS.filter(
-  (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number]> =>
-    !(MESSAGE_KINDS as readonly string[]).includes(kind),
+  (kind): kind is Exclude<(typeof INTERACTION_KINDS)[number], (typeof MESSAGE_KINDS)[number] | 'form_submission'> =>
+    !(MESSAGE_KINDS as readonly string[]).includes(kind) && kind !== 'form_submission',
 )
+/** The provider of the built-in Gmail and Google Calendar connections: the one `connection_providers` row core seeds. */
+const BUILT_IN_PROVIDER = 'google'
 /** The rows of `connection_providers`: connections. */
-export const CONNECTION_PROVIDERS = ['google'] as const
+export const CONNECTION_PROVIDERS = [BUILT_IN_PROVIDER] as const
+/**
+ * The channels a connector may carry ([[CHN1066]] D4, 1066.37): `form` is core's own and no connector carries it; `calendar` is a connector channel and not a message channel ([[CHN1101]] D3: it is not in `CHANNELS`). A type-level test
+ * (`connector-channels.typecheck.ts`) holds `@vibase/connector`'s channel type equal to this list.
+ */
+export const CONNECTOR_CHANNELS = ['email', 'calendar'] as const
+/** What a connection can do ([[CHN1069]] D12): the kit's `CAPABILITIES`, which the kit's own runtime list and a test here hold equal (the kit cannot be imported by `@vibase/api` at runtime). */
+export const CONNECTOR_CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] as const
+/** The names no connector or provider id may take ([[CHN1066]] D7, 1066.37): the built-in provider, Gmail's `connector_settings` key and core's form channel. */
+export const RESERVED_PROVIDER_NAMES = [BUILT_IN_PROVIDER, 'gmail', 'form'] as const
 /** The rows of `association_relations`: associations ([[CORE135]] D16). */
 export const ASSOCIATION_RELATIONS = ['related_to'] as const
 /** The rows of `message_categories` ([[CORE135]] D13a): what a send is, the `category` of `messages.send`. */

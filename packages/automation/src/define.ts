@@ -11,8 +11,18 @@ import {
   serialiseFilter,
 } from '@vibase/sdk'
 import { makeClient } from './client.js'
+import { checkEntry, type InboundEntry } from './inbound.js'
 import { registeredName } from './registry.js'
-import type { AutomationConfig, AutomationDeclaration, ClientEnv, RequireEventsRead, ScopeOf } from './types.js'
+import type {
+  AutomationConfig,
+  AutomationDeclaration,
+  ClientEnv,
+  EventTypesOf,
+  OnList,
+  RequireEventsRead,
+  RequireInboundRead,
+  ScopeOf,
+} from './types.js'
 
 const fail = (field: string, problem: string): never => {
   throw new Error(`defineAutomation: ${field} ${problem}`)
@@ -63,11 +73,11 @@ export function defineAutomation<
   M = BuiltInEvents,
   Ops extends OperationMap = BuiltInOperations,
   L extends { [K in keyof L]: string } = BuiltInEventsLists,
-  const On extends readonly (keyof M & string)[] = readonly (keyof M & string)[],
+  const On extends OnList<M> = readonly (keyof M & string)[],
   const Scopes extends readonly ScopeOf<Ops>[] = readonly ScopeOf<Ops>[],
 >(
-  config: AutomationConfig<M, Ops, L, On, Scopes> & RequireEventsRead<Scopes>,
-): AutomationDeclaration<M, Ops, On, Scopes> {
+  config: AutomationConfig<M, Ops, L, On, Scopes> & RequireEventsRead<Scopes> & RequireInboundRead<On, Scopes>,
+): AutomationDeclaration<M, Ops, EventTypesOf<On>, Scopes> {
   const { on, scopes, where, becomes, events, operations } = config as {
     on: unknown
     scopes: unknown
@@ -76,11 +86,24 @@ export function defineAutomation<
     events?: Tables['events']
     operations?: Tables['operations']
   }
-  if (!Array.isArray(on) || on.length === 0 || on.some((t) => typeof t !== 'string' || t === ''))
-    fail('on', 'must be a non-empty list of event types')
-  const types = on as string[]
+  if (!Array.isArray(on) || on.length === 0)
+    fail('on', 'must be a non-empty list of event types, or of inbound() entries')
+  const list = on as unknown[]
+  const isEntry = (t: unknown) => typeof t === 'object' && t !== null
+  if (list.some(isEntry) && !list.every(isEntry))
+    fail('on', 'mixes event types and inbound() entries: use one kind in one automation (it is subscribed once)')
+  const entries: InboundEntry[] = list.every(isEntry)
+    ? list.map((e, i) => checkEntry(e, `defineAutomation: on[${i}]`))
+    : []
+  if (entries.length === 0 && list.some((t) => typeof t !== 'string' || t === ''))
+    fail('on', 'must be a non-empty list of event types, or of inbound() entries')
+  const repeatedEndpoint = entries.find((e, i) => entries.findIndex((x) => x.name === e.name) !== i)
+  if (repeatedEndpoint !== undefined) fail('on', `names the endpoint "${repeatedEndpoint.name}" more than once`)
+  const types: string[] = entries.length > 0 ? ['inbound_webhook.received'] : (on as string[])
   const repeated = types.find((t, i) => types.indexOf(t) !== i)
   if (repeated !== undefined) fail('on', `names "${repeated}" more than once`)
+  if (entries.length > 0 && where !== null && typeof where === 'object' && 'endpoint' in (where as object))
+    fail('where.endpoint', 'is set by inbound(): name the endpoints in on, and the deploy writes the condition')
   if (!Array.isArray(scopes) || scopes.some((s) => typeof s !== 'string')) fail('scopes', 'must be a list of strings')
 
   const tables: Tables = {
@@ -96,6 +119,7 @@ export function defineAutomation<
     kind: 'vibase.automation' as const,
     version: 1 as const,
     on: frozenOn,
+    ...(entries.length > 0 ? { inbound: Object.freeze(entries) } : {}),
     scopes: frozenScopes,
     ...(wire ? { where: deepFreeze(wire) } : {}),
     ...(becomesWire ? { becomes: deepFreeze(becomesWire) } : {}),
@@ -103,7 +127,7 @@ export function defineAutomation<
     client: (env: ClientEnv) => makeClient<Ops>(env, operations as never, registeredName(frozen)),
   }
   const frozen = Object.freeze(declaration)
-  return frozen as unknown as AutomationDeclaration<M, Ops, On, Scopes>
+  return frozen as unknown as AutomationDeclaration<M, Ops, EventTypesOf<On>, Scopes>
 }
 
 function deepFreeze(record: Record<string, string[]>): Record<string, readonly string[]> {

@@ -50,6 +50,7 @@ export type InteractionKindColumn =
   | 'connection_request'
   | 'connection_accepted'
   | 'comment'
+  | 'form_submission'
 
 export interface OrganizationsTable {
   id: string
@@ -317,13 +318,18 @@ export interface ConnectionsTable {
   updated_at: Timestamp
   created_by: string
   deleted_at: NullableTimestamp
-  provider: 'google'
+  /** `google`, or the provider id of the connector that owns the row ([[CHN1069]] D11): a key onto `connection_providers`. */
+  provider: string
   account_id: string
   identity_id: string
   owner_id: string
   status: 'active' | 'reauth_required' | 'suspended'
   granted_scopes: StringArrayColumn
   connected_at: Timestamp
+  /** [[CHN1069]] D11 (migration 0012): the installed connector that owns the row; NULL for a built-in (`google`). Both or neither with `capabilities`. */
+  connector: string | null
+  /** [[CHN1069]] D11: what the connection can do (a JSON array of capability names, `capture` and `send`); NULL for a built-in, whose capabilities are derived on read. */
+  capabilities: NullableStringArrayColumn
   /** [[CHN406]] D1: the capture settings that are scalars (defaults change nothing, D12). D1 only; the lists are the two child tables below. */
   exclude_group_addresses: BooleanColumn
   exclude_personal_domains: BooleanColumn
@@ -359,7 +365,9 @@ export interface FormsTable {
   created_by: string
   deleted_at: NullableTimestamp
   name: string
-  public_id: string
+  /** [[API1092]] D31: `browser` (a public id and an identity field) or `none` (captured: no public id, no mapping, no consent text, challenge none), migration 0016. */
+  intake: 'browser' | 'none'
+  public_id: string | null
   enabled: BooleanColumn
   email_field: string | null
   phone_field: string | null
@@ -367,6 +375,49 @@ export interface FormsTable {
   consent_text: string | null
   /** The visitor check: `none` or `turnstile` (migration 0027). */
   challenge: 'none' | 'turnstile'
+}
+/**
+ * [[API1090]] D3, D4, D35: an inbound endpoint, the address a provider's webhook posts to. Its id is also its principal's (`agents.id`; `agent_id` repeats it, D4); `public_id` is minted by Vibase (`inb_` and 26 base32 characters).
+ * `scheme` is `integration` only for an endpoint that verifies by a connector's callback (D33, not made yet); `integration`, `previous_public_id` and `previous_public_id_until` belong to the later cycles (D33, D35). D1 only.
+ */
+export interface InboundEndpointsTable {
+  id: string
+  created_at: Timestamp
+  updated_at: Timestamp
+  created_by: string
+  deleted_at: NullableTimestamp
+  name: string
+  public_id: string
+  scheme: 'hmac' | 'hmac_timestamped' | 'standard_webhooks' | 'none' | 'integration'
+  signature_header: string | null
+  signature_encoding: 'hex' | 'base64' | null
+  signature_prefix: string | null
+  event_id_header: string | null
+  event_id_field: string | null
+  agent_id: string
+  integration: string | null
+  previous_public_id: string | null
+  previous_public_id_until: NullableTimestamp
+}
+/**
+ * [[API1091]] D10, D11, D12: the receipt of a provider's delivery on an inbound endpoint (migration 0015). The body and the request headers are R2 objects under `storage_key`, never columns; `endpoint` is the endpoint's name at receipt time.
+ * Written only by the receipt program, with `inbound_webhook.received`; `message_id` is set once by capture (D20), `body_deleted_at` by `inbound_webhooks.delete_body` (D14). D1 only.
+ */
+export interface InboundWebhooksTable {
+  id: string
+  endpoint_id: string
+  endpoint: string
+  verified: BooleanColumn
+  provider_event_id: string | null
+  content_type: string
+  size_bytes: number
+  received_at: Timestamp
+  body_deleted_at: NullableTimestamp
+  message_id: string | null
+  storage_key: string
+  created_by: string
+  created_at: Timestamp
+  updated_at: Timestamp
 }
 /** [[CHN420]] D8: the browser origins a form accepts (written whole by forms.create and forms.update, [[CHN424]]). D1 only. */
 export interface FormAllowedOriginsTable {
@@ -657,6 +708,8 @@ export interface StorageDatabase {
   connection_capture_labels: ConnectionCaptureLabelsTable
   blocked_senders: BlockedSendersTable
   forms: FormsTable
+  inbound_endpoints: InboundEndpointsTable
+  inbound_webhooks: InboundWebhooksTable
   form_allowed_origins: FormAllowedOriginsTable
   connection_watches: ConnectionWatchesTable
   connection_sync_streams: ConnectionSyncStreamsTable
@@ -974,6 +1027,8 @@ export const COLUMN_KINDS = {
     status: 'text',
     granted_scopes: 'string_array',
     connected_at: 'timestamp',
+    connector: 'text',
+    capabilities: 'string_array',
     exclude_group_addresses: 'boolean',
     exclude_personal_domains: 'boolean',
     contact_creation: 'text',
@@ -1004,6 +1059,7 @@ export const COLUMN_KINDS = {
     created_by: 'uuid',
     deleted_at: 'timestamp',
     name: 'text',
+    intake: 'text',
     public_id: 'text',
     enabled: 'boolean',
     email_field: 'text',
@@ -1011,6 +1067,41 @@ export const COLUMN_KINDS = {
     name_field: 'text',
     consent_text: 'text',
     challenge: 'text',
+  },
+  inbound_endpoints: {
+    id: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
+    created_by: 'uuid',
+    deleted_at: 'timestamp',
+    name: 'text',
+    public_id: 'text',
+    scheme: 'text',
+    signature_header: 'text',
+    signature_encoding: 'text',
+    signature_prefix: 'text',
+    event_id_header: 'text',
+    event_id_field: 'text',
+    agent_id: 'uuid',
+    integration: 'text',
+    previous_public_id: 'text',
+    previous_public_id_until: 'timestamp',
+  },
+  inbound_webhooks: {
+    id: 'uuid',
+    endpoint_id: 'uuid',
+    endpoint: 'text',
+    verified: 'boolean',
+    provider_event_id: 'text',
+    content_type: 'text',
+    size_bytes: 'integer',
+    received_at: 'timestamp',
+    body_deleted_at: 'timestamp',
+    message_id: 'uuid',
+    storage_key: 'text',
+    created_by: 'uuid',
+    created_at: 'timestamp',
+    updated_at: 'timestamp',
   },
   form_allowed_origins: {
     id: 'uuid',

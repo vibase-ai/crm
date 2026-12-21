@@ -155,6 +155,48 @@ export const schemaTable = z.object({
   foreign_keys: z.array(schemaForeignKey),
 })
 
+// [[CHN1069]] D20 (1066.30): one installed connector, as `connections.create` takes its id; what each connection of it can do is the record's `capabilities`.
+export const schemaConnector = z.object({
+  id: z.string().describe("The connector's id: what `connections.create` takes as `connector`."),
+  provider: z.string().describe("The connector's provider id: the `provider` of its connections."),
+  channels: z.array(z.string()).describe('The channels the connector carries (email, calendar).'),
+  capabilities: z
+    .array(z.string())
+    .describe('What the connector offers; a connection holds the subset chosen at connect.'),
+  injects: z
+    .array(z.string())
+    .describe(
+      'The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider.',
+    ),
+  integrations: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .describe(
+            'The integration name `inbound_endpoints.create` takes as `integration` (and `update`, and the CLI’s --integration).',
+          ),
+        verify: z
+          .enum(['callback', 'hmac', 'hmac_timestamped', 'standard_webhooks'])
+          .describe(
+            "How an endpoint of this integration verifies a request: the connector's own check (callback) or one of the built-in schemes.",
+          ),
+        unsigned: z
+          .boolean()
+          .describe(
+            'True when an endpoint may be created unsigned (`signed: false`), for a provider that may send no signature.',
+          ),
+        normalizes: z
+          .boolean()
+          .describe(
+            'True when the connector turns a delivery into a form submission: `inbound_webhooks.capture` needs no form, submitter or answers then.',
+          ),
+      }),
+    )
+    .optional()
+    .describe('The integrations the connector contributes to inbound endpoints; absent for a connector with none.'),
+})
+
 export const schemaDocument = z.object({
   engine: z.literal('d1'),
   kinds: z.record(z.string(), z.string()).describe('How each logical kind is stored.'),
@@ -165,6 +207,9 @@ export const schemaDocument = z.object({
     associable: z.array(z.string()),
     description: z.string(),
   }),
+  connectors: z
+    .array(schemaConnector)
+    .describe('The connectors installed on this instance, in the order they are installed; empty when none is.'),
 })
 export type SchemaDocument = z.infer<typeof schemaDocument>
 export type SchemaTable = z.infer<typeof schemaTable>

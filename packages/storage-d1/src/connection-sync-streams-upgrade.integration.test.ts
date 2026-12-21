@@ -2,14 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { D1Like } from './binding.js'
-import {
-  MIGRATIONS_DIR,
-  applyMigrations,
-  buildMigrationPrefix,
-  proveUpgrade,
-  splitStatements,
-  withLocalD1,
-} from './test/index.js'
+import { MIGRATIONS_DIR, buildMigrationPrefix, proveUpgrade, splitStatements, withLocalD1 } from './test/index.js'
 
 // [[CHN1013]] D4, D12a ([[CORE135]] D22): `0009` over a populated database at `0008`. It folds `connection_sync_state` and `connection_sync_cursors` (released
 // mail tables) into `connection_sync_streams`, one `'mail'` row for every connection that had a row in either, and drops them and any
@@ -263,7 +256,7 @@ describe('a database that applied the old 0008 converges on the same schema (D4,
       ['DB'],
       async ({ bindings }) => {
         const d1 = bindings.DB!
-        await applyMigrations(d1)
+        await buildMigrationPrefix(d1, MIGRATIONS_DIR, '0009_connection_sync_streams.sql')
         return {
           names: await tables(d1),
           sql: await streamsSql(d1),

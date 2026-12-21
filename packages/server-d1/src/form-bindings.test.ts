@@ -7,7 +7,8 @@ import { unstable_readConfig } from 'wrangler'
 const CONFIG = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url))
 const PACKAGE = fileURLToPath(new URL('../package.json', import.meta.url))
 const ENVS = [undefined, 'smoked1'] as const
-const LIMITS = { FORM_IP_LIMITER: 10, FORM_LIMITER: 60 }
+// [[API1096]] D16 adds INBOUND_LIMITER to the form pair: three limiters per config block, no more.
+const LIMITS = { FORM_IP_LIMITER: 10, FORM_LIMITER: 60, INBOUND_LIMITER: 600 }
 
 interface Limiter {
   name: string
@@ -19,20 +20,20 @@ const read = (env?: string) =>
   unstable_readConfig({ config: CONFIG, ...(env ? { env } : {}) }) as unknown as { ratelimits?: Limiter[] }
 
 describe.each(ENVS)('wrangler.jsonc env %s', (env) => {
-  it('declares FORM_IP_LIMITER {10 per 60 s} and FORM_LIMITER {60 per 60 s}, and no other limiter', () => {
+  it('declares FORM_IP_LIMITER {10 per 60 s}, FORM_LIMITER {60 per 60 s} and INBOUND_LIMITER {600 per 60 s}, and no other limiter', () => {
     const c = read(env)
     const by = Object.fromEntries((c.ratelimits ?? []).map((r) => [r.name, r]))
-    expect(Object.keys(by).sort()).toEqual(['FORM_IP_LIMITER', 'FORM_LIMITER'])
+    expect(Object.keys(by).sort()).toEqual(['FORM_IP_LIMITER', 'FORM_LIMITER', 'INBOUND_LIMITER'])
     for (const [name, limit] of Object.entries(LIMITS)) expect(by[name]!.simple, name).toEqual({ limit, period: 60 })
     for (const r of Object.values(by)) expect(r.namespace_id).toMatch(/^[0-9]+$/)
   })
 })
 
 describe('across the config', () => {
-  it('all four namespace_ids are distinct (bindings sharing an id share counters across Workers)', () => {
+  it('all six namespace_ids are distinct (bindings sharing an id share counters across Workers)', () => {
     const ids = ENVS.flatMap((env) => (read(env).ratelimits ?? []).map((r) => r.namespace_id))
-    expect(ids).toHaveLength(4)
-    expect(new Set(ids).size).toBe(4)
+    expect(ids).toHaveLength(6)
+    expect(new Set(ids).size).toBe(6)
   })
 
   it('wrangler is at least 4.36.0, where ratelimits bindings arrived', () => {

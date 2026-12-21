@@ -145,7 +145,7 @@ export const agents = withColumnFilters(
       operations: ['list', 'get', 'create', 'update'],
       descriptions: {
         update:
-          "Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. 409 agent_reserved for the reserved deploy agent (its record shows reserved: 'deploy'): nobody can update it. Example: vibase agents update <id> --disabled true",
+          "Change an agent: its name, scopes (the whole list, or add_scopes and remove_scopes) or disabled flag. 409 form_principal for the agent of a form (live or deleted): that agent is managed by its form, so rename, disable or delete the form instead; 409 endpoint_principal for the agent of an inbound endpoint (live or deleted), likewise. A connector (an agent a person signed in through an OAuth client) can be narrowed only within what the person approved at sign-in: 409 scope_not_consented for a scope outside it, and a later sign-in with a different list replaces the change; for a limit no sign-in can change, use an agent account. When the call adds a scope to an agent account, sign_in_notice says it reaches the agent when it signs in again with vibase login; for a connector it says so for any change of its list; it is null for an API-key agent, which applies at once, and when nothing changed. automation_name marks the agent as the one of an automation deployed from the file of that name (null clears it); 409 automation_name_exists when another agent holds the name. 409 agent_reserved for the reserved deploy agent (its record shows reserved: 'deploy'): nobody can update it. Example: vibase agents update <id> --disabled true",
       },
       record: agentRecord,
       updateRecord: agentUpdateRecord,
@@ -302,6 +302,10 @@ export function updateAgentOperation(
     reads: (qc) => ({
       ...inner.reads(qc),
       form: readMaybe(qc.db.selectFrom('forms').select('forms.id').where('forms.id', '=', id)),
+      // [[API1090]] 1090.5: the principal of an inbound endpoint, live or deleted, is managed by its endpoint as a form's is.
+      endpoint: readMaybe(
+        qc.db.selectFrom('inbound_endpoints').select('inbound_endpoints.id').where('inbound_endpoints.id', '=', id),
+      ),
       // [[CORE669]] D5: the connector's consent, read here and never carried in the record (UNLISTED_COLUMNS).
       consent: readMaybe(qc.db.selectFrom('agents').select('agents.consented_scopes').where('agents.id', '=', id)),
     }),
@@ -310,6 +314,8 @@ export function updateAgentOperation(
       const built = inner.build(found, qc) // 404 for an unknown agent comes first
       if (found.maybe('form') !== null)
         throw new ApiError(409, 'form_principal', `managed by form ${id}; change the form`)
+      if (found.maybe('endpoint') !== null)
+        throw new ApiError(409, 'endpoint_principal', `managed by inbound endpoint ${id}; change the endpoint`)
       // [[CORE662]] D10: the scopes this call added, against the row the write was planned on.
       const { __stamp, ...rest } = found.maybe('before') as Record<string, unknown>
       const before = toRecord(agents, rest) as AgentRecord

@@ -206,7 +206,11 @@ describe('surfaces (D22, D23)', () => {
       'DELETE /meta/v1/webhooks/{id}',
       'POST /meta/v1/webhooks/{id}/rotate-secret',
     ])
-    expect(JSON.stringify(api.paths)).not.toContain('webhooks')
+    // [[API1091]]: the receipts resource is `inbound_webhooks` on the api surface, so the check is on the subscriptions' own paths and operations, not on the word.
+    expect(Object.keys(api.paths).filter((p) => /\/webhooks(\/|$)/.test(p))).toEqual([])
+    expect(
+      Object.values<any>(api.paths).flatMap((ms) => Object.values<any>(ms).map((op) => op.operationId)),
+    ).not.toContainEqual(expect.stringMatching(/^webhooks\./))
   })
 
   it('all six are MCP tools for an agent holding both scopes, and none for one holding neither', async () => {

@@ -28,7 +28,7 @@ for (const r of ['pipelines', 'pipeline_stages']) place('meta', r, CRUD)
 place('api', 'identities', [...CRUD, 'resolve'])
 place('api', 'contacts', ['merge'])
 for (const r of ['threads', 'messages', 'interactions', 'files']) place('api', r, CRUD)
-place('api', 'messages', ['content', 'send'])
+place('api', 'messages', ['content', 'send', 'inject'])
 // [[CORE847]], [[CORE848]]: logging a touch, and correcting or deleting a logged one.
 place('api', 'interactions', ['create', 'update', 'delete'])
 place('api', 'files', ['content'])
@@ -37,12 +37,15 @@ place('api', 'action_requests', ['list', 'get', 'create', 'withdraw', 'approve',
 place('api', 'action_executions', ['list', 'get'])
 place('api', 'events', ['list', 'get'])
 place('meta', 'agents', CRUD)
-place('meta', 'connections', ['list', 'get', 'delete', 'update', 'authorize', 'sync', 'purge'])
+place('meta', 'connections', ['list', 'get', 'delete', 'update', 'authorize', 'create', 'sync', 'purge'])
 place('meta', 'connection_purges', ['list', 'get'])
 place('meta', 'erasures', ['list', 'get', 'preview', 'create'])
 place('meta', 'blocked_senders', ['list', 'get', 'create', 'delete'])
-place('api', 'calendar_events', ['list', 'get'])
+place('api', 'calendar_events', ['list', 'get', 'inject'])
 place('meta', 'forms', CRUD)
+place('meta', 'inbound_endpoints', [...CRUD, 'secret', 'rotate_secret', 'set_secret', 'rotate_url'])
+// [[API1091]]: receipts are data, so they sit on the api surface; there is no create (the ingress is the only writer).
+place('api', 'inbound_webhooks', ['list', 'get', 'content', 'delete_body', 'capture'])
 place('meta', 'api_keys', [...CRUD, 'revoke'])
 place('meta', 'audit', ['list'])
 place('meta', 'invitations', ['create', 'list', 'revoke'])
@@ -99,6 +102,7 @@ describe('placement (D6)', () => {
         'connection_purges.get',
         'connection_purges.list',
         'connections.authorize',
+        'connections.create',
         'connections.delete',
         'connections.get',
         'connections.list',
@@ -110,6 +114,7 @@ describe('placement (D6)', () => {
         'erasures.list',
         'erasures.preview',
         ...CRUD.map((a) => `forms.${a}`),
+        ...[...CRUD, 'secret', 'rotate_secret', 'set_secret', 'rotate_url'].map((a) => `inbound_endpoints.${a}`),
         'invitations.create',
         'invitations.list',
         'invitations.revoke',
@@ -137,7 +142,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(141)
+    expect(ops.length).toBe(158)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

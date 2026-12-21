@@ -1,5 +1,5 @@
-// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13): proves the four built packages, not the source. The tarballs default to
-// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz` and `vibase-automation-<v>.tgz`; zero or four arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
+// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13, [[CHN1066]] D4, [[CHN1071]] D4, D6): proves the seven built packages, not the source. The tarballs default to
+// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz`, `vibase-automation-<v>.tgz`, `vibase-connector-<v>.tgz` `vibase-connector-sandbox-<v>.tgz` and `vibase-connector-tally-<v>.tgz`; zero or seven arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
 // outside the repo with `npm install` (the only network read: the public npm registry, for the server's wrangler; `--prefer-offline`, never the repo's node_modules), runs the
 // installed `vibase` and `vibase-server`, runs `npm exec --package <server tarball>`, resolves every `exports` entry, applies the installed migrations (CRM and control plane, each to its own local D1) with the installed
 // wrangler, and runs the installed Worker and assets in workerd (Miniflare 4, the repo's test harness). Nothing is published; no Cloudflare call or credential is involved.
@@ -39,6 +39,9 @@ import { assertStagedTemplate, stagedTemplateDir, templateProblems } from '../sr
 import { readMigrationState, type D1Like } from '@vibase/storage-d1'
 import { CHECK_USAGE, CheckUsageError, cleanEnv, resolveCheckArgs, sh, verifyBesideSums } from '../src/check-lib.js'
 import { checkAutomationTarball } from '../src/automation-check.js'
+import { checkConnectorTarball } from '../src/connector-check.js'
+import { checkSandboxTarball } from '../src/sandbox-check.js'
+import { checkTallyTarball } from '../src/tally-check.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
 import { listSkillNames } from '../src/stage.js'
 import { readReleaseVersion } from '../src/version.js'
@@ -47,9 +50,18 @@ import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { withGeneratedConfig } from '../../server-d1/scripts/instance/config.js'
 import { EMPTY_SCHEMA_FILE } from '../../server-d1/scripts/instance/schema-file.js'
 import { deployArgs } from '../../server-d1/scripts/instance/upgrade.js'
+import type { InstanceDeps } from '../../server-d1/scripts/instance/types.js'
+import { prepareWorker, workerLine, type PreparedWorker } from '../../server-d1/scripts/instance/worker-build.js'
 import { wranglerEnv } from './build.js'
 
 const PKG = fileURLToPath(new URL('..', import.meta.url))
+
+/** [[CHN1071]] D4, D6 (replacing [[CHN1068]]'s fixture connector): the one-line file an operator writes to install the released sandbox, which the composed deploy of the check holds. */
+const SANDBOX_CONNECTOR = `export { default } from '@vibase/connector-sandbox'
+`
+/** [[API1099]] D34: the same for Tally, a connector that only contributes presets. */
+const TALLY_CONNECTOR = `export { default } from '@vibase/connector-tally'
+`
 const REPO = join(PKG, '..', '..')
 
 export interface CheckResult {
@@ -73,14 +85,33 @@ const npmInstall = (dir: string, tarball: string, ...beside: string[]) => {
 }
 
 export async function checkRelease(
-  tarballs: { client: string; server: string; sdk: string; automation: string },
+  tarballs: {
+    client: string
+    server: string
+    sdk: string
+    automation: string
+    connector: string
+    sandbox: string
+    tally: string
+  },
   log: (line: string) => void = console.log,
 ): Promise<CheckResult> {
   const clientTarball = resolve(tarballs.client)
   const serverTarball = resolve(tarballs.server)
   const sdkTarball = resolve(tarballs.sdk)
   const automationTarball = resolve(tarballs.automation)
-  for (const t of [clientTarball, serverTarball, sdkTarball, automationTarball])
+  const connectorTarball = resolve(tarballs.connector)
+  const sandboxTarball = resolve(tarballs.sandbox)
+  const tallyTarball = resolve(tarballs.tally)
+  for (const t of [
+    clientTarball,
+    serverTarball,
+    sdkTarball,
+    automationTarball,
+    connectorTarball,
+    sandboxTarball,
+    tallyTarball,
+  ])
     if (!existsSync(t)) throw new ReleaseRefusal(`no such tarball: ${t}`)
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibase-check-')))
   const inRepo = relative(REPO, root)
@@ -90,12 +121,15 @@ export async function checkRelease(
     const databaseIds = envDatabaseIds(readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'))
     const version = readReleaseVersion(REPO)
 
-    // 0. SHA256SUMS, when the four tarballs sit beside it (a hand-repacked copy does not).
+    // 0. SHA256SUMS, when the seven tarballs sit beside it (a hand-repacked copy does not).
     const sumsLine = verifyBesideSums({
       client: clientTarball,
       server: serverTarball,
       sdk: sdkTarball,
       automation: automationTarball,
+      connector: connectorTarball,
+      sandbox: sandboxTarball,
+      tally: tallyTarball,
     })
     if (sumsLine) log(sumsLine)
 
@@ -117,13 +151,24 @@ export async function checkRelease(
     assertServerLayout(serverPkg, version, listSkillNames(join(REPO, 'skills')))
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
-    log(`server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all four packages at ${version}`)
+    log(
+      `server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all seven packages at ${version}`,
+    )
 
     // 2b. the SDK tarball and its install, runtime and types ([[OPS709]] D7).
     checkSdkTarball({ tarball: sdkTarball, root, version, databaseIds, log })
 
     // 2b2. the automation tarball, installed with the SDK tarball ([[DX991]] D13).
     checkAutomationTarball({ tarball: automationTarball, sdkTarball, root, version, databaseIds, log })
+
+    // 2b3. the connector kit tarball, installed alone ([[CHN1066]] D4).
+    checkConnectorTarball({ tarball: connectorTarball, root, version, databaseIds, log })
+
+    // 2b4. the sandbox tarball, installed with the kit ([[CHN1071]] D4, D6).
+    checkSandboxTarball({ tarball: sandboxTarball, connectorTarball, root, version, databaseIds, log })
+
+    // 2b5. the Tally tarball, installed with the kit ([[API1099]] D34).
+    checkTallyTarball({ tarball: tallyTarball, connectorTarball, root, version, databaseIds, log })
 
     // 2c. [[OPS784]] P3: the staged Deploy button template beside the server tarball, under the source's rules with the pin equal to the version.
     const templateDir = stagedTemplateDir(serverTarball)
@@ -325,6 +370,60 @@ export async function checkRelease(
     const dryRun = withGeneratedConfig({ packageDir: installed, settings: sample, tmpRoot: root }, (configPath) =>
       sh(wranglerBin, [...deployArgs(manifest.version, manifest.commit, configPath), '--dry-run'], root, wranglerEnv()),
     )
+    // [[CHN1068]] D6: the composed deploys. The installed package's core is composed, by the generator the deploy runs, with the folder's connectors: first none, then the released sandbox, then the released Tally connector (which only contributes presets, API1099 D34), each with the kit installed from the tarballs (CHN1071 D6).
+    // The installed wrangler accepts each bundle's upload (`--dry-run`), and step 8 runs the one with the connector in workerd.
+    const composeDeps = {
+      packageDir: installed,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      runWrangler: (args: string[], o: { cwd: string; env: Record<string, string>; input?: string }) => {
+        const r = spawnSync(wranglerBin, args, { cwd: o.cwd, env: o.env, encoding: 'utf8', input: o.input })
+        return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+      },
+    } as unknown as InstanceDeps
+    const composedFolder = (name: string, connector: 'sandbox' | 'tally' | null): string => {
+      const dir = empty(root, name)
+      writeFileSync(join(dir, 'package.json'), '{"name":"composed","private":true,"type":"module"}\n')
+      if (connector !== null) {
+        npmInstall(dir, connectorTarball, connector === 'sandbox' ? sandboxTarball : tallyTarball)
+        mkdirSync(join(dir, 'connectors'), { recursive: true })
+        writeFileSync(
+          join(dir, 'connectors', `${connector}.ts`),
+          connector === 'sandbox' ? SANDBOX_CONNECTOR : TALLY_CONNECTOR,
+        )
+      }
+      return dir
+    }
+    const composed: Record<'none' | 'sandbox' | 'tally', PreparedWorker> = {
+      none: null as never,
+      sandbox: null as never,
+      tally: null as never,
+    }
+    for (const [label, connector] of [
+      ['none', null],
+      ['sandbox', 'sandbox'],
+      ['tally', 'tally'],
+    ] as const) {
+      const w = prepareWorker(composeDeps, composedFolder(`composed-${label}`, connector))
+      composed[label] = w
+      const out = withGeneratedConfig(
+        { packageDir: installed, settings: sample, tmpRoot: root, workerBundle: w.bundle },
+        (configPath) =>
+          sh(
+            wranglerBin,
+            [...deployArgs(manifest.version, manifest.commit, configPath, w.digest), '--dry-run'],
+            root,
+            wranglerEnv(),
+          ),
+      )
+      for (const needle of ['VERSION', 'COMMIT', 'BUNDLE', 'Total Upload'])
+        if (!out.includes(needle))
+          throw new ReleaseRefusal(
+            `the installed wrangler's deploy --dry-run of the composed Worker (${label}) did not report ${needle}: ${out.trim()}`,
+          )
+      if (w.connectors.join() !== (connector ?? ''))
+        throw new ReleaseRefusal(`the composed Worker (${label}) holds connectors [${w.connectors.join(', ')}]`)
+      log(`composed deploy (${label}): ${workerLine(w, null)}; the installed wrangler's --dry-run accepts it`)
+    }
     const sampleWorkflows = withGeneratedConfig(
       { packageDir: installed, settings: sample, tmpRoot: root },
       (configPath) =>
@@ -436,10 +535,10 @@ export async function checkRelease(
       ['install', '--prefer-offline', '--no-audit', '--no-fund', '--no-progress', serverTarball, clientTarball],
       templateInstall,
     )
-    const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'worker.js')
+    const templateMain = join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'worker', 'core.js')
     if (!existsSync(templateMain))
       throw new ReleaseRefusal(
-        `the template's main (node_modules/@vibase/server-d1/worker/worker.js) does not resolve after the install`,
+        `the template's main (node_modules/@vibase/server-d1/worker/core.js) does not resolve after the install`,
       )
     const installedBase = readFileSync(
       join(templateInstall, 'node_modules', '@vibase', 'server-d1', 'wrangler.base.jsonc'),
@@ -502,10 +601,11 @@ export async function checkRelease(
       port: 0,
       // Explicit module list: Better Auth's `import(variable)` defeats Miniflare's own module scan (workerd and wrangler accept it).
       modules: [
+        // [[CHN1068]] D6: the composed bundle (the core and the sandbox), as a deploy uploads it, not the core alone.
         {
           type: 'ESModule',
           path: join(workerDir, 'worker.js'),
-          contents: readFileSync(join(workerDir, 'worker.js'), 'utf8'),
+          contents: readFileSync(composed.sandbox.bundle, 'utf8'),
         },
         // [[CORE543]] P7: the schema module a deploy stages beside the Worker, as a Text module under the exact name the built Worker imports (the empty declaration `redeploy` attaches with no file).
         { type: 'Text', path: join(workerDir, 'vibase.schema.json'), contents: EMPTY_SCHEMA_FILE },

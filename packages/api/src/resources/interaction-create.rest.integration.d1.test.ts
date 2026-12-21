@@ -204,10 +204,11 @@ describe('input refusals (D2, D3, D5)', () => {
 
   it('every accepted kind is accepted; message and reaction are refused', async () => {
     for (const kind of ACCEPTED) expect((await ok({ kind })).kind).toBe(kind)
-    for (const kind of ['message', 'reaction']) await refused({ kind })
+    for (const kind of ['message', 'reaction', 'form_submission']) await refused({ kind })
   })
 
-  it('the accepted kinds are exactly the ones the database CHECK admits on a logged row', async () => {
+  // [[API1087]] D29: form_submission is the one kind the database admits on a logged row (the CHECK is not widened) and the operation refuses.
+  it('the accepted kinds are exactly the ones the database CHECK admits on a logged row, bar the capture-only form_submission', async () => {
     const admitted: string[] = []
     const accepted: string[] = []
     for (const kind of INTERACTION_KINDS) {
@@ -226,7 +227,24 @@ describe('input refusals (D2, D3, D5)', () => {
       }
       if ((await log({ kind })).status === 201) accepted.push(kind)
     }
-    expect(accepted).toEqual(admitted)
+    expect(admitted.filter((kind) => !accepted.includes(kind))).toEqual(['form_submission'])
+    expect(accepted.filter((kind) => !admitted.includes(kind))).toEqual([])
+  })
+
+  it('interactions.list takes kind=form_submission as a filter and returns only those rows', async () => {
+    const at = '2026-11-05T09:30:00.000Z'
+    // The database admits the kind on a logged row (D29: the CHECK is not widened), so the filter can be proved without a capture.
+    await k.d1
+      .prepare(
+        `INSERT INTO interactions (id, kind, channel, direction, occurred_at, origin, created_by, created_at, updated_at)
+         VALUES (?, 'form_submission', 'form', 'inbound', ?, 'logged', ?, ?, ?)`,
+      )
+      .bind(crypto.randomUUID(), at, k.owner.id, at, at)
+      .run()
+    await ok({ kind: 'call' })
+    const r = await k.call(k.owner, 'GET', '/api/v1/interactions?kind=form_submission')
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body.data.map((row: { kind: string }) => row.kind)).toEqual(['form_submission'])
   })
 
   it('every channel is accepted; an unknown channel, direction or role is refused', async () => {

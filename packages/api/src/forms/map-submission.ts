@@ -76,16 +76,22 @@ export function formSubmitter(
   return { kind: chosen.kind, value, ...(name ? { name } : {}) }
 }
 
+/** One paragraph per answer, in order: the label in bold, then its text. */
+export function answerParagraphs(fields: readonly FormAnswer[]): Root['children'] {
+  return fields.map((f) => paragraph(f.name, asText(f.value)))
+}
+
+const paragraph = (label: string, text: string) => ({
+  type: 'paragraph' as const,
+  children: [
+    { type: 'strong' as const, children: [{ type: 'text' as const, value: `${label}:` }] },
+    { type: 'text' as const, value: ` ${text}` },
+  ],
+})
+
 /** The submission's body as markdown: one paragraph per answer, then the consent section when the form has a consent text (D13, D15). */
 function bodyOf(input: FormSubmissionInput): Root {
-  const paragraph = (label: string, text: string) => ({
-    type: 'paragraph' as const,
-    children: [
-      { type: 'strong' as const, children: [{ type: 'text' as const, value: `${label}:` }] },
-      { type: 'text' as const, value: ` ${text}` },
-    ],
-  })
-  const children: Root['children'] = input.fields.map((f) => paragraph(f.name, asText(f.value)))
+  const children: Root['children'] = answerParagraphs(input.fields)
   if (input.form.consent_text !== null) {
     children.push(paragraph('Consent given', input.consent_given ? 'yes' : 'no'))
     children.push({
@@ -134,6 +140,65 @@ export function mapFormSubmission(input: FormSubmissionInput, submitter: FormSub
       provider_thread_id: `${submitter.kind}:${submitter.value}`,
       occurred_at: input.received_at,
       subject: input.form.name,
+      participants: [
+        {
+          kind: submitter.kind,
+          value: submitter.value,
+          ...(submitter.name ? { name: submitter.name } : {}),
+          role: 'from',
+        },
+      ],
+      sent_by_connection: false,
+      attachments: [],
+    },
+    raw: { ext: 'json', content_type: 'application/json', size: bytes.byteLength, open: async () => bytes },
+  }
+}
+
+/** What a webhook capture ([[API1097]], [[API1087]] D20, D25) takes of one receipt: the answers are already checked against D27's caps. */
+export interface CapturedSubmissionInput {
+  /** The form's name as stored: the message's subject unless the caller gave one. */
+  subject: string
+  fields: readonly FormAnswer[]
+  submitter: FormSubmitter
+  /** ISO instant the submission happened. */
+  occurred_at: string
+  /** The message's external id: fresh for each capture attempt of a call, so its content keys are its own (1097.3). */
+  external_id: string
+  /** The receipt's id: the provider message id, so `(form_id, provider_message_id)` stays unique. */
+  receipt_id: string
+}
+
+/** D25: `original.json` is `{ fields: [{ name, value }] }` and nothing else. */
+export const capturedOriginal = (fields: readonly FormAnswer[]) => ({
+  fields: fields.map((f) => ({ name: f.name, value: f.value })),
+})
+
+/** The captured submission as a channel-port message: the body rendered as `/f` renders it, the original the normalized answers (D25). */
+export function mapCapturedSubmission(input: CapturedSubmissionInput): ChannelMessage {
+  const formatted: Root = { type: 'root', children: answerParagraphs(input.fields) }
+  const { submitter } = input
+  const message: VibaseMessage = {
+    id: `form:webhook:${input.external_id}`,
+    threadId: `form:webhook:${submitter.kind}:${submitter.value}`,
+    text: toPlainText(formatted),
+    formatted,
+    metadata: { dateSent: new Date(input.occurred_at), edited: false },
+    attachments: [],
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(capturedOriginal(input.fields)))
+  return {
+    message,
+    facts: {
+      channel: 'form',
+      kind: 'message',
+      external_id: input.external_id,
+      in_reply_to: null,
+      thread_hints: [],
+      provider_message_id: input.receipt_id,
+      provider_thread_id: `${submitter.kind}:${submitter.value}`,
+      occurred_at: input.occurred_at,
+      subject: input.subject,
       participants: [
         {
           kind: submitter.kind,

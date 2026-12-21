@@ -175,12 +175,22 @@ export function planAutomation(
     columnAbsent?: boolean
   },
 ): Plan {
+  // [[API1094]] D18: naming an endpoint is subscribing to it: the condition is the names, beside the automation's own `where` (which may not name `endpoint`).
+  const endpoints = unique((o.declared.inbound ?? []).map((e) => e.name)).sort()
+  const where: Conditions | undefined =
+    endpoints.length > 0
+      ? {
+          ...o.declared.where,
+          endpoint: [endpoints.length === 1 ? `eq.${endpoints[0]}` : `in.(${endpoints.join(',')})`],
+        }
+      : o.declared.where
   const declared: AutomationDeclaration = {
     name: o.declared.name,
     on: unique(o.declared.on),
     scopes: unique(o.declared.scopes).sort(),
-    ...(o.declared.where ? { where: o.declared.where } : {}),
+    ...(where ? { where } : {}),
     ...(o.declared.becomes ? { becomes: o.declared.becomes } : {}),
+    ...(o.declared.inbound ? { inbound: o.declared.inbound } : {}),
   }
   const secret = keySecretOf(declared.name)
   const url = subscriptionUrl(declared.name)

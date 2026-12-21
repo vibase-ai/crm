@@ -1,6 +1,5 @@
 import { sql, type Expression } from 'kysely'
 import { z } from 'zod'
-import { CONNECTION_PROVIDERS } from '../vocabularies.js'
 import type { QueryContext } from '@vibase/storage'
 import { definePreparedResource, type DerivedDecl } from '../storage/definition.js'
 import { withColumnSorts } from '../storage/sorts.js'
@@ -10,7 +9,11 @@ import { CALENDAR_STREAM, MAIL_STREAM } from '../sync/streams.js'
 
 export type ConnectionRecord = {
   id: string
-  provider: 'google'
+  provider: string
+  /** [[CHN1069]] D20: the installed connector that owns the connection; null for a built-in (Google) one. */
+  connector: string | null
+  /** [[CHN1069]] D20: what the connection can do. A read always has it; null only in an event of a built-in connection (stored NULL, derived on read). */
+  capabilities: string[] | null
   account_id: string
   identity_id: string
   owner_id: string
@@ -39,11 +42,11 @@ export type ConnectionRecord = {
 /** [[CHN983]] D4, D5: what each calendar setting does, said once: the record schema, `connections.update`'s body and the schema catalog (`schema.get`) use them. */
 export const CALENDAR_SETTING_DESCRIPTIONS = {
   capture_private_events:
-    'Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.',
+    'Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
   capture_internal_events:
-    'Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.',
+    'Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
   capture_events_without_contact:
-    'Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.',
+    'Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
 } as const
 
 /** [[CHN983]] D16: the meaning of the two derived calendar fields, said once. */
@@ -51,6 +54,17 @@ export const CALENDAR_LAST_SYNCED_DESCRIPTION =
   'When Google Calendar was last brought up to date; null until a calendar sync has finished. Derived, read-only.'
 export const CALENDAR_LAST_ERROR_DESCRIPTION =
   'A short code for the last Google Calendar sync failure; null when the last run was fine or none ran. Derived, read-only.'
+
+/** [[CHN1069]] D20: what `connector` and `capabilities` mean, said once: the record schema and the schema catalog (`schema.get`) both use them. */
+export const CONNECTOR_DESCRIPTION =
+  'The installed connector that owns the connection (its id, as `schema.get` lists under connectors); null for a built-in Google connection.'
+export const CAPABILITIES_DESCRIPTION =
+  'What the connection can do: capture (its mail is read into Vibase), send (mail goes out through it), bulk_send, delivery_events. For a connector connection, the capabilities chosen at connect; for a Google connection, derived from its grants: capture, and send when both send grants are held.'
+/** The send grants of a Google connection ([[CHN1069]] D20): the same pair `messages.send` requires of the connection. */
+const GOOGLE_SEND_GRANTS = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
+] as const
 
 /** The meaning of `disconnected_at`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[CHN857]] D4). */
 export const DISCONNECTED_AT_DESCRIPTION =
@@ -62,7 +76,11 @@ export const SYNCING_DESCRIPTION =
 
 const record = z.object({
   id: z.uuid(),
-  provider: z.enum(CONNECTION_PROVIDERS).describe('The provider of the account; google only for now.'),
+  provider: z
+    .string()
+    .describe('The provider of the account: google, or the provider id of the connector that connected it.'),
+  connector: z.string().nullable().describe(CONNECTOR_DESCRIPTION),
+  capabilities: z.array(z.string()).nullable().describe(CAPABILITIES_DESCRIPTION),
   account_id: z
     .string()
     .describe("The provider's stable id for the account (Google's `sub`). Not the address: an address can change."),
@@ -146,6 +164,16 @@ const syncing = (_qc: QueryContext, parent: (column: string) => Expression<unkno
           and (s.last_error_at is null or s.sync_requested_at > s.last_error_at))))`
 }
 
+/** [[CHN1069]] D20: the stored array for a connector's connection; for a built-in one, `capture` and, with both send grants, `send`. The value is JSON text, as the column is stored. */
+const capabilitiesOnRead = (_qc: QueryContext, parent: (column: string) => Expression<unknown>): Expression<unknown> =>
+  sql`coalesce(${parent('capabilities')}, case when ${parent('connector')} is null then
+    case when ${sql.join(
+      GOOGLE_SEND_GRANTS.map(
+        (grant) => sql`exists (select 1 from json_each(${parent('granted_scopes')}) where value = ${grant})`,
+      ),
+      sql` and `,
+    )} then '["capture","send"]' else '["capture"]' end end)`
+
 const derived = {
   last_synced_at: { kind: 'timestamp', expression: fromMachinery(MAIL_STREAM, 'last_synced_at') },
   last_error_code: { kind: 'text', expression: fromMachinery(MAIL_STREAM, 'last_error_code') },
@@ -157,8 +185,8 @@ const derived = {
 } as const satisfies Record<string, DerivedDecl>
 
 /**
- * Connections ([[CHN5]] D3, D20, D42): a grant to one Google account, read and disconnect only. There is no create or update route: a connection
- * comes into being in the OAuth callback's unit (`connect.ts`), the only writer besides the sync engine's status changes. Delete soft-deletes it
+ * Connections ([[CHN5]] D3, D20, D42): a grant to one Google account or one connector's account, read and disconnect only. There is no generated create or update route: a connection
+ * comes into being in the OAuth callback's unit (`connect.ts`) or in `connections.create`'s (`create.ts`, [[CHN1069]]), the only writers besides the sync engine's status changes. Delete soft-deletes it
  * and removes its three machinery rows in the same unit (D26). Its credentials are in the control database and go once that unit has committed
  * (`withDeleteCleanup`, [[CORE758]] D10): a secret has no history worth keeping. Captured messages and sources stay (D27).
  * D1 only (D29): on another engine every operation answers `501 not_implemented`.
@@ -184,6 +212,7 @@ export const connections = withColumnFilters(
           'Disconnect a mailbox: capture stops and its sign-in is forgotten; everything captured stays. To remove the mail too, use connections.purge.',
       },
       derived,
+      readAs: { capabilities: capabilitiesOnRead },
       embed: {
         capture_labels: {
           table: 'connection_capture_labels',

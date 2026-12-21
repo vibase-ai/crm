@@ -6,7 +6,7 @@ import { CONTROL_MIGRATIONS_DIR, applyControlMigrations, openLocalD1, type Local
 
 // [[CORE259]] D4, D13: control 0001 (and [[API1032]]'s 0002 after it) applied to an EMPTY D1 under its own tracker; it holds the auth tables and the control marker and nothing of the CRM.
 const ORG = '0190b2c4-0000-7000-8000-00000000a001'
-const APPLIED = ['0001_genesis.sql', '0002_webhook_conditions.sql']
+const APPLIED = ['0001_genesis.sql', '0002_webhook_conditions.sql', '0003_inbound_endpoint_secrets.sql']
 let local: LocalD1
 let control: D1Like
 beforeAll(async () => {
@@ -58,7 +58,8 @@ describe('control genesis on an empty database', () => {
     expect(names).toContain('api_keys')
     expect(names).toContain('connector_settings')
     expect(names).toContain('connection_credentials')
-    expect(names).toHaveLength(24)
+    expect(names).toContain('inbound_endpoint_secrets')
+    expect(names).toHaveLength(25)
     for (const crmTable of ['deployment', 'organizations', 'principals', 'events'])
       expect(names).not.toContain(crmTable)
   })
@@ -86,10 +87,11 @@ describe('control genesis on an empty database', () => {
     }
     const triggers = ((await control.prepare("select name from sqlite_master where type = 'trigger'").all()).results ??
       []) as unknown[]
-    // control_audit's two append-only triggers (0002, CORE245 P5) and webhook_secrets' (0004, CORE327 P1) are the only ones, and name no other database.
+    // control_audit's two append-only triggers (0002, CORE245 P5) webhook_secrets' (0004, CORE327 P1) and inbound_endpoint_secrets' (0003, API1095) are the only ones, and name no other database.
     expect(triggers.map((t) => (t as { name: string }).name).sort()).toEqual([
       'control_audit_no_delete',
       'control_audit_no_update',
+      'inbound_endpoint_secrets_append_only',
       'webhook_secrets_append_only',
     ])
   })

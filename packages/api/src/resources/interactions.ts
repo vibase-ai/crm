@@ -22,7 +22,9 @@ export const PARTICIPANTS_MAX = 50
 
 /** `interactions.create` ([[CORE135]] D5 to D8): a logged touch. `summary` is the only text on the row. */
 const create = z.strictObject({
-  kind: z.enum(LOGGABLE_INTERACTION_KINDS).describe('What happened. A message or reaction cannot be logged.'),
+  kind: z
+    .enum(LOGGABLE_INTERACTION_KINDS)
+    .describe('What happened. A message, reaction or form submission cannot be logged.'),
   channel: z.enum(CHANNELS).describe('Where it happened.'),
   direction: direction.describe('outbound: we initiated it; inbound: they did.'),
   occurred_at: z.iso

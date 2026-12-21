@@ -11,6 +11,7 @@ import type {
   Propose,
 } from '@vibase/sdk'
 import type { WorkflowEvent } from 'cloudflare:workers'
+import type { InboundEntry } from './inbound.js'
 
 /** The slice of a Cloudflare Workflow binding the router uses (`Workflow<unknown>` satisfies it). */
 export interface WorkflowBinding {
@@ -28,6 +29,16 @@ export interface AutomationEnv {
 
 /** What `client(env)` reads. */
 export type ClientEnv = Pick<AutomationEnv, 'VIBASE_URL'>
+
+/** [[API1087]] D24: what `on` holds: event types, or `inbound()` entries, never both. */
+export type OnList<M> = readonly (keyof M & string)[] | readonly InboundEntry[]
+
+/** The event types an `on` stands for: itself, or the one event an inbound endpoint's delivery is. */
+export type EventTypesOf<On> = On extends readonly InboundEntry[]
+  ? readonly ['inbound_webhook.received']
+  : On extends readonly string[]
+    ? On
+    : never
 
 /** The events of the types `on` names: a union told apart by `type`. */
 export type EventsOn<M, On extends readonly string[]> = M[Extract<On[number], keyof M>]
@@ -106,6 +117,17 @@ export type RequireEventsRead<Scopes extends readonly string[]> = 'events:read' 
   ? unknown
   : { scopes: Scopes & MissingEventsRead }
 
+/** [[API1087]] D24: what an inbound automation's scopes are missing; the key is the message the compiler prints. */
+export interface MissingInboundRead {
+  readonly 'scopes must include inbound_webhooks:read: an inbound automation reads the delivery': never
+}
+/** The check on `scopes` of an automation whose `on` holds `inbound()` entries: the list itself when it holds `inbound_webhooks:read`, a type no list satisfies otherwise. Nothing for event types. */
+export type RequireInboundRead<On, Scopes extends readonly string[]> = On extends readonly InboundEntry[]
+  ? 'inbound_webhooks:read' extends Scopes[number]
+    ? unknown
+    : { scopes: Scopes & MissingInboundRead }
+  : unknown
+
 /** The server's closure of a declared list (`closeScopes`): `write` holds `request_approval`, `read` holds `read_metadata`. */
 export type Granted<S extends string> =
   | S
@@ -165,6 +187,8 @@ export interface AutomationDeclaration<
   readonly kind: 'vibase.automation'
   readonly version: 1
   readonly on: On
+  /** [[API1087]] D24: the endpoints an inbound automation starts on, as plain data; absent for an automation of event types. */
+  readonly inbound?: readonly InboundEntry[]
   readonly scopes: Scopes
   /** DX1035 D9a: the subscription's `where`, in the wire form (field to its condition strings); absent when the file declares none. */
   readonly where?: Readonly<Record<string, readonly string[]>>
@@ -179,10 +203,13 @@ export interface AutomationConfig<
   M,
   Ops extends OperationMap,
   L extends { [K in keyof L]: string },
-  On extends readonly (keyof M & string)[],
+  On extends OnList<M>,
   Scopes extends readonly string[],
 > {
-  /** The event types that start a run, each `<resource>.<action>`: at least one, none repeated. */
+  /**
+   * The event types that start a run, each `<resource>.<action>`: at least one, none repeated. Or `inbound()` entries (an inbound endpoint each): `run` then receives `inbound_webhook.received`, and `scopes`
+   * must include `inbound_webhooks:read`. Never both.
+   */
   on: On
   /** The scopes of the automation's agent, as the owner reads them in the file; DX992 grants exactly this list. */
   scopes: Scopes
@@ -190,9 +217,9 @@ export interface AutomationConfig<
    * DX1035 D9: the conditions the event record (after, or before for a delete) must meet, by the column filters of the list operation of each type in `on`
    * (`{ amount_minor: { gte: 10_000_000 } }`). The subscription holds them: Vibase sends only the events that meet them.
    */
-  where?: ConditionsOn<Ops, L, On>
+  where?: ConditionsOn<Ops, L, EventTypesOf<On>>
   /** DX1035 D9: the conditions on what the event changes to (`after`, with `before` failing them), same fields and forms as `where`. */
-  becomes?: ConditionsOn<Ops, L, On>
+  becomes?: ConditionsOn<Ops, L, EventTypesOf<On>>
   /** A workspace's event table from `vibase gen types` (`workspaceEvents`); the built-in events by default. */
   events?: EventTable<M, L>
   /** A workspace's operation table (`workspaceOperations`); the built-in operations by default. */

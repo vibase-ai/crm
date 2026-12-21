@@ -29,21 +29,21 @@ Read these first (they live in the separate knowledge repo, cloned at `knowledge
 
 | Repo | Path | Holds |
 |---|---|---|
-| `benocodes/crm` | this repo | code, issues, the project board |
+| `vibase-ai/crm` | this repo | code, issues, the project board |
 | `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | contributor skills, vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
 
 The delivery board is the GitHub project **crm** (project 3): https://github.com/users/benocodes/projects/3 (IDs and
 queries in the `board` skill, `knowledge/agent-skills/board/SKILL.md`).
 
 `knowledge/` is a nested git repo. Use `git -C knowledge ...` for it; a commit in one repo never
-touches the other. Specs, plans and skills land on `knowledge/`'s `main`; code lands through PRs on `benocodes/crm`.
+touches the other. Specs, plans and skills land on `knowledge/`'s `main`; code lands through PRs on `vibase-ai/crm`.
 A worktree's `knowledge/` is a link to the main checkout's clone, made by `pnpm install`
 (`scripts/link-knowledge.sh`). CI and outside clones have no knowledge repo: no build or test may read it.
 
 ## Workflow (skills)
 
 The lifecycle is issue-driven. Skills live in `knowledge/agent-skills/`; `.agents/skills` and `.claude/skills` are
-links to it. (The public skills for people who use an instance are `skills/` at this repo's root, installed with `npx skills add benocodes/crm`.)
+links to it. (The public skills for people who use an instance are `skills/` at this repo's root, installed with `npx skills add vibase-ai/crm`.)
 
 Every checkout reads that one working copy, so a saved edit is live for all sessions at once. A skill change that
 is true of `main` today may be made and committed at once. One that describes unmerged code is not made yet: write
@@ -197,7 +197,7 @@ scripts.
   release commands `vibase-server upgrade` and `setup` with the same guards;
 - create its resources under the `vb-` naming (databases `vb-crm-smoked1` and `vb-control-smoked1`, the Worker
   `vb-smoked1`, the shared automations Worker `vb-automations-smoked1` (create, deploy, delete; `vb-smoked1` is bound
-  to it), and its queues, workflows and buckets named `vb-<kind>-smoked1`), apply the control-plane
+  to it), and its queues, workflows and buckets named `vb-<kind>-smoked1`, including the Workflows an installed connector declares, `vb-<connector>-<key>-smoked1`, [[CHN1072]]), apply the control-plane
   migrations to them, and move `smoked1` onto them (the rename and the Better Auth cutover, [[OPS250]]);
 - drop and recreate its own `vb-` databases to reinstall it from scratch;
 - set Worker secrets on whichever Worker serves it (`wrangler secret put --env smoked1`, or the guarded setup
@@ -239,7 +239,7 @@ never commits, copies or sends the file. (User ruling: 2026-11-03.)
 
 ## Spec IDs
 
-`<AREA><n>` where `n` is the **issue number in `benocodes/crm`** that spawned the spec. Areas:
+`<AREA><n>` where `n` is the **issue number in `vibase-ai/crm`** that spawned the spec. Areas:
 
 | Code | Area |
 |---|---|
@@ -375,7 +375,7 @@ Carried over from the predecessor product, where each cost real time. Add new on
    identity bookkeeping, channel machinery tables, the `bootstrap` script, the
    execution lease columns, the D1 full-text search indexes,
    the CRM reference tables (`identity_kinds` and the vocabularies of [[CORE773]] D7 and [[CORE135]] D16), and the
-   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `api_keys`, `connector_settings`, `connection_credentials`).
+   control-plane database `CONTROL_DB` (`auth_*`, `control_deployment`, `invitations`, `control_audit`, the four `webhook_*` tables, `inbound_endpoint_secrets`, `api_keys`, `connector_settings`, `connection_credentials`).
    The exact tables and columns, who may write each and the deciding spec are the table in `api-routes`
    ("Writes that emit no event"); read it before writing to any of them. No operation reaches
    `CONTROL_DB` itself; it may call a port that composition builds from the control store (the Gmail settings

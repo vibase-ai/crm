@@ -42,6 +42,7 @@ const VOCABULARIES = [
       'connection_request',
       'dm',
       'follow',
+      'form_submission',
       'meeting',
       'message',
       'reaction',

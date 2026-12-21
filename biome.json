@@ -16,6 +16,7 @@
       "!.changeset/*.md",
       "!**/*.md",
       "!packages/release/template/vibase.schema.json",
+      "!packages/connector-tally/test/fixtures",
       "!packages/db/src/generated",
       "!packages/sdk/src/generated",
       "!packages/sdk/src/generate/fixtures/workspace",

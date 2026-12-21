@@ -1,7 +1,7 @@
 // Test-only: never import from non-test code. The harness of the deploy-agent suites ([[AGT1043]]): the D1 engine as the CRM database, a migrated control database beside it holding both the API-key store and the
 // webhook store, the real REST app with the composed API-key authenticator, an owner (a user with explicit token scopes), and raw readers of both databases.
 import { uuidv7 } from '@vibase/storage'
-import { apiKeyStore, openControlDb, webhookStore, type D1Like } from '@vibase/storage-d1'
+import { apiKeyStore, inboundSecretStore, openControlDb, webhookStore, type D1Like } from '@vibase/storage-d1'
 import { clearD1, openLocalD1, type LocalD1 } from '@vibase/storage-d1/test'
 import { createApiKeyAuthenticator } from '../auth/api-key-control.js'
 import type { Principal } from '../auth/types.js'
@@ -63,7 +63,12 @@ export async function openDeployKit(): Promise<DeployKit> {
   const control = local.bindings.control!
   const keys = apiKeyStore(openControlDb(control))
   const hooks = webhookStore(openControlDb(control))
-  const runtime: WebhooksRuntime = { key: { bytes: KEY_BYTES, version: 3 }, allowInsecureUrls: false, port: hooks }
+  const runtime: WebhooksRuntime = {
+    key: { bytes: KEY_BYTES, version: 3 },
+    allowInsecureUrls: false,
+    port: hooks,
+    inboundSecrets: inboundSecretStore(openControlDb(control)),
+  }
   const registry = createVibaseRegistry({ apiKeys: keys, webhooks: runtime } as never)
   const kit = {} as DeployKit
   const build = () =>
@@ -147,7 +152,16 @@ export async function openDeployKit(): Promise<DeployKit> {
       ])
       return id
     },
-    async seedDeploy(storedScopes: string[] = ['agents:read', 'agents:write', 'webhooks:read', 'webhooks:write']) {
+    async seedDeploy(
+      storedScopes: string[] = [
+        'agents:read',
+        'agents:write',
+        'webhooks:read',
+        'webhooks:write',
+        'inbound_endpoints:read',
+        'inbound_endpoints:write',
+      ],
+    ) {
       const id = uuidv7()
       await e.d1!.batch([
         e.d1!.prepare('INSERT INTO principals (id, kind, created_at) VALUES (?, ?, ?)').bind(id, 'agent', AT),

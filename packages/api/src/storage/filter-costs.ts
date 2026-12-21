@@ -26,6 +26,9 @@ const partial = (index: string, shape: string, where: string) =>
   `only the partial index ${index} ${shape} WHERE ${where} has this column, and a bare eq does not imply that condition, so eq reads the organisation's live rows; the D12 remedy is a (column, id) index`
 const MEETINGS =
   "no index constrains this column (D12): eq reads the organisation's meetings, some tens of thousands after a long calendar backfill; start_at and booked_at, the ranges a caller asks by, are indexed"
+// [[API1091]]: receipts grow with a sender's traffic, so the filters a caller asks by are indexed (endpoint, endpoint_id, received_at, provider_event_id, message_id, each with id); the rest are not.
+const RECEIPTS =
+  "no index constrains this column (D12): eq reads the instance's receipts, which grow with the senders' traffic; endpoint, endpoint_id, received_at, provider_event_id and message_id, the filters a caller asks by, are indexed"
 const SMALL =
   'the table holds a handful of rows per workspace (D12) and no index constrains this column: eq reads them all'
 // [[CORE188]] D5: action_executions is read through `operation IN (the readable operations)`, so the planner searches idx_action_executions_operation (operation, id) once
@@ -100,6 +103,7 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
       'an (account_id, id) index',
     ),
   },
+  { list: 'connections', filter: 'connector', reason: SMALL },
   { list: 'connections', filter: 'identity_id', reason: SMALL },
   { list: 'connections', filter: 'status', reason: SMALL },
   { list: 'connections', filter: 'connected_at', reason: SMALL },
@@ -139,9 +143,29 @@ export const STATED_FILTER_COSTS: readonly StatedFilterCost[] = [
   { list: 'forms', filter: 'name_field', reason: SMALL },
   { list: 'forms', filter: 'consent_text', reason: SMALL },
   { list: 'forms', filter: 'challenge', reason: SMALL },
+  { list: 'forms', filter: 'intake', reason: SMALL },
   { list: 'forms', filter: 'created_by', reason: SMALL },
   { list: 'forms', filter: 'created_at', reason: SMALL },
   { list: 'forms', filter: 'updated_at', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'name', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'scheme', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'signature_header', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'signature_encoding', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'signature_prefix', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'event_id_header', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'event_id_field', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'integration', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'previous_public_id_until', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'created_by', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'created_at', reason: SMALL },
+  { list: 'inbound_endpoints', filter: 'updated_at', reason: SMALL },
+  { list: 'inbound_webhooks', filter: 'verified', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'content_type', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'size_bytes', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'body_deleted_at', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'created_by', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'created_at', reason: RECEIPTS },
+  { list: 'inbound_webhooks', filter: 'updated_at', reason: RECEIPTS },
   { list: 'threads', filter: 'channel', reason: MAIL },
   { list: 'threads', filter: 'subject', reason: MAIL },
   { list: 'threads', filter: 'created_by', reason: MAIL },

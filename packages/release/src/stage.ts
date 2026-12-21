@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
+import { SANDBOX, TALLY, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { buildReleaseManifest, listFiles, type ReleaseManifest } from './manifest.js'
 
@@ -19,7 +20,7 @@ export interface StageInput {
   cliJs: string
   /** The bundled `vibase-server` program, shipped as `cli/server.js` of `@vibase/server-d1` ([[OPS240]] D21). */
   serverJs: string
-  /** The built Worker entry, copied to `worker/worker.js` (the source map and README of wrangler's outdir are not shipped). */
+  /** The built Worker entry, copied to `worker/core.js` (the source map and README of wrangler's outdir are not shipped). */
   workerEntry: string
   /** the schema file's JSON Schema ([[CORE542]] D26), copied to `worker/vibase.schema.schema.json` beside the Worker. */
   schemaFileJson: string
@@ -72,7 +73,7 @@ export function readRuntimeDependencies(serverD1PackageJson: string): Record<str
 
 const ENGINES = { node: '>=22' }
 const PUBLISH_CONFIG = { access: 'public' }
-const REPO_URL = 'https://github.com/benocodes/crm'
+const REPO_URL = 'https://github.com/vibase-ai/crm'
 
 /** The links npm shows on a package page; `dir` is the package's folder under `packages/`. */
 function packageLinks(dir: string) {
@@ -100,7 +101,7 @@ export function clientPackageJson(version: string): Record<string, unknown> {
 
 /** The stable paths of the server package ([[OPS210]] D23 (a)): a change to one is a breaking change. */
 export const SERVER_EXPORTS: Record<string, string> = {
-  './worker': './worker/worker.js',
+  './core': './worker/core.js',
   './wrangler.base.jsonc': './wrangler.base.jsonc',
   './release.json': './release.json',
   './migrations/*': './migrations/*',
@@ -175,7 +176,7 @@ export function stageClient(i: StageInput): void {
 export function stageServer(i: StageInput): ReleaseManifest {
   const out = i.outDir
   copyInto(join(out, 'cli', 'server.js'), i.serverJs)
-  copyInto(join(out, 'worker', 'worker.js'), i.workerEntry)
+  copyInto(join(out, 'worker', 'core.js'), i.workerEntry)
   copyInto(join(out, 'worker', 'vibase.schema.schema.json'), i.schemaFileJson)
   for (const f of readdirSync(i.assetsUiDir)) copyInto(join(out, 'assets', 'assets', 'ui', f), join(i.assetsUiDir, f))
   for (const f of readdirSync(i.assetsAppDir))
@@ -189,7 +190,7 @@ export function stageServer(i: StageInput): ReleaseManifest {
   for (const f of readdirSync(i.controlMigrationsDir).filter((n) => n.endsWith('.sql')))
     copyInto(join(out, 'control-migrations', f), join(i.controlMigrationsDir, f))
   const base = deriveBaseConfig(i.baseConfigText, {
-    main: 'worker/worker.js',
+    main: 'worker/core.js',
     assetsDirectory: 'assets',
     migrationsDir: 'migrations',
     controlMigrationsDir: 'control-migrations',
@@ -288,6 +289,106 @@ export function stageAutomation(i: AutomationStageInput): void {
   writeFileSync(join(out, 'README.md'), i.automationReadme)
   writeFileSync(join(out, 'package.json'), `${JSON.stringify(automationPackageJson(i.version), null, 2)}\n`)
 }
+
+/** The published paths of `@vibase/connector` ([[CHN1066]] D4): the one entry and the manifest, as the automation package's. */
+export const CONNECTOR_EXPORTS: Record<string, unknown> = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+  './package.json': './package.json',
+}
+
+/** The published `package.json` of `@vibase/connector` ([[CHN1066]] D4): ESM only, no side effects, no bin and no dependency of any kind (the kit imports nothing). */
+export function connectorPackageJson(version: string): Record<string, unknown> {
+  return {
+    name: '@vibase/connector',
+    version,
+    description:
+      'Write a Vibase connector: defineProvider, defineConnector, the contract types, the host interface and the claim matcher.',
+    license: 'MIT',
+    ...packageLinks('connector'),
+    type: 'module',
+    sideEffects: false,
+    engines: ENGINES,
+    publishConfig: PUBLISH_CONFIG,
+    exports: CONNECTOR_EXPORTS,
+  }
+}
+
+export interface ConnectorStageInput {
+  outDir: string
+  version: string
+  license: string
+  connectorReadme: string
+  /** The built `dist/` directory (`buildConnector`'s `<outDir>/dist`), copied to `dist/`. */
+  connectorDistDir: string
+}
+
+/** `@vibase/connector`: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1066]] D4). */
+export function stageConnector(i: ConnectorStageInput): void {
+  const out = i.outDir
+  for (const f of listFiles(i.connectorDistDir)) copyInto(join(out, 'dist', f), join(i.connectorDistDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.connectorReadme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(connectorPackageJson(i.version), null, 2)}\n`)
+}
+
+/** The published paths of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34): the one entry and the manifest, as the kit's. */
+export const SANDBOX_EXPORTS: Record<string, unknown> = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+  './package.json': './package.json',
+}
+
+/** The published `package.json` of an installable connector package ([[CHN1071]] D4, D6; [[API1099]] D34): ESM only, no side effects, no bin, and one dependency: the kit at the release's own version (the deploy refuses a kit at another). */
+export function installableConnectorJson(c: InstallableConnector, version: string): Record<string, unknown> {
+  return {
+    name: c.name,
+    version,
+    description: c.description,
+    license: 'MIT',
+    ...packageLinks(c.dir),
+    type: 'module',
+    sideEffects: false,
+    engines: ENGINES,
+    publishConfig: PUBLISH_CONFIG,
+    dependencies: { '@vibase/connector': version },
+    exports: SANDBOX_EXPORTS,
+  }
+}
+export const sandboxPackageJson = (version: string): Record<string, unknown> =>
+  installableConnectorJson(SANDBOX, version)
+export const tallyPackageJson = (version: string): Record<string, unknown> => installableConnectorJson(TALLY, version)
+
+export interface SandboxStageInput {
+  outDir: string
+  version: string
+  license: string
+  sandboxReadme: string
+  /** The built `dist/` directory (`buildSandbox`'s `<outDir>/dist`), copied to `dist/`. */
+  sandboxDistDir: string
+}
+export interface TallyStageInput {
+  outDir: string
+  version: string
+  license: string
+  tallyReadme: string
+  /** The built `dist/` directory (`buildTally`'s `<outDir>/dist`), copied to `dist/`. */
+  tallyDistDir: string
+}
+
+/** An installable connector package: `LICENSE`, `README.md`, the generated `package.json` and the built `dist/` ([[CHN1071]] D4, D6; [[API1099]] D34). */
+export function stageInstallableConnector(
+  c: InstallableConnector,
+  i: { outDir: string; version: string; license: string; readme: string; distDir: string },
+): void {
+  const out = i.outDir
+  for (const f of listFiles(i.distDir)) copyInto(join(out, 'dist', f), join(i.distDir, f))
+  writeFileSync(join(out, 'LICENSE'), i.license)
+  writeFileSync(join(out, 'README.md'), i.readme)
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify(installableConnectorJson(c, i.version), null, 2)}\n`)
+}
+export const stageSandbox = (i: SandboxStageInput): void =>
+  stageInstallableConnector(SANDBOX, { ...i, readme: i.sandboxReadme, distDir: i.sandboxDistDir })
+export const stageTally = (i: TallyStageInput): void =>
+  stageInstallableConnector(TALLY, { ...i, readme: i.tallyReadme, distDir: i.tallyDistDir })
 
 export interface SdkStageInput {
   outDir: string

@@ -35,6 +35,7 @@ export const sections = [
       { label: 'Gmail', slug: 'guides/gmail' },
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
       { label: 'Website forms', slug: 'guides/forms' },
+      { label: 'The sandbox', slug: 'guides/sandbox' },
     ],
   },
   {
@@ -46,6 +47,7 @@ export const sections = [
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
       { label: 'Write an automation', slug: 'guides/write-an-automation' },
+      { label: 'Write a connector', slug: 'guides/write-a-connector' },
     ],
   },
   {
@@ -56,10 +58,16 @@ export const sections = [
   {
     label: 'Deploy',
     items: [
-      { label: 'Deploy Vibase', slug: 'deployment/self-hosting' },
       { label: 'Install with the Deploy to Cloudflare button', slug: 'deployment/deploy-button' },
       { label: 'Claim your instance', slug: 'deployment/claim' },
+    ],
+  },
+  {
+    label: 'Advanced: deploy without git',
+    items: [
+      { label: 'Deploy with the CLI', slug: 'deployment/self-hosting' },
       { label: 'Upgrade, redeploy and roll back', slug: 'deployment/upgrade' },
+      { label: 'Attach an existing instance', slug: 'deployment/attach' },
     ],
   },
   {
@@ -69,7 +77,6 @@ export const sections = [
       { label: 'Google sign-in', slug: 'deployment/sign-in-and-email' },
       { label: 'Send invitations and password resets by email', slug: 'deployment/transactional-email' },
       { label: 'Recover the owner', slug: 'deployment/recover-owner' },
-      { label: 'Attach an existing instance', slug: 'deployment/attach' },
       { label: 'Set up without init, or in CI', slug: 'deployment/manual-setup' },
       { label: 'Install from a release tarball', slug: 'deployment/release-tarball' },
       { label: 'Use Clerk instead of Better Auth', slug: 'deployment/clerk' },

@@ -145,7 +145,9 @@ async function agentAccount() {
 }
 
 /** An agent of the organisation in the CRM (AGT701 D13): `agents create`'s shape, no credential. */
-async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 'has_account' | 'reserved' = 'plain') {
+async function seedCrmAgent(
+  kind: 'plain' | 'form' | 'endpoint' | 'delegated' | 'disabled' | 'has_account' | 'reserved' = 'plain',
+) {
   const id = uuidv7(NOW)
   await seedAgent(w.d1, { id, createdBy: bootUser, scopes: ['contacts:read'] })
   if (kind === 'form')
@@ -154,6 +156,13 @@ async function seedCrmAgent(kind: 'plain' | 'form' | 'delegated' | 'disabled' | 
         `insert into forms (id, created_at, updated_at, created_by, name, public_id, enabled, email_field, name_field) values (?, ?, ?, ?, 'Site', 'frm_aaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 'email', 'name')`,
       )
       .bind(id, NOW.toISOString(), NOW.toISOString(), id)
+      .run()
+  if (kind === 'endpoint')
+    await w.d1
+      .prepare(
+        `insert into inbound_endpoints (id, created_at, updated_at, created_by, agent_id, name, public_id, scheme) values (?, ?, ?, ?, ?, 'hook', 'inb_aaaaaaaaaaaaaaaaaaaaaaaaaa', 'none')`,
+      )
+      .bind(id, NOW.toISOString(), NOW.toISOString(), id, id)
       .run()
   if (kind === 'delegated')
     await w.d1
@@ -381,6 +390,7 @@ describe('an agent invitation names an existing agent (AGT701 D13)', () => {
   const states: Array<[string, () => Promise<string>, number, string]> = [
     ['an unknown agent', async () => uuidv7(NOW), 404, 'not_found'],
     ['a form agent', () => seedCrmAgent('form'), 409, 'form_principal'],
+    ['an inbound endpoint agent (API1090 1090.5)', () => seedCrmAgent('endpoint'), 409, 'endpoint_principal'],
     ['a delegated agent', () => seedCrmAgent('delegated'), 409, 'delegated_agent'],
     ['a disabled agent', () => seedCrmAgent('disabled'), 409, 'agent_disabled'],
     ['the reserved deploy agent (AGT1043 D2)', () => seedCrmAgent('reserved'), 409, 'agent_reserved'],
@@ -440,6 +450,7 @@ describe('an agent invitation names an existing agent (AGT701 D13)', () => {
       'agent_has_account',
       'agent_reserved',
       'form_principal',
+      'endpoint_principal',
       'delegated_agent',
     ])
       expect(op.description).toContain(word)

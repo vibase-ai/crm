@@ -31,3 +31,25 @@ describe('the preview of meetings', () => {
     expect([view.erased, view.kept]).toEqual([['Meetings: 2'], ['Meetings: 1']])
   })
 })
+
+// [[API1097]] D28: the receipts whose bodies an erasure deletes are one clause of the "taken out" line.
+describe('the preview of received webhook bodies', () => {
+  const clearedLine = (cleared: Record<string, number>) => {
+    const view = buildPreviewView({
+      person: { contact_id: 'c', name: 'Ada', contacts: [], identities: [] },
+      team: [],
+      outside: [],
+      counts: { erase: {}, keep: {}, cleared },
+      blockers: { archived_references: [], connections: [] },
+      queued_ahead: { purges: 0, erasures: 0 },
+    } as unknown as ErasurePreview)
+    return view.cleared
+  }
+  it('says 2 in the plural, 1 in the singular, and nothing for 0', () => {
+    expect(clearedLine({ links: 1, receipt_bodies: 2 })).toBe(
+      'Taken out of what is kept: 1 link, 2 received webhook bodies deleted',
+    )
+    expect(clearedLine({ receipt_bodies: 1 })).toBe('Taken out of what is kept: 1 received webhook body deleted')
+    expect(clearedLine({ links: 1, receipt_bodies: 0 })).toBe('Taken out of what is kept: 1 link')
+  })
+})

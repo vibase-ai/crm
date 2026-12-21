@@ -615,7 +615,7 @@ describe('uniform answers and writes (D4, D18)', () => {
     const s = await seedForm()
     expect((await form(s, good)).status).toBe(202)
     expect(await e.rows('interactions')).toEqual([
-      expect.objectContaining({ channel: 'form', kind: 'message', direction: 'inbound', created_by: s.id }),
+      expect.objectContaining({ channel: 'form', kind: 'form_submission', direction: 'inbound', created_by: s.id }),
     ])
     const events = await e.rows('events')
     expect(events.length).toBeGreaterThan(0)
@@ -884,5 +884,44 @@ describe('Turnstile and limiter ports (D6, D7, P1-P3)', () => {
     const s = await seedForm()
     await form(s, good, { ip: null })
     expect(ipLimiter.keys).toEqual([`unknown:${s.publicId}`])
+  })
+})
+
+// ---- captured forms ([[API1092]] D31) -----------------------------------------------------------------------------
+
+describe('captured forms are not reachable through /f (D31)', () => {
+  /** A form with no browser intake, as the find-or-create leaves it: no public id, no identity field, challenge none. */
+  async function seedCaptured(name: string): Promise<string> {
+    n++
+    const id = `0190b2c4-0000-7000-8000-0000000d${String(n).padStart(4, '0')}`
+    await e.insert('principals', { id, kind: 'agent', created_at: SEED_AT })
+    await e.insert('agents', { id, name, scopes: [] })
+    await e.insert('forms', {
+      id,
+      name,
+      intake: 'none',
+      public_id: null,
+      enabled: true,
+      email_field: null,
+      phone_field: null,
+      name_field: null,
+      consent_text: null,
+      challenge: 'none',
+    })
+    return id
+  }
+
+  it('answers the uniform 404 for any path while a captured form exists, and a browser form still captures', async () => {
+    const capturedId = await seedCaptured('Demo request')
+    const browser = await seedForm()
+    // an id that is not a form's public id, the captured form's own id, and a well-formed id nobody holds
+    for (const publicId of [capturedId, 'frm_' + 'z'.repeat(26), 'null', '']) {
+      const r = await form({ id: 'x', publicId }, good)
+      expect([publicId, r.status]).toEqual([publicId, 404])
+    }
+    expect(await counts()).toEqual(EMPTY)
+    const ok = await form(browser, good)
+    expect(ok.status).toBe(202)
+    expect((await e.rows('messages')).length).toBe(1)
   })
 })

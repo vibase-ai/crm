@@ -166,6 +166,7 @@ export async function clearD1(d1: D1Like): Promise<void> {
   for (const t of [...tables]) if (virtual.some((v) => t.startsWith(`${v}_`))) tables.delete(t)
   // The webhook tables and `api_keys` are in this list for the CONTROL database, which this helper also empties (the CRM has none since 0020, [[CORE329]]); an absent table is skipped below.
   const order = [
+    'inbound_endpoint_secrets',
     'webhook_deliveries',
     'webhook_dispatch_state',
     'webhook_secrets',
@@ -184,6 +185,9 @@ export async function clearD1(d1: D1Like): Promise<void> {
     'message_sources',
     'thread_sources',
     'forms',
+    // a receipt names its endpoint and, once captured, a message ([[API1091]]); an inbound endpoint names its agent, which is deleted after it ([[API1090]])
+    'inbound_webhooks',
+    'inbound_endpoints',
     // the erasure tables: the children of `erasures` first ([[CORE875]])
     'erasure_objects',
     'erasures',

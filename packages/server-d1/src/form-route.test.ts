@@ -161,7 +161,7 @@ describe('the route in the composed Worker (D1, P1, P2)', () => {
     expect(await res.json()).toEqual({ status: 'received' })
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN)
     expect(await s.w.rows('select channel, direction, kind from interactions')).toEqual([
-      { channel: 'form', direction: 'inbound', kind: 'message' },
+      { channel: 'form', direction: 'inbound', kind: 'form_submission' },
     ])
     expect(s.siteverify).toHaveLength(1)
     expect(Object.fromEntries(s.siteverify[0]!)).toEqual({
@@ -266,8 +266,8 @@ describe('the gates come first (P1)', () => {
 })
 
 describe('the bindings, live from the real wrangler.jsonc (D7, P4)', () => {
-  it('the config declares both bindings, so the Miniflare below is the config own', () => {
-    expect(Object.keys(ratelimits).sort()).toEqual(['FORM_IP_LIMITER', 'FORM_LIMITER'])
+  it('the config declares the form bindings and the inbound one ([[API1096]]), so the Miniflare below is the config own', () => {
+    expect(Object.keys(ratelimits).sort()).toEqual(['FORM_IP_LIMITER', 'FORM_LIMITER', 'INBOUND_LIMITER'])
   })
 
   it('the 11th request in a window from one IP to one form answers 429 rate_limited with Retry-After: 60', async () => {

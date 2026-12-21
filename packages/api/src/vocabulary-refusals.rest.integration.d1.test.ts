@@ -24,7 +24,7 @@ const CHANNEL =
   'filter channel: Invalid option: expected one of "email"|"form"|"linkedin"|"x"|"github"|"discord"|"phone"|"video"|"in_person"'
 const KIND = 'filter kind: Invalid option: expected one of "message"|"reaction"'
 const INTERACTION_KIND =
-  'filter kind: Invalid option: expected one of "message"|"reaction"|"meeting"|"call"|"dm"|"follow"|"connection_request"|"connection_accepted"|"comment"'
+  'filter kind: Invalid option: expected one of "message"|"reaction"|"meeting"|"call"|"dm"|"follow"|"connection_request"|"connection_accepted"|"comment"|"form_submission"'
 
 describe('an unknown value in a list filter', () => {
   it.each([
