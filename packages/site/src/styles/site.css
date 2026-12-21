@@ -190,6 +190,48 @@ a {
   flex-wrap: wrap;
 }
 
+/* Home strips: four short sections under the hero, one idea each. */
+.strips {
+  display: grid;
+  gap: 0;
+  padding: 0 0 96px;
+}
+.strip {
+  padding: 40px 0;
+  border-top: 1px solid var(--line);
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.dot.blue { background: var(--blue); }
+.dot.red { background: var(--red); }
+.dot.yellow { background: var(--yellow); }
+.dot.ink { background: var(--fg); }
+.strip h2 {
+  font-size: clamp(1.5rem, 3.5vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+.strip p:not(.eyebrow) {
+  margin: 0;
+  max-width: 36em;
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+
 /* Inner pages */
 .page {
   padding: 72px 0 96px;
