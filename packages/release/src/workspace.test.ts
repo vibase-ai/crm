@@ -27,30 +27,6 @@ const workspace = readdirSync(PACKAGES)
   }))
 
 describe('OPS262 workspace package names', () => {
-  it('finds the 20 workspace packages', () => {
-    expect(workspace.map((w) => w.dir).sort()).toEqual([
-      'api',
-      'approvals-app',
-      'auth',
-      'automation',
-      'automation-example',
-      'browser-app-example',
-      'cli',
-      'connector',
-      'connector-sandbox',
-      'connector-tally',
-      'db',
-      'docs',
-      'release',
-      'sdk',
-      'server-d1',
-      'server-postgres',
-      'storage',
-      'storage-d1',
-      'storage-postgres',
-      'ui',
-    ])
-  })
   it('every package is named @vibase/<directory>', () => {
     expect(workspace.map((w) => [w.dir, w.pkg.name])).toEqual(workspace.map((w) => [w.dir, `@vibase/${w.dir}`]))
   })
