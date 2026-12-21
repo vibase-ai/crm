@@ -25,7 +25,7 @@ const {
   article,
   jsonLd,
 } = Astro.props
-const fullTitle = title ? `${title} | Vibase` : 'Vibase: the open, headless, agentic CRM'
+const fullTitle = title ? `${title} | Vibase` : 'Vibase: The CRM for builders and agents'
 const ogImage = new URL(image, Astro.site).href
 const canonical = new URL(Astro.url.pathname, Astro.site).href
 const rss = new URL('/blog/rss.xml', Astro.site).href
