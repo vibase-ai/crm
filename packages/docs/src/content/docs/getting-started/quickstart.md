@@ -7,7 +7,7 @@ Deploy an instance with the button and keep it in git, then install the command 
 
 ## 1. Deploy your instance
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/benocodes/deploy-vibase-to-cloudflare)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vibase-ai/deploy-vibase-to-cloudflare)
 
 1. **Press the button.** It copies a template repository into your GitHub account, creates the Cloudflare resources and deploys the Worker, in around 2 minutes. You need a Cloudflare account with a workers.dev subdomain and a GitHub account; see [Install with the Deploy to Cloudflare button](/deployment/deploy-button/).
 2. **Claim it.** The build log ends with `https://<host>/app/setup`: open it and create your owner account. Until you do, anyone who can reach the address can claim the instance, so do it now. See [claim your instance](/deployment/claim/).
