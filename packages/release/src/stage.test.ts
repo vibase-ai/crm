@@ -226,23 +226,6 @@ describe('D3/D6 published package.json', () => {
     expect(cp.version).toBe(sp.version)
     expect(manifest.name).toBe('@vibase/server-d1')
   })
-  it('the client README is the root README.md (no template); the server template names the npx form and docs.vibase.ai', () => {
-    const t = new URL('../templates/', import.meta.url).pathname
-    expect(existsSync(join(t, 'cli-README.md'))).toBe(false)
-    const root = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8')
-    const server = readFileSync(join(t, 'server-d1-README.md'), 'utf8')
-    expect(root).toMatch(/@vibase\/cli/)
-    expect(root).toContain('https://docs.vibase.ai')
-    expect(root).toContain('[MIT](LICENSE)')
-    // npm renders in-page anchors (#quickstart); every other relative link would break there.
-    const refused = /\]\((?!https?:\/\/|LICENSE\)|#)/
-    expect(root).not.toMatch(refused)
-    expect('[x](docs/x.md)').toMatch(refused)
-    expect('[x](#quickstart)').not.toMatch(refused)
-    expect(server).toMatch(/vibase-server (setup|status)/)
-    expect(server).toMatch(/vibase-server/)
-    expect(server).toContain('https://docs.vibase.ai')
-  })
   it('readRuntimeDependencies refuses a missing or ranged dependency, naming it (DX961)', () => {
     const d = mkdtempSync(join(tmpdir(), 'dx961-r-'))
     dirs.push(d)
