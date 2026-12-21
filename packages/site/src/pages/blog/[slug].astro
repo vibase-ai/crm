@@ -1,0 +1,53 @@
+---
+import Base from '../../layouts/Base.astro'
+import { posts, type Post } from '../../posts'
+
+export function getStaticPaths() {
+  return posts.map((post) => ({ params: { slug: post.slug }, props: { post } }))
+}
+
+const { post } = Astro.props as { post: Post }
+const { Content } = post
+const site = Astro.site!.href
+const url = new URL(Astro.url.pathname, site).href
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.title,
+  description: post.description,
+  url,
+  mainEntityOfPage: url,
+  datePublished: post.date.toISOString(),
+  dateModified: (post.updated ?? post.date).toISOString(),
+  image: new URL(post.image ?? '/og.png', site).href,
+  author: post.author
+    ? { '@type': 'Person', name: post.author }
+    : { '@type': 'Organization', name: 'Vibase', url: site },
+  publisher: { '@type': 'Organization', name: 'Vibase', url: site, logo: new URL('/og.png', site).href },
+}
+const longDate = (date: Date) => date.toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
+---
+
+<Base
+  title={post.title}
+  description={post.description}
+  image={post.image}
+  imageAlt={post.imageAlt}
+  article={{ published: post.date, updated: post.updated, author: post.author }}
+  jsonLd={jsonLd}
+>
+  <article class="page prose">
+    <p class="more"><a href="/blog/">← Blog</a></p>
+    <h1>{post.title}</h1>
+    <p class="byline">
+      <time datetime={post.date.toISOString()}>{longDate(post.date)}</time>
+      {post.author && <span> · {post.author}</span>}
+    </p>
+    {
+      post.image && (
+        <img class="cover" src={post.image} alt={post.imageAlt ?? ''} width="1280" height="720" />
+      )
+    }
+    <Content />
+  </article>
+</Base>

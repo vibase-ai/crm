@@ -1,0 +1,555 @@
+/* Brand colours, and the theme: it follows the device, cream and ink by day, ink and chalk by night. */
+:root {
+  --ink: #080708;
+  --chalk: #e6e8e6;
+  --cream: #f6f2e9;
+  --blue: #3772ff;
+  --red: #df2935;
+  --yellow: #fdca40;
+
+  --bg: var(--cream);
+  --fg: var(--ink);
+  --strong: #000;
+  --code-bg: color-mix(in srgb, var(--ink) 5%, var(--cream));
+  --muted: color-mix(in srgb, var(--fg) 62%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --panel: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--ink);
+    --fg: var(--chalk);
+    --strong: #fff;
+    --code-bg: color-mix(in srgb, var(--ink) 70%, #000);
+    --panel: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px / 1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+a {
+  color: inherit;
+}
+::selection {
+  background: var(--yellow);
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+/* Toolbar: the logo on the left, links and actions on the right. Below 720px Blog and Docs move into a drawer. */
+.toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--line);
+}
+.logo {
+  display: block;
+  margin-right: auto;
+  color: var(--fg);
+  line-height: 0;
+}
+.logo svg {
+  height: 24px;
+  width: auto;
+}
+.links {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.links a {
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.links a:hover,
+.links a[aria-current="page"] {
+  color: var(--fg);
+}
+.actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Every toolbar control is 40px tall, the size of the GitHub and menu buttons. */
+.actions-bar .button {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+}
+.button.github {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.menu .close,
+.toolbar.open .menu .open {
+  display: none;
+}
+.toolbar.open .menu .close {
+  display: inline;
+}
+
+.button {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--fg);
+}
+.button:hover {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--ink);
+}
+.button.secondary {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--line);
+}
+.button.secondary:hover {
+  border-color: var(--fg);
+  background: transparent;
+}
+.button.large {
+  padding: 12px 22px;
+  font-size: 1.05rem;
+}
+
+/* Home */
+.hero {
+  text-align: center;
+  padding: 18vh 0 12vh;
+}
+.hero h1 {
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 0 0 20px;
+}
+.lede {
+  color: var(--muted);
+  font-size: 1.15rem;
+  margin: 0 auto 32px;
+  max-width: 34em;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Home strips: four short sections under the hero, one idea each. */
+.strips {
+  display: grid;
+  gap: 0;
+  padding: 0 0 96px;
+}
+.strip {
+  padding: 40px 0;
+  border-top: 1px solid var(--line);
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.dot.blue {
+  background: var(--blue);
+}
+.dot.red {
+  background: var(--red);
+}
+.dot.yellow {
+  background: var(--yellow);
+}
+.dot.ink {
+  background: var(--fg);
+}
+.strip h2 {
+  font-size: clamp(1.5rem, 3.5vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+.strip p:not(.eyebrow) {
+  margin: 0;
+  max-width: 36em;
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+
+/* Home: the foundation section under the strips. */
+.strips {
+  padding-bottom: 32px;
+}
+.foundation {
+  padding: 56px 0 96px;
+  border-top: 1px solid var(--line);
+}
+.foundation h2 {
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 12px;
+}
+.foundation .lede {
+  margin: 0 0 32px;
+  max-width: 36em;
+}
+.pillars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.pillars li {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+.pillars strong {
+  color: var(--strong);
+}
+
+/* Inner pages */
+.page {
+  padding: 72px 0 96px;
+}
+.page h1 {
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+.page > .lede {
+  margin: 0 0 48px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 20px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 20px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.step > div {
+  min-width: 0; /* let a long command scroll inside its code box instead of widening the card */
+}
+.step h2 {
+  margin: 6px 0 8px;
+  font-size: 1.3rem;
+}
+.step p:not(.note) {
+  margin: 0 0 16px;
+  color: color-mix(in srgb, var(--fg) 85%, var(--bg));
+}
+.step p:last-child {
+  margin-bottom: 0;
+}
+.num {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+.num.blue {
+  background: var(--blue);
+  color: #fff;
+}
+.deploy {
+  display: inline-block;
+  margin: 4px 0 16px;
+  line-height: 0;
+}
+.note {
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.more a {
+  color: var(--fg);
+  text-decoration-color: var(--blue);
+  text-underline-offset: 4px;
+}
+.more a:hover {
+  text-decoration-color: var(--yellow);
+}
+
+pre {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  font: 0.9rem / 1.6 var(--mono);
+}
+code {
+  font-family: var(--mono);
+}
+
+/* Blog */
+.posts {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+}
+.posts li {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.posts a {
+  font-size: 1.2rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.posts a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--blue);
+}
+.posts time,
+.byline {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.posts p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.byline {
+  margin: 0 0 32px;
+}
+
+.footer {
+  display: flex;
+  gap: 24px;
+  justify-content: center;
+  padding: 28px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.footer a {
+  text-decoration: none;
+}
+.footer a:hover {
+  color: var(--fg);
+}
+
+@media (max-width: 720px) {
+  .toolbar {
+    gap: 10px;
+    padding: 14px 20px;
+  }
+  .logo svg {
+    height: 20px;
+  }
+  .menu {
+    display: grid;
+  }
+  .actions-bar {
+    gap: 8px;
+  }
+  /* GitHub keeps only its icon; Get started stays a full button. */
+  .button.github {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .button.github .label {
+    display: none;
+  }
+  .links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px 20px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar.open .links {
+    display: flex;
+  }
+  .links a {
+    padding: 14px 0;
+    font-size: 1.1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .links a:last-child {
+    border-bottom: 0;
+  }
+
+  /* No cards on mobile: the steps sit straight on the page. */
+  .steps {
+    gap: 44px;
+  }
+  .step {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+}
+
+/* Blog post body */
+.prose {
+  max-width: 680px;
+}
+.prose h2 {
+  margin: 48px 0 12px;
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.prose h3 {
+  margin: 32px 0 8px;
+  font-size: 1.2rem;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose table {
+  margin: 0 0 20px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+.prose li {
+  margin: 6px 0;
+}
+.prose a {
+  text-decoration-color: var(--blue);
+  text-underline-offset: 3px;
+}
+.prose a:hover {
+  text-decoration-color: var(--yellow);
+}
+.prose strong {
+  color: var(--strong);
+}
+.prose :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  font-size: 0.88em;
+}
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.prose th,
+.prose td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.prose td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 40px 0;
+}
+.prose .cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 36px;
+  border-radius: 10px;
+}
