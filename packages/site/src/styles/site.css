@@ -216,10 +216,18 @@ a {
   height: 10px;
   border-radius: 50%;
 }
-.dot.blue { background: var(--blue); }
-.dot.red { background: var(--red); }
-.dot.yellow { background: var(--yellow); }
-.dot.ink { background: var(--fg); }
+.dot.blue {
+  background: var(--blue);
+}
+.dot.red {
+  background: var(--red);
+}
+.dot.yellow {
+  background: var(--yellow);
+}
+.dot.ink {
+  background: var(--fg);
+}
 .strip h2 {
   font-size: clamp(1.5rem, 3.5vw, 2rem);
   line-height: 1.2;
