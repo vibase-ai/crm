@@ -289,19 +289,33 @@ describe('changeset version in a scratch copy (D25, CHN1117 D2, D3)', () => {
     for (const n of [...fixed, ...connectorNames.filter((c) => c !== name)]) expect(versions[n], n).toBe(START)
     expect(touched(changed)).toEqual([`packages/${name.replace('@vibase/', '')}/package.json`])
   })
-  it("the repository's pending changesets take each connector they name one minor up, and leave the others (the first release of both is 0.10.0, D3)", () => {
-    const pending = readdirSync(join(REPO, '.changeset'))
-      .filter((f) => f.endsWith('.md') && f !== 'README.md')
-      .map((f) => readFileSync(join(REPO, '.changeset', f), 'utf8'))
-    const { versions } = scratchVersion(undefined, '', true)
-    for (const name of connectorNames) {
-      const now = json(join(REPO, 'packages', name.replace('@vibase/', ''), 'package.json')).version as string
-      const named = pending.some((t) => new RegExp(`'${name}': minor`).test(t))
-      const [maj, min] = now.split('.').map(Number)
-      expect(versions[name], name).toBe(named ? `${maj}.${min! + 1}.0` : now)
-      if (named && now === '0.9.0') expect(versions[name]).toBe('0.10.0')
-    }
-  })
+  // The release build runs on the Version PR branch and the tagged commit, where `changeset version` has consumed every pending changeset and a second run fails: the check applies only while some are pending.
+  const pending = readdirSync(join(REPO, '.changeset'))
+    .filter((f) => f.endsWith('.md') && f !== 'README.md')
+    .map((f) => readFileSync(join(REPO, '.changeset', f), 'utf8'))
+  it.skipIf(pending.length > 0)(
+    'with no pending changeset (a release commit) each connector is already at 0.10.0 or later (D3)',
+    () => {
+      for (const name of connectorNames) {
+        const v = json(join(REPO, 'packages', name.replace('@vibase/', ''), 'package.json')).version as string
+        const [maj, min] = v.split('.').map(Number)
+        expect(maj! > 0 || min! >= 10, name).toBe(true)
+      }
+    },
+  )
+  it.skipIf(pending.length === 0)(
+    "the repository's pending changesets take each connector they name one minor up, and leave the others (the first release of both is 0.10.0, D3)",
+    () => {
+      const { versions } = scratchVersion(undefined, '', true)
+      for (const name of connectorNames) {
+        const now = json(join(REPO, 'packages', name.replace('@vibase/', ''), 'package.json')).version as string
+        const named = pending.some((t) => new RegExp(`'${name}': minor`).test(t))
+        const [maj, min] = now.split('.').map(Number)
+        expect(versions[name], name).toBe(named ? `${maj}.${min! + 1}.0` : now)
+        if (named && now === '0.9.0') expect(versions[name]).toBe('0.10.0')
+      }
+    },
+  )
   it('mutation: with a connector put back in the fixed group a kit-only changeset bumps it (the check above would be red)', () => {
     const { versions } = scratchVersion((c) => c.fixed[0].push('@vibase/connector-tally'), '@vibase/connector')
     expect(versions['@vibase/connector-tally']).toBe(BUMPED)
