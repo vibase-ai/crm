@@ -18,6 +18,10 @@ export interface Analysed {
   /** DX993 D2: the operation's `x-vibase-scope`, `required` null when the document has none or the authority is the target's. */
   scope: string | null
   alsoScope?: string
+  /** DX1105 D3: the scopes an argument adds to the operation's own, from `x-vibase-scope.args`; absent when the document names none. */
+  argScopes?: Record<string, string[]>
+  /** DX1105 D3: the scopes a value of an argument adds (`sort`, `include`); absent when the document names none. */
+  valueScopes?: Record<string, Record<string, string[]>>
   filters: Record<string, { kind: string; operators: string[]; max: number }>
   /** DX616 D2: the operation's `x-vibase-aggregate`, each named field's kind taken from the filters; absent when the document has none. */
   aggregate?: AnalysedAggregate
@@ -40,6 +44,44 @@ export interface AnalysedAggregate {
 type Obj = Record<string, any>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 const METHODS = ['get', 'put', 'post', 'patch', 'delete'] as const
+/**
+ * DX1105 D3: reads and checks `x-vibase-scope.args`. Every named argument must be a parameter or field of the operation, and a value of `values` must be in the
+ * argument's enum, so a document whose halves drifted is refused naming the operation.
+ */
+function analyseArgScopes(
+  id: string,
+  declared: Obj,
+  fields: Analysed['fields'],
+  enums: Record<string, string[]>,
+): Pick<Analysed, 'argScopes' | 'valueScopes'> {
+  const bad = (why: string) => new Error(`operation ${id}: x-vibase-scope args ${why}`)
+  if (!isObj(declared.args)) return {}
+  const argScopes: Record<string, string[]> = {}
+  const valueScopes: Record<string, Record<string, string[]>> = {}
+  const list = (name: string, v: unknown): string[] => {
+    if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) throw bad(`"${name}" must list scope strings`)
+    return [...(v as string[])].sort()
+  }
+  for (const [name, entry] of Object.entries(declared.args)) {
+    if (!(name in fields)) throw bad(`names the argument "${name}", which the operation does not have`)
+    if (!isObj(entry)) throw bad(`"${name}" must be an object`)
+    if (entry.scopes !== undefined) argScopes[name] = list(name, entry.scopes)
+    if (entry.values !== undefined) {
+      if (!isObj(entry.values)) throw bad(`"${name}" values must be an object`)
+      valueScopes[name] = {}
+      for (const [value, scopes] of Object.entries(entry.values)) {
+        if (!(enums[name] ?? []).includes(value))
+          throw bad(`names the value "${value}" of "${name}", which is not one of its values`)
+        valueScopes[name][value] = list(`${name}=${value}`, scopes)
+      }
+    }
+  }
+  return {
+    ...(Object.keys(argScopes).length ? { argScopes } : {}),
+    ...(Object.keys(valueScopes).length ? { valueScopes } : {}),
+  }
+}
+
 /** DX616 D2: reads and checks `x-vibase-aggregate`; every listed field must be a filter parameter of the same operation. */
 function analyseAggregate(id: string, raw: unknown, filters: Analysed['filters']): AnalysedAggregate {
   const bad = (why: string) => new Error(`operation ${id}: x-vibase-aggregate ${why}`)
@@ -121,6 +163,7 @@ function analyseOperation(
     )
   const { namespace, method } = memberNames(id)
   const fields: Record<string, FieldPlace> = {}
+  const enums: Record<string, string[]> = {}
   const filters: Analysed['filters'] = {}
   let paginatedQuery = false
   for (const raw of [...shared, ...(Array.isArray(op.parameters) ? op.parameters : [])]) {
@@ -129,6 +172,8 @@ function analyseOperation(
     if (p.name in fields && fields[p.name] !== p.in)
       throw new Error(`operation ${id}: the field "${p.name}" is both a ${fields[p.name]} and a ${p.in} parameter`)
     fields[p.name] = p.in
+    const values = deref(root, p.schema).enum
+    if (Array.isArray(values)) enums[p.name] = values.map(String)
     if (p.in === 'query' && p.name === 'after') paginatedQuery = true
     const filter = p['x-vibase-filter']
     if (p.in === 'query' && isObj(filter) && typeof filter.kind === 'string' && Array.isArray(filter.operators)) {
@@ -182,6 +227,7 @@ function analyseOperation(
   const declared = op['x-vibase-scope']
   const scope = isObj(declared) && typeof declared.required === 'string' ? declared.required : null
   const alsoScope = isObj(declared) && typeof declared.also === 'string' ? declared.also : undefined
+  const argScopes = isObj(declared) ? analyseArgScopes(id, declared, fields, enums) : {}
   const aggregate =
     op['x-vibase-aggregate'] === undefined ? undefined : analyseAggregate(id, op['x-vibase-aggregate'], filters)
 
@@ -200,6 +246,7 @@ function analyseOperation(
     proposable: isObj(proposal) && proposal.eligible === true,
     scope,
     ...(alsoScope ? { alsoScope } : {}),
+    ...argScopes,
     filters,
     ...(aggregate ? { aggregate } : {}),
   }

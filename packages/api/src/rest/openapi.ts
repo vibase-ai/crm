@@ -1,3 +1,4 @@
+import type { ArgScopes } from '../arg-scopes.js'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { describeEvents } from '../events/catalog.js'
 import type { Operation, Registry } from '../registry.js'
@@ -14,11 +15,13 @@ export const honoPath = (path: string): string => path.replace(/\{(\w+)\}/g, ':$
  * [[DX993]] D1: the scope an operation requires, for the generator and the API reference. `required` is `null` when the authority is the
  * target's and is decided in `prepare`; `also` is the second scope that passes the gate. Account operations need no scope and carry none.
  */
-export function scopeMeta(op: Operation): { required: string | null; also?: string } | undefined {
+export function scopeMeta(op: Operation): { required: string | null; also?: string; args?: ArgScopes } | undefined {
   if (op.kind === 'account') return undefined
   return {
     required: op.scope === null ? null : formatScope(op.scope),
     ...(op.kind === 'tenant' && op.alsoScope ? { also: formatScope(op.alsoScope) } : {}),
+    // [[DX1105]] D1: the scopes an argument adds, from the declarations the server checks; absent when none does.
+    ...(op.kind === 'tenant' && op.argScopes ? { args: op.argScopes } : {}),
   }
 }
 

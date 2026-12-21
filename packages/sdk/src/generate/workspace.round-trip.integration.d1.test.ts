@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { workspaceOperations } from './fixtures/workspace/operations.js'
 import { builtInOperations } from '../generated/operations.js'
 import { createClient } from '../index.js'
+import { analyseDocuments } from './analyse.js'
 
 // DX604 D6: a client built from the generated workspace map, against the real app on D1 with the same definitions and `extend`.
 const file = parseSchemaFile(readFileSync(new URL('./fixtures/workspace.schema.json', import.meta.url), 'utf8'))
@@ -123,5 +124,22 @@ describe('DX604 round trip on D1', () => {
       operations: builtInOperations,
     }) as any
     expect(vibase.projects__c).toBeUndefined()
+  })
+})
+
+describe('DX1105 D3 the workspace map carries argument scopes over the document D1 serves', () => {
+  it('a taggable custom object publishes tag_id scopes, read from the served documents', async () => {
+    const get = async (path: string) => (await (await k.app.request(path)).json()) as unknown
+    const analysed = analyseDocuments({
+      api: await get('/api/v1/openapi.json'),
+      meta: await get('/meta/v1/openapi.json'),
+    })
+    const list = analysed.find((o) => o.id === 'session_recordings__c.list')
+    expect(list?.argScopes?.tag_id).toEqual(['associations:read', 'tags:read'])
+    expect(analysed.find((o) => o.id === 'deals.list')?.argScopes?.contact_id).toEqual([
+      'associations:read',
+      'contacts:read',
+    ])
+    expect(analysed.find((o) => o.id === 'projects__c.list')?.argScopes).toBeUndefined()
   })
 })

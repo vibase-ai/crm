@@ -35,6 +35,8 @@ describe('x-vibase-scope in the OpenAPI documents (DX993 D1)', () => {
       const expected = {
         required: op.scope === null ? null : formatScope(op.scope),
         ...(op.kind === 'tenant' && op.alsoScope ? { also: formatScope(op.alsoScope) } : {}),
+        // [[DX1105]] D1: the argument scopes ride beside them, exactly what the operation carries.
+        ...(op.kind === 'tenant' && op.argScopes ? { args: op.argScopes } : {}),
       }
       expect(entry['x-vibase-scope'], op.name).toEqual(expected)
       checked++
@@ -44,7 +46,10 @@ describe('x-vibase-scope in the OpenAPI documents (DX993 D1)', () => {
 
   it('pins the named cases: a read, a write, a null scope, an alternative and an account operation', async () => {
     const docs = await documents()
-    expect(docs.get('contacts.get')['x-vibase-scope']).toEqual({ required: 'contacts:read' })
+    expect(docs.get('contacts.get')['x-vibase-scope']).toEqual({
+      required: 'contacts:read',
+      args: { include: { values: { associations: ['associations:read'] } } },
+    })
     expect(docs.get('identities.get')['x-vibase-scope']).toEqual({ required: 'contacts:read' })
     expect(docs.get('tasks.create')['x-vibase-scope']).toEqual({ required: 'tasks:write' })
     expect(docs.get('action_requests.approve')['x-vibase-scope']).toEqual({ required: null })

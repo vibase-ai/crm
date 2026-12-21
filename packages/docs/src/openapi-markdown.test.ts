@@ -89,6 +89,35 @@ describe('openApiMarkdownPages', () => {
     for (const b of all) expect(b).not.toContain('x-vibase-scope')
   })
 
+  it('renders x-vibase-scope.args one line per argument and per value, and does not dump it (DX1105 D2)', () => {
+    const doc: OpenApiDocument = {
+      info: { title: 'T' },
+      paths: {
+        '/a': {
+          get: {
+            operationId: 'a.list',
+            tags: ['a'],
+            'x-vibase-scope': {
+              required: 'deals:read',
+              args: {
+                contact_id: { scopes: ['associations:read', 'contacts:read'] },
+                sort: {
+                  values: { last_contacted_at: ['interactions:read'], last_interacted_at: ['interactions:read'] },
+                },
+              },
+            },
+          },
+        },
+      },
+    }
+    const body = openApiMarkdownPages('r', doc).find((p) => (p.body ?? '').includes('`a.list`'))?.body ?? ''
+    expect(body).toContain('`contact_id` also needs `associations:read`, `contacts:read`')
+    expect(body).toContain('`sort=last_contacted_at` also needs `interactions:read`')
+    expect(body).toContain('`sort=last_interacted_at` also needs `interactions:read`')
+    expect(body).not.toContain('x-vibase-scope')
+    expect(body).not.toContain('"args"')
+  })
+
   it('links the overview to every operation, rewritten to absolute twins when rendered', () => {
     const overview = byId.get('api-reference/records')
     if (!overview) throw new Error('no overview page')

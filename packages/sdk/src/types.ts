@@ -25,6 +25,13 @@ export interface OperationShape {
   /** DX993 D2: a second scope that also passes the gate (today `blocked_senders` writes, `connections:write`). */
   also_scope?: string
   /**
+   * DX1105 D3: the scopes an argument needs beyond `scope` (a filter such as `deals.list`'s `contact_id`), argument to scope union, from `x-vibase-scope.args`.
+   * Absent where none does and in a map generated before it, whose arguments then go unchecked. Types only.
+   */
+  arg_scopes?: { [argument: string]: string }
+  /** DX1105 D3: the scopes only some values of an argument need (`sort=last_contacted_at`, `include=associations`), argument to value to scope union. Types only. */
+  value_scopes?: { [argument: string]: { [value: string]: string } }
+  /**
    * DX1035 D9: the operation's column filters, name to `[kind, operators]`, the spec its `args` are typed with. Absent in a map generated before it, whose
    * events then have no typed `where`/`becomes` in `@vibase/automation`. Types only: the runtime table carries the same as `filters`.
    */

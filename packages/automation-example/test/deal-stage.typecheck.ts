@@ -62,3 +62,16 @@ export const wrongOperatorOnWorkspaceField = defineAutomation({
   // @ts-expect-error renewal_tier__c is text: its operand is a string
   where: { renewal_tier__c: 3 },
 })
+
+// DX1105: the workspace map carries argument scopes, so a gated filter is refused against the example's own grant.
+const gated = defineAutomation({
+  on: ['deal.stage_changed'],
+  scopes: ['events:read', 'deals:read'],
+  events: workspaceEvents,
+  operations: workspaceOperations,
+}).client({ VIBASE_URL: 'u' })
+export async function gatedFilter() {
+  await gated.deals.list({ pipeline_id: 'p' })
+  // @ts-expect-error contact_id needs contacts:read and associations:read
+  await gated.deals.list({ contact_id: 'c' })
+}

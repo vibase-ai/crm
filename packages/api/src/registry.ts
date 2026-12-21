@@ -1,3 +1,4 @@
+import { type ArgScopes, getArgScopes, listArgScopes } from './arg-scopes.js'
 import { z } from 'zod'
 import type { Actor } from './auth/types.js'
 import type { Role } from './auth/roles.js'
@@ -118,6 +119,8 @@ interface OperationBase {
   output?: 'json' | 'binary'
   /** [[DX616]] D1: an aggregate operation's field lists, published in the OpenAPI document as `x-vibase-aggregate`; never in an MCP tool. */
   aggregate?: AggregateSpec
+  /** [[DX1105]] D1: the scopes an argument (a filter, a sort value, `include`) adds to the operation's own; published as `x-vibase-scope.args`, never read at run time. */
+  argScopes?: ArgScopes
 }
 /**
  * The one tenant operation shape ([[CORE36]] D16): the operation builds a bounded program from the trusted environment and
@@ -431,6 +434,8 @@ function requireHuman(def: PreparedResource<any, any>, env: PreparedEnv): void {
   if (def.humanOnly !== undefined && env.actor.kind !== 'user') throw new ApiError(403, 'user_required', def.humanOnly)
 }
 
+const argScopesOf = (argScopes: ArgScopes | undefined): { argScopes?: ArgScopes } => (argScopes ? { argScopes } : {})
+
 /** The generic CRUD operations of a definition, in CRUD_ACTIONS order, for the actions it generates. */
 export function resourceOperations(
   def: PreparedResource<any, any>,
@@ -487,6 +492,7 @@ export function resourceOperations(
       method: 'get',
       path: p,
       scope: { resource: s, action: readActionOf(def) },
+      ...argScopesOf(listArgScopes(def, Object.keys(filterFields(def)), sorts.length > 0)),
       request: { query: z.object(query) },
       response: {
         status: 200,
@@ -524,6 +530,7 @@ export function resourceOperations(
       method: 'get',
       path: `${p}/aggregate`,
       scope: { resource: s, action: readActionOf(def) },
+      ...argScopesOf(listArgScopes(def, Object.keys(filterFields(def)), false)),
       request: { query: z.object({ ...aggregateParams(def), ...filterFields(def) }) },
       response: { status: 200, schema: aggregateAnswer },
       aggregate: def.aggregate,
@@ -558,6 +565,7 @@ export function resourceOperations(
       method: 'get',
       path: `${p}/{id}`,
       scope: { resource: s, action: readActionOf(def) },
+      ...argScopesOf(getArgScopes(def)),
       // [[CORE62]] D6: an associable record can embed its edges (`?include=associations`); other resources take no query.
       request: { params: idParams, ...(def.associable ? { query: getQuery } : {}) },
       response: { status: 200, schema: def.associable ? (def.record as z.ZodObject).extend(embeddedFields) : rec },
