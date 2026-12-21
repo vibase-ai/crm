@@ -16,7 +16,7 @@ a deal overview, or any other internal tool or custom front end you want, built 
 Backend: custom objects, fields and automations are files in the instance's git
 repository, shipped with a push or `vibase-server redeploy`.
 
-![Claude Code on Vibase, a headless CRM for builders and agents: it counts this week's leads that didn't book a call, adds a Meeting booked stage, deploys an automation and builds a kanban board of the Sales pipeline](.github/readme/demo.gif)
+![Claude Code on Vibase, a headless CRM for builders and agents: it counts this week's leads that didn't book a call, adds a Meeting booked stage, deploys an automation and builds a kanban board of the Sales pipeline](https://raw.githubusercontent.com/vibase-ai/crm/main/.github/readme/demo.gif)
 
 *Claude Code finds this week's leads that didn't book a call, then builds a kanban board of the Sales pipeline: it
 adds a "Meeting booked" stage, writes and deploys the automation that moves a lead there when they book, and builds the
@@ -144,5 +144,5 @@ beyond Cloudflare.
 ## Docs, contributing, licence
 
 - Docs: [docs.vibase.ai](https://docs.vibase.ai) (concepts, quickstart, guides, API reference).
-- Contributor and agent guidance: [AGENTS.md](AGENTS.md).
+- Contributor and agent guidance: [AGENTS.md](https://github.com/vibase-ai/crm/blob/main/AGENTS.md).
 - [MIT](LICENSE).
