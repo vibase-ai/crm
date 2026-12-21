@@ -36,6 +36,7 @@ export const sections = [
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
       { label: 'Website forms', slug: 'guides/forms' },
       { label: 'The sandbox', slug: 'guides/sandbox' },
+      { label: 'Build a custom connector', slug: 'guides/build-a-connector' },
     ],
   },
   {
@@ -47,7 +48,6 @@ export const sections = [
       { label: 'Sign in from a browser app', slug: 'guides/browser-apps' },
       { label: 'Webhooks', slug: 'guides/webhooks' },
       { label: 'Write an automation', slug: 'guides/write-an-automation' },
-      { label: 'Write a connector', slug: 'guides/write-a-connector' },
     ],
   },
   {

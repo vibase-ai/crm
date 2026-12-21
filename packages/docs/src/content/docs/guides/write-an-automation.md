@@ -236,7 +236,7 @@ const automation = defineAutomation({
 
 The endpoint is keyed by its own name, not the automation's: rename the file, move it, or split it in two and the URL, the endpoint's id and its secret stay. Secrets never go in code.
 
-**With `integration`**, the name is resolved by the connectors installed in the instance: a connector offers presets (how the provider signs, where its event id is, and how to read its payload as a form submission), so you give a name and no signature field. `signed: false` declares the endpoint unsigned where the connector allows it. The deploy refuses an integration no file in your `connectors/` offers. **With `verify`**, you say how the request is checked, with one of four builders (the first three are checked over the raw bytes, in constant time):
+**With `integration`**, the name is resolved by the connectors installed in the instance: a connector offers presets ([build your own](/guides/build-a-connector/#webhook-presets) for a provider Vibase has none for) (how the provider signs, where its event id is, and how to read its payload as a form submission), so you give a name and no signature field. `signed: false` declares the endpoint unsigned where the connector allows it. The deploy refuses an integration no file in your `connectors/` offers. **With `verify`**, you say how the request is checked, with one of four builders (the first three are checked over the raw bytes, in constant time):
 
 | Builder | The provider sends | Examples |
 |---|---|---|

@@ -1,4 +1,4 @@
-// A connector for a helpdesk that posts a webhook when a ticket is created: the ticket becomes an email message in Vibase. One file, `connectors/helpdesk.ts` in an instance folder. The guide "Write a connector" walks through it.
+// A connector for a helpdesk that posts a webhook when a ticket is created: the ticket becomes an email message in Vibase. One file, `connectors/helpdesk.ts` in an instance folder. The guide "Build a custom connector" walks through it.
 import { type CapturedMessage, type ConnectorHost, defineConnector, defineProvider } from '@vibase/connector'
 
 interface Ticket {
