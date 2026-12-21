@@ -68,7 +68,7 @@ describe('the production composition and the installed list (1069.2)', () => {
         provider: 'fixture-co',
         channels: ['email'],
         capabilities: ['capture', 'send'],
-        injectable: false,
+        injects: [],
       },
     ])
     const created = await call([fixture], '/meta/v1/connections', { connector: 'fixture', address: 'ann@x.test' })

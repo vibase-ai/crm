@@ -1221,6 +1221,30 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'calendar_events.inject': {
+    "namespace": "calendarEvents",
+    "method": "inject",
+    "http": "POST",
+    "path": "/api/v1/calendar-events/inject",
+    "fields": {
+      "connection_id": "body",
+      "calendar_event_id": "body",
+      "title": "body",
+      "location": "body",
+      "start_at": "body",
+      "end_at": "body",
+      "status": "body",
+      "private": "body",
+      "organizer": "body",
+      "attendees": "body",
+      "booked_at": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'calendar_events.list': {
     "namespace": "calendarEvents",
     "method": "list",

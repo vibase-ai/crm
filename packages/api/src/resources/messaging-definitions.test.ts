@@ -26,6 +26,7 @@ describe('messaging definitions (CORE25 C1)', () => {
       'blocked_senders:read',
       'blocked_senders:write',
       'calendar_events:read',
+      'calendar_events:write',
       'companies:read',
       'companies:request_approval',
       'companies:write',

@@ -310,7 +310,10 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         provider: c.provider.id,
         channels: [...(c.channels ?? [])],
         capabilities: [...(c.capabilities ?? [])],
-        injectable: typeof c.inject === 'function',
+        injects: [
+          ...(typeof c.inject === 'function' ? ['email'] : []),
+          ...(typeof c.injectCalendarEvent === 'function' ? ['calendar'] : []),
+        ],
         ...(integrations.length > 0 ? { integrations } : {}),
       }
     }),

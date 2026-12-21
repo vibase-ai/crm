@@ -14,8 +14,10 @@ export interface InstalledConnector {
   readonly connect?: ((...args: never[]) => unknown) | undefined
   /** [[API1093]] D33: the integrations the connector contributes to inbound endpoints, by name, parsed at runtime by `inbound/presets.ts` (the kit's `InboundPreset`). */
   readonly inbound?: unknown
-  /** Present when the connector declares `inject` (D19): what `schema.get` lists as `injectable`; called as `inject(input, host)` by `messages.inject`. */
+  /** Present when the connector declares `inject` (D19): `schema.get` lists `email` under `injects`; called as `inject(input, host)` by `messages.inject`. */
   readonly inject?: unknown
+  /** [[CHN1101]] D6: present when the connector declares `injectCalendarEvent`: `schema.get` lists `calendar` under `injects`; called as `injectCalendarEvent(input, host)` by `calendar_events.inject`. */
+  readonly injectCalendarEvent?: unknown
   /** CHN1070 D18: which of the provider's events this connector claims (the kit's `Claim`); routed by the composition's `route`. */
   readonly receives?: unknown
   /** CHN1070 D18: called as `handle(event, host)` with the host bound to this connector. */

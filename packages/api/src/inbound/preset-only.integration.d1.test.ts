@@ -79,9 +79,9 @@ describe('schema.get', () => {
       provider: 'acme-forms',
       channels: [],
       capabilities: [],
-      injectable: false,
+      injects: [],
     })
-    expect(list[1]).toMatchObject({ id: 'sandbox', channels: ['email', 'calendar'], injectable: true })
+    expect(list[1]).toMatchObject({ id: 'sandbox', channels: ['email', 'calendar'], injects: ['email', 'calendar'] })
   })
 })
 

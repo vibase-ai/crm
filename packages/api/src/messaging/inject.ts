@@ -20,7 +20,7 @@ const body = z.strictObject({
   connection_id: z
     .uuid()
     .describe(
-      'A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector as injectable).',
+      'A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector with email under injects).',
     ),
   from: z.strictObject({
     address,
@@ -63,7 +63,7 @@ export function messageInjectOperation(
     name: 'messages.inject',
     summary: "Inject an inbound message into a connector's connection (the sandbox)",
     description:
-      "Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with injectable: true). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.",
+      "Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with email under injects). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.",
     tags: ['messages'],
     method: 'post',
     path: '/messages/inject',

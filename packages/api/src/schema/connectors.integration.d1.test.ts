@@ -12,8 +12,17 @@ const connectors = [
   defineConnector({
     id: 'sandbox',
     provider: sandbox,
-    channels: ['email'],
+    channels: ['email', 'calendar'],
     capabilities: ['capture', 'send'],
+    connect: (async () => ({})) as never,
+    inject: (async () => ({})) as never,
+    injectCalendarEvent: (async () => ({})) as never,
+  }),
+  defineConnector({
+    id: 'mail-only',
+    provider: defineProvider({ id: 'mailonly' }),
+    channels: ['email'],
+    capabilities: ['capture'],
     connect: (async () => ({})) as never,
     inject: (async () => ({})) as never,
   }),
@@ -39,20 +48,34 @@ describe('schema.get lists the installed connectors', () => {
     t = (await s.reset()).a
   })
 
-  it('answers { id, provider, channels, capabilities, injectable } for each, injectable true only for one declaring inject', async () => {
+  it('answers { id, provider, channels, capabilities, injects } for each: email for inject, calendar for injectCalendarEvent, [] for none, and no injectable key', async () => {
     const res = await s.call(t, 'agent', ['schema:read'], 'GET', '/meta/v1/schema')
     expect(res.status).toBe(200)
     const body = (await res.json()) as any
     expect(schemaDocument.parse(body).connectors).toEqual([
-      { id: 'sandbox', provider: 'sandbox', channels: ['email'], capabilities: ['capture', 'send'], injectable: true },
+      {
+        id: 'sandbox',
+        provider: 'sandbox',
+        channels: ['email', 'calendar'],
+        capabilities: ['capture', 'send'],
+        injects: ['email', 'calendar'],
+      },
+      {
+        id: 'mail-only',
+        provider: 'mailonly',
+        channels: ['email'],
+        capabilities: ['capture'],
+        injects: ['email'],
+      },
       {
         id: 'zernio-mail',
         provider: 'zernio',
         channels: ['email'],
         capabilities: ['send', 'delivery_events'],
-        injectable: false,
+        injects: [],
       },
     ])
+    expect(JSON.stringify(body)).not.toContain('injectable')
   })
 })
 
@@ -104,7 +127,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'forms',
         channels: [],
         capabilities: [],
-        injectable: false,
+        injects: [],
         integrations: [
           { name: 'forms-cb', verify: 'callback', unsigned: true, normalizes: true },
           { name: 'forms-hmac', verify: 'hmac', unsigned: false, normalizes: false },
@@ -117,10 +140,16 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'mail',
         channels: ['email'],
         capabilities: ['capture'],
-        injectable: false,
+        injects: [],
         integrations: [{ name: 'mail-hook', verify: 'callback', unsigned: false, normalizes: false }],
       },
-      { id: 'sandbox', provider: 'sandbox', channels: ['email'], capabilities: ['capture', 'send'], injectable: true },
+      {
+        id: 'sandbox',
+        provider: 'sandbox',
+        channels: ['email', 'calendar'],
+        capabilities: ['capture', 'send'],
+        injects: ['email', 'calendar'],
+      },
     ])
     expect(Object.keys(body.connectors[2]!)).not.toContain('integrations')
   })

@@ -309,6 +309,11 @@ export const ALLOW: AllowList = {
       reason:
         'the connector send connection check (also uses json_each, see sqlite-only) and the thread subject read, typed sql templates (CHN1071 D21)',
     },
+    'api/src/resources/calendar-events-inject.ts': {
+      count: 4,
+      reason:
+        'the connection, stored event and attendee reads of calendar_events.inject and the captured event lookup, typed sql templates (CHN1101 D8)',
+    },
     'api/src/messaging/inject.ts': {
       count: 3,
       reason:
