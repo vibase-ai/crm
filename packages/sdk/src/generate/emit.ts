@@ -124,6 +124,25 @@ export async function emitTypes(
       `    proposable: ${o.proposable}`,
       `    scope: ${o.scope === null ? 'null' : q(o.scope)}`,
       ...(o.alsoScope ? [`    also_scope: ${q(o.alsoScope)}`] : []),
+      ...(o.argScopes
+        ? [
+            `    arg_scopes: { ${Object.entries(o.argScopes)
+              .map(([a, s]) => `${q(a)}: ${s.map(q).join(' | ')}`)
+              .join('; ')} }`,
+          ]
+        : []),
+      ...(o.valueScopes
+        ? [
+            `    value_scopes: { ${Object.entries(o.valueScopes)
+              .map(
+                ([a, values]) =>
+                  `${q(a)}: { ${Object.entries(values)
+                    .map(([v, s]) => `${q(v)}: ${s.map(q).join(' | ')}`)
+                    .join('; ')} }`,
+              )
+              .join('; ')} }`,
+          ]
+        : []),
       `    paginated: ${o.paginated}`,
       '  }',
     ].join('\n')

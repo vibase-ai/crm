@@ -11,6 +11,7 @@
     },
     "session_recordings__c": {
       "label": "Session recordings",
+      "taggable": true,
       "fields": {
         "title": { "kind": "text", "required": true },
         "length_seconds": { "kind": "integer" }

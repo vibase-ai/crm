@@ -15586,6 +15586,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['calendar_events.get'], 200>
     proposable: false
     scope: 'calendar_events:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'calendar_events.inject': {
@@ -15617,6 +15618,7 @@ export type BuiltInOperations = {
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'domain' | 'created_at' | 'updated_at'; max: 'name' | 'domain' | 'created_at' | 'updated_at'; group_by: 'name' | 'domain' | 'owner_id' | 'created_by' }; kinds: { 'name': 'text'; 'domain': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'owner_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
     scope: 'companies:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read' }
     paginated: false
   }
   'companies.create': {
@@ -15644,6 +15646,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['companies.get'], 200>
     proposable: false
     scope: 'companies:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'companies.list': {
@@ -15655,6 +15658,7 @@ export type BuiltInOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['companies.list'], 200>>
     proposable: false
     scope: 'companies:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read' }
     paginated: true
   }
   'companies.property_keys': {
@@ -15778,6 +15782,7 @@ export type BuiltInOperations = {
     aggregate: { fields: { sum: never; avg: never; min: 'name' | 'created_at' | 'updated_at'; max: 'name' | 'created_at' | 'updated_at'; group_by: 'name' | 'company_id' | 'owner_id' | 'merged_into_id' | 'created_by' | 'do_not_contact' }; kinds: { 'name': 'text'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'company_id': 'uuid'; 'owner_id': 'uuid'; 'merged_into_id': 'uuid'; 'created_by': 'uuid'; 'do_not_contact': 'boolean' }; money: {  } }
     proposable: false
     scope: 'contacts:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read'; 'contacted_since': 'interactions:read'; 'not_contacted_since': 'interactions:read'; 'never_contacted': 'interactions:read'; 'interacted_since': 'interactions:read'; 'not_interacted_since': 'interactions:read'; 'never_interacted': 'interactions:read' }
     paginated: false
   }
   'contacts.create': {
@@ -15805,6 +15810,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['contacts.get'], 200>
     proposable: false
     scope: 'contacts:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'contacts.list': {
@@ -15816,6 +15822,8 @@ export type BuiltInOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['contacts.list'], 200>>
     proposable: false
     scope: 'contacts:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read'; 'contacted_since': 'interactions:read'; 'not_contacted_since': 'interactions:read'; 'never_contacted': 'interactions:read'; 'interacted_since': 'interactions:read'; 'not_interacted_since': 'interactions:read'; 'never_interacted': 'interactions:read' }
+    value_scopes: { 'sort': { 'last_contacted_at': 'interactions:read'; 'last_interacted_at': 'interactions:read' } }
     paginated: true
   }
   'contacts.merge': {
@@ -15854,6 +15862,7 @@ export type BuiltInOperations = {
     aggregate: { fields: { sum: 'amount_minor'; avg: 'amount_minor'; min: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; max: 'name' | 'amount_minor' | 'currency' | 'expected_close_date' | 'closed_at' | 'created_at' | 'updated_at'; group_by: 'name' | 'pipeline_id' | 'stage_id' | 'amount_minor' | 'currency' | 'expected_close_date' | 'owner_id' | 'company_id' | 'created_by' }; kinds: { 'amount_minor': 'integer'; 'name': 'text'; 'currency': 'text'; 'expected_close_date': 'text'; 'closed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'pipeline_id': 'uuid'; 'stage_id': 'uuid'; 'owner_id': 'uuid'; 'company_id': 'uuid'; 'created_by': 'uuid' }; money: { 'amount_minor': 'currency' } }
     proposable: false
     scope: 'deals:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read'; 'linked_company_id': 'associations:read' | 'companies:read'; 'contact_id': 'associations:read' | 'contacts:read' }
     paginated: false
   }
   'deals.create': {
@@ -15881,6 +15890,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['deals.get'], 200>
     proposable: false
     scope: 'deals:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'deals.list': {
@@ -15892,6 +15902,7 @@ export type BuiltInOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['deals.list'], 200>>
     proposable: false
     scope: 'deals:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read'; 'linked_company_id': 'associations:read' | 'companies:read'; 'contact_id': 'associations:read' | 'contacts:read' }
     paginated: true
   }
   'deals.move_stage': {
@@ -15994,6 +16005,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['files.get'], 200>
     proposable: false
     scope: 'files:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'files.list': {
@@ -16227,6 +16239,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['inbound_webhooks.get'], 200>
     proposable: false
     scope: 'inbound_webhooks:read_metadata'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'inbound_webhooks.list': {
@@ -16265,6 +16278,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['interactions.get'], 200>
     proposable: false
     scope: 'interactions:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'interactions.list': {
@@ -16398,6 +16412,7 @@ export type BuiltInOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['messages.list'], 200>>
     proposable: false
     scope: 'messages:read_metadata'
+    arg_scopes: { 'preview': 'messages:read' }
     paginated: true
   }
   'messages.send': {
@@ -16434,6 +16449,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['notes.get'], 200>
     proposable: false
     scope: 'notes:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'notes.list': {
@@ -16629,6 +16645,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['tags.get'], 200>
     proposable: false
     scope: 'tags:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'tags.list': {
@@ -16660,6 +16677,7 @@ export type BuiltInOperations = {
     aggregate: { fields: { sum: never; avg: never; min: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; max: 'title' | 'description' | 'status' | 'due_at' | 'completed_at' | 'created_at' | 'updated_at'; group_by: 'title' | 'description' | 'status' | 'assignee_id' | 'created_by' }; kinds: { 'title': 'text'; 'description': 'text'; 'status': 'text'; 'due_at': 'timestamp'; 'completed_at': 'timestamp'; 'created_at': 'timestamp'; 'updated_at': 'timestamp'; 'assignee_id': 'uuid'; 'created_by': 'uuid' }; money: {  } }
     proposable: false
     scope: 'tasks:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read' }
     paginated: false
   }
   'tasks.create': {
@@ -16687,6 +16705,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['tasks.get'], 200>
     proposable: false
     scope: 'tasks:read'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'tasks.list': {
@@ -16698,6 +16717,7 @@ export type BuiltInOperations = {
     item: ItemOf<ResultOf<ApiDocument.operations['tasks.list'], 200>>
     proposable: false
     scope: 'tasks:read'
+    arg_scopes: { 'tag_id': 'associations:read' | 'tags:read'; 'tag': 'associations:read' | 'tags:read' }
     paginated: true
   }
   'tasks.property_keys': {
@@ -16725,6 +16745,7 @@ export type BuiltInOperations = {
     result: ResultOf<ApiDocument.operations['threads.get'], 200>
     proposable: false
     scope: 'messages:read_metadata'
+    value_scopes: { 'include': { 'associations': 'associations:read' } }
     paginated: false
   }
   'threads.list': {

@@ -160,8 +160,40 @@ type ProposeAllowed<O extends OperationShape, G extends string> = O extends {
     ? true
     : false
 
+/** DX1105 D4: the scopes of `S` the grant `G` lacks (`never` when it holds them all). */
+type Lacking<S, G extends string> = Exclude<S & string, G>
+
+/** DX1105 D4: the values of an argument whose scopes the grant lacks. */
+type GatedValues<V, G extends string> = {
+  [Value in keyof V]: [Lacking<V[Value], G>] extends [never] ? never : Value
+}[keyof V]
+/** DX1105 D4: the scopes the grant lacks over all the gated values of an argument. */
+type LackingValues<V, G extends string> = { [Value in keyof V]: Lacking<V[Value], G> }[keyof V]
+
+/**
+ * DX1105 D4: an operation's arguments narrowed by the grant. An argument that needs scopes the grant lacks takes `MissingScope` of them, so any value is an
+ * error naming them (it stays optional, so leaving it out is fine); of a value-gated argument (`sort`, `include`) the ungranted values leave the union and
+ * `MissingScope` joins it. Everything else, and a map with no `arg_scopes` / `value_scopes`, is unchanged.
+ */
+type NarrowArgs<A, AS, VS, G extends string> = {
+  [N in keyof A]: N extends keyof AS
+    ? [Lacking<AS[N], G>] extends [never]
+      ? A[N]
+      : MissingScope<Lacking<AS[N], G>>
+    : N extends keyof VS
+      ? [GatedValues<VS[N], G>] extends [never]
+        ? A[N]
+        : Exclude<A[N], GatedValues<VS[N], G>> | MissingScope<LackingValues<VS[N], G>>
+      : A[N]
+}
+type Narrowed<O extends OperationShape, G extends string> = O extends { arg_scopes: infer AS }
+  ? Omit<O, 'args'> & { args: NarrowArgs<O['args'], AS, O extends { value_scopes: infer VS } ? VS : unknown, G> }
+  : O extends { value_scopes: infer VS }
+    ? Omit<O, 'args'> & { args: NarrowArgs<O['args'], unknown, VS, G> }
+    : O
+
 type ScopedMember<Ops extends OperationMap, K extends keyof Ops, G extends string> = (Allowed<Ops[K], G> extends true
-  ? Method<Ops[K]> & (Ops[K]['paginated'] extends true ? { all: All<Ops[K]> } : unknown)
+  ? Method<Narrowed<Ops[K], G>> & (Ops[K]['paginated'] extends true ? { all: All<Narrowed<Ops[K], G>> } : unknown)
   : MissingScope<Ops[K] extends { scope: infer S extends string } ? S : string>) &
   (ProposeAllowed<Ops[K], G> extends true ? { propose: Propose<Ops, K> } : unknown)
 

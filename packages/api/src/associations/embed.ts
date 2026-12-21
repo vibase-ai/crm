@@ -16,7 +16,7 @@ import type { EndpointTypes } from './definition.js'
 export const includeQuery = z.enum(['associations'])
 /** The embedded list is capped here; `associations.list` pages all of them. */
 export const EMBEDDED_LIMIT = 50
-const ASSOCIATIONS_READ = { resource: 'associations', action: 'read' } as const
+export const ASSOCIATIONS_READ = { resource: 'associations', action: 'read' } as const
 
 /** The fields `include=associations` adds to an associable record's response. */
 export const embeddedFields = {

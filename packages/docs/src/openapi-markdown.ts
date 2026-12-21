@@ -134,6 +134,18 @@ function scopeLine(operation: Operation): string | undefined {
   return `\`${s.required}\`${s.also ? `, or \`${s.also}\`` : ''}`
 }
 
+type ArgScopes = Record<string, { scopes?: string[]; values?: Record<string, string[]> }>
+
+/** DX1105 D2: one line per argument (or per value of one) that needs scopes beyond the operation's own. */
+function argScopeLines(operation: Operation): string[] {
+  const s = operation['x-vibase-scope'] as { args?: ArgScopes } | undefined
+  const list = (scopes: string[]) => scopes.map((scope) => `\`${scope}\``).join(', ')
+  return Object.entries(s?.args ?? {}).flatMap(([name, arg]) => [
+    ...(arg.scopes ? [`  - \`${name}\` also needs ${list(arg.scopes)}`] : []),
+    ...Object.entries(arg.values ?? {}).map(([value, scopes]) => `  - \`${name}=${value}\` also needs ${list(scopes)}`),
+  ])
+}
+
 function operationBody(document: OpenApiDocument, op: Op): string {
   const { operation } = op
   const lines: string[] = [`\`${endpoint(op)}\``, '']
@@ -141,7 +153,7 @@ function operationBody(document: OpenApiDocument, op: Op): string {
     operation.operationId && `- Operation: \`${operation.operationId}\``,
     `- Tag: \`${op.tag}\``,
     `- Authentication: ${authentication(document, operation)}`,
-    scopeLine(operation) && `- Scope: ${scopeLine(operation)}`,
+    scopeLine(operation) && [`- Scope: ${scopeLine(operation)}`, ...argScopeLines(operation)].join('\n'),
     proposal(operation) && `- Approval: ${proposal(operation)}`,
   ].filter(Boolean) as string[]
   lines.push(...facts)
