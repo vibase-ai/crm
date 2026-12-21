@@ -16,7 +16,7 @@ export default defineConfig({
     starlight({
       title: 'Vibase Docs',
       description:
-        'Vibase is a headless, agentic CRM. Deploy your own instance and connect through MCP, CLI, and REST.',
+        'Vibase is the open source, headless CRM for builders, developers and their agents: an agentic CRM that Claude, Grok Bot, Codex, Dots, Pi, or any agent can use and build, in your own Cloudflare account.',
       logo: { src: './src/assets/logo.svg', alt: 'Vibase', replacesTitle: true },
       favicon: '/favicon.ico',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/vibase-ai/crm' }],
