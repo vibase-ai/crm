@@ -116,7 +116,7 @@ declares which events start it and what its own agent may do, and runs on Cloudf
 - **Headless: vibe code the exact interface for your job.** There's no fixed UI to work around. Ask your agent for a
   pipeline kanban, a deal dashboard or an internal tool, and it builds one on the typed SDK, with sign-in included,
   against your own data.
-- **Integrated: built around how you sell.** Add the objects and fields your GTM process needs, and automations that
+- **Programmable: built around how you sell.** Add the objects and fields your GTM process needs, and automations that
   run on every new lead, reply or booking. Your agent writes both and ships them with one command, to your own
   Cloudflare account.
 
