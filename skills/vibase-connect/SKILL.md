@@ -1,6 +1,6 @@
 ---
 name: vibase-connect
-description: Get access to a Vibase instance (a headless, agentic CRM). Covers how to install the vibase CLI, sign in with device login or an API key, connect an MCP client, or give an automation its own agent account. Use when asked to connect to, log in to, or get credentials for Vibase, or when `vibase` or the instance's /mcp URL is mentioned.
+description: Get access to a Vibase instance (a headless, agentic CRM). Covers how to install the vibase CLI, sign in with device login or an API key, connect an MCP client, or give an agent its own account (an automation gets one from the deploy; see vibase-build-automation). Use when asked to connect to, log in to, or get credentials for Vibase, or when `vibase` or the instance's /mcp URL is mentioned.
 ---
 
 # Connect to a Vibase instance
@@ -19,6 +19,7 @@ https://docs.vibase.ai/guides/agents.md (invite agents, grant scopes), https://d
 | An agent with a shell | the CLI with its own **agent account** (device login) or an **API key** |
 | An agent in an MCP client (Claude, Cursor, and others) | the instance's MCP URL; the client runs the OAuth flow |
 | An app you are building | see the `vibase-build-app` skill |
+| An automation (a file in `automations/`) | nothing: the deploy creates its agent and key; see the `vibase-build-automation` skill |
 
 ## The CLI
 
@@ -49,6 +50,10 @@ that profile. Give the agent its own identity instead:
    Change one grant with `--add-scopes '[...]'` and `--remove-scopes '[...]'`. Disable with `--data '{"disabled":true}'`.
 
 A new agent has **no permissions** until an owner grants them, so an empty `me get` scope list is normal, not a bug.
+
+An **automation** does not go through these steps. The deploy creates its agent, gives it the scopes its file declares
+and stores its key as a Worker secret; to change its scopes, edit the file and deploy again. See the
+`vibase-build-automation` skill and https://docs.vibase.ai/guides/write-an-automation.md.
 
 For an API key, pass it on stdin, never as an argument:
 

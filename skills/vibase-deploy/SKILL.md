@@ -34,7 +34,7 @@ it: give the person the link and let them do the browser part.
 
 From then on every change is a commit and a push to the default branch, which the build deploys: a version bump
 (`npm install @vibase/server-d1@latest --save-exact`, commit `package.json` and the lockfile), `vibase.schema.json`
-(the `vibase-schema` skill), or a file in `automations/`. Secrets (Google sign-in, email and the like) are not in git: the
+(the `vibase-schema` skill), or a file in `automations/` (the `vibase-build-automation` skill). Secrets (Google sign-in, email and the like) are not in git: the
 person sets them in the Cloudflare dashboard (see the deploy-button page). `npx vibase-server deploy --dry-run` in the clone
 previews what a push will do without changing anything; it needs the person's Cloudflare credentials in the environment.
 
