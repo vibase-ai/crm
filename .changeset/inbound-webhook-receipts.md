@@ -1,6 +1,0 @@
----
-'@vibase/server-d1': minor
-'@vibase/sdk': minor
----
-
-Inbound webhook receipts exist as a resource. Migration `0015_inbound_webhooks` adds the `inbound_webhooks` table (run `vibase-server upgrade` to apply it): one row per request a provider posts to an inbound endpoint, unique per endpoint and provider event id, with the body and request headers kept as two stored objects, never in the database. `inbound_webhooks.list` and `get` (scope `inbound_webhooks:read_metadata`; filter by `endpoint`, `verified`, `received_at`, `provider_event_id` and `message_id`, newest first with `sort=received_at&order=desc`), `inbound_webhooks.content` (scope `inbound_webhooks:read`: the body as text, `json` for a JSON body, `form` for a form-encoded one, and the headers; `410 body_deleted` once removed) and `inbound_webhooks.delete_body` (scope `inbound_webhooks:write`: removes both objects and keeps the row). Each receipt emits `inbound_webhook.received` and a deletion `inbound_webhook.body_deleted`, open to webhook subscriptions. All three scopes are granted to agents by an owner and are not member scopes; the deploy agent holds none of them. Nothing writes receipts yet: the `/in/<public_id>` route that does arrives in a later change. Every inbound endpoint now answers `url` (`PUBLIC_BASE_URL`, `/in/` and its public id; null when `PUBLIC_BASE_URL` is unset).

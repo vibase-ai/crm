@@ -1,5 +1,0 @@
----
-'@vibase/server-d1': minor
----
-
-The Worker answers `POST /in/<public_id>`, the public inbound webhook route, with no credential: the endpoint's own scheme is the check. `hmac`, `hmac_timestamped` (5 minutes either way), `standard_webhooks` and `none` are verified over the raw body in constant time with the endpoint's secret (the previous one for 24 hours after a rotation); a request that passes is stored (body and headers in `BODIES`, one `inbound_webhooks` row, one `inbound_webhook.received` event) and answered `202 { id }`, a repeat of the same event id `200 { duplicate: true }`. A rotated URL's previous id keeps working until `previous_public_id_until`. Bodies over 1 MiB are `413`, types other than JSON, form-encoded and plain text `415`, a wrong signature `401 invalid_signature`. The route is rate limited by the new `INBOUND_LIMITER` binding (600 a minute per public id, declared in `wrangler.jsonc`; skipped when the binding is absent) and logs one `[inbound:<name>]` line per request. An endpoint of scheme `integration` answers `503 integration_unavailable` until connector presets land.
