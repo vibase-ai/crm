@@ -1,6 +1,6 @@
 {
   "name": "@vibase/connector",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "The Vibase connector kit: defineProvider, defineConnector, the contract types, the host interface and the claim matcher (CHN1066).",
   "license": "MIT",

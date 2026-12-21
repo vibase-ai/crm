@@ -1,5 +1,16 @@
 # @vibase/cli
 
+## 0.10.0
+
+### Minor Changes
+
+- 835f97f: `vibase gen types` writes `arg_scopes` and `value_scopes` into the map, so an automation's compiler can check a filter, a sort value or an `include` against the declared scopes. Rerun it after upgrading.
+- cb64c87: `calendar_events.inject` (`POST /calendar-events/inject`, scope `calendar_events:write`) creates, moves, cancels and restores a meeting on a connection whose connector declares `injectCalendarEvent` (the sandbox). A new meeting passes the connection's three calendar capture settings; an inject never creates a contact. `schema.get`'s connector entry replaces `injectable: boolean` with `injects: string[]` (`email`, `calendar`), and the calendar settings' descriptions no longer say Google Calendar only.
+
+### Patch Changes
+
+- 11130d0: The README's demo image and the AGENTS.md link use absolute URLs, so it renders on npm.
+
 ## 0.9.0
 
 No changes in this release.

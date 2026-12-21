@@ -1,5 +1,26 @@
 # @vibase/automation
 
+## 0.10.0
+
+### Minor Changes
+
+- 835f97f: The narrowed client checks arguments as well as operations: `vibase.deals.list({ contact_id })` is a type error naming `contacts:read` and `associations:read` unless `scopes` holds them, and likewise a sort value such as `last_contacted_at` or `include: 'associations'`, on the call, `.all` and `aggregate`. `.propose` is not narrowed. A map generated before this release leaves arguments unchecked.
+- 5f1f54e: An automation file can start from an inbound webhook. `inbound(name, options?)` goes in `on` in place of event types: `inbound('github')` references an endpoint that must exist, `inbound('tally-demo', { integration: 'tally' })` and `inbound('github', { verify: hmac({ header, encoding, prefix? }), eventId: eventId({ header }) })` declare it, with the builders `hmac`, `hmacTimestamped`, `standardWebhooks`, `none` and `eventId`. `on` holds event types or `inbound()` entries, never both; `run` receives `inbound_webhook.received`, typed, and `scopes` must include `inbound_webhooks:read` (a type error otherwise). `vibase-server upgrade`, `redeploy`, `deploy` and `automations deploy` now reconcile the endpoints the files name before any automation's subscription: they create a declared endpoint, update one that differs from its file (the code wins; the secret is kept), refuse two files that declare one name differently, an integration no connector in `connectors/` offers, and a reference to an endpoint that exists nowhere, all before any change, and never delete an endpoint. Each inbound automation's subscription is `inbound_webhook.received` with `where.endpoint` naming its endpoints. The deploy key must hold `inbound_endpoints:read` and `inbound_endpoints:write` when a file names an endpoint; the deploy command's help now names all six scopes of the deploy agent. On an instance whose server has no endpoints yet, `upgrade` plans every declared endpoint as created after the server deploy, and `automations deploy` alone is refused.
+
+### Patch Changes
+
+- Updated dependencies [835f97f]
+- Updated dependencies [cb64c87]
+- Updated dependencies [482f1f4]
+- Updated dependencies [402f97a]
+- Updated dependencies [e88a9f6]
+- Updated dependencies [4b20dba]
+- Updated dependencies [0505c14]
+- Updated dependencies [940442f]
+- Updated dependencies [140fe8a]
+- Updated dependencies [87aa669]
+  - @vibase/sdk@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
