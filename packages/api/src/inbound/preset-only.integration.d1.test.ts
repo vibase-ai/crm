@@ -81,7 +81,7 @@ describe('schema.get', () => {
       capabilities: [],
       injectable: false,
     })
-    expect(list[1]).toMatchObject({ id: 'sandbox', channels: ['email'], injectable: true })
+    expect(list[1]).toMatchObject({ id: 'sandbox', channels: ['email', 'calendar'], injectable: true })
   })
 })
 

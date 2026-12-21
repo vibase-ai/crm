@@ -9,7 +9,7 @@ const finish = (result) => {
   process.exit(0)
 }
 const isFn = (v) => typeof v === 'function'
-const HANDLERS = ['connect', 'send', 'reconcile', 'inject', 'disconnected', 'handle']
+const HANDLERS = ['connect', 'send', 'reconcile', 'inject', 'injectCalendarEvent', 'disconnected', 'handle']
 try {
   const mod = await import(pathToFileURL(bundle).href)
   const d = mod.default

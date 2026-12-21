@@ -27,7 +27,7 @@ export function connectorInstalledProblems(modulesDir: string): string[] {
 
 const RUNTIME_CONSUMER = `import * as kit from '@vibase/connector'
 const provider = kit.defineProvider({ id: 'acme' })
-const connector = kit.defineConnector({ id: 'acme-mail', provider, channels: ['email'], capabilities: ['capture'], receives: { where: { platform: ['x'] } }, connect: async () => undefined, handle: async () => undefined })
+const connector = kit.defineConnector({ id: 'acme-mail', provider, channels: ['email', 'calendar'], capabilities: ['capture'], receives: { where: { platform: ['x'] } }, connect: async () => undefined, handle: async () => undefined })
 const out = {
   kind: connector.kind,
   version: connector.version,
@@ -49,9 +49,20 @@ const provider = defineProvider({ id: 'acme' })
 export default defineConnector({
   id: 'acme-mail',
   provider,
-  channels: ['email'],
+  channels: ['email', 'calendar'],
   capabilities: ['capture'],
   connect: ({ address, capabilities }) => ({ account_id: address, capabilities }),
+  injectCalendarEvent: async (input, host: ConnectorHost) => {
+    await host.captureEvents(input.connection_id, [
+      {
+        external_id: input.external_id ?? 'e',
+        status: 'confirmed',
+        start_at: input.start_at,
+        end_at: input.end_at,
+        attendees: [{ address: 'a@b.test', role: 'organizer', response: 'accepted' }],
+      },
+    ])
+  },
   handle: async (event, host: ConnectorHost) => {
     await host.capture('c', [
       {
@@ -197,7 +208,7 @@ export function checkConnectorTarball(o: {
     ran.intersect !== true ||
     ran.disjoint !== false ||
     ran.capabilities !== 'capture,send,bulk_send,delivery_events' ||
-    ran.channels !== 'email'
+    ran.channels !== 'email,calendar'
   )
     throw new ReleaseRefusal(
       `the installed @vibase/connector did not behave as the contract says: ${JSON.stringify(ran)}`,

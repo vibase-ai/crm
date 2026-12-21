@@ -12,13 +12,14 @@ const fakeHost = () => {
 const text = (m: CapturedMessage) => new TextDecoder().decode(m.original.bytes)
 
 describe('the sandbox declaration', () => {
-  it('is provider sandbox, connector sandbox, email, capture and send, with no ingress and no settings', () => {
+  it('is provider sandbox, connector sandbox, email and calendar, capture and send, with no ingress and no settings', () => {
     expect(sandbox).toMatchObject({
       kind: 'vibase.connector',
       id: 'sandbox',
-      channels: ['email'],
+      channels: ['email', 'calendar'],
       capabilities: ['capture', 'send'],
     })
+    expect(sandbox.injectCalendarEvent).toBeTypeOf('function')
     expect(sandbox.provider.id).toBe('sandbox')
     expect(sandbox.provider.ingress).toBeUndefined()
     expect(sandbox.provider.settings).toBeUndefined()
@@ -145,5 +146,88 @@ describe('send', () => {
     await sandbox.send!({ connection_id: 'c1', post, client_ref: post.client_ref }, host)
     expect(captured).toHaveLength(2)
     expect(captured[0]!.messages[0]!.provider_message_id).toBe(captured[1]!.messages[0]!.provider_message_id)
+  })
+})
+
+// [[CHN1101]] group 7 (D6, D7): the calendar half, on the kit's fake host.
+describe('injectCalendarEvent', () => {
+  const calendarHost = () =>
+    createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture'], address: 'own@sandbox.test' }] })
+  const input = {
+    connection_id: 'c1',
+    status: 'confirmed' as const,
+    start_at: '2026-12-15T10:00:00.000Z',
+    end_at: '2026-12-15T10:30:00.000Z',
+    title: 'Intro call',
+    location: 'Room 4',
+    private: false,
+    booked_at: '2026-12-11T09:00:00.000Z',
+    attendees: [
+      { address: 'own@sandbox.test', role: 'organizer' as const, response: 'accepted' as const },
+      { address: 'lead@example.test', name: 'Lee', role: 'attendee' as const, response: 'needs_action' as const },
+    ],
+  }
+  it('captures a new event in one captureEvents call with a sandbox-<uuid> id, a <uuid>@sandbox.invalid UID and the input’s fields', async () => {
+    const host = calendarHost()
+    await sandbox.injectCalendarEvent!(input, host)
+    expect(host.recorded.eventCaptures).toHaveLength(1)
+    const call = host.recorded.eventCaptures[0]!
+    expect(call.connection_id).toBe('c1')
+    expect(call.events).toHaveLength(1)
+    const event = call.events[0]!
+    expect(event.external_id).toMatch(/^sandbox-[0-9a-f-]{36}$/)
+    expect(event.ical_uid).toMatch(/^[0-9a-f-]{36}@sandbox\.invalid$/)
+    expect(event).toMatchObject({
+      status: 'confirmed',
+      start_at: input.start_at,
+      end_at: input.end_at,
+      title: 'Intro call',
+      location: 'Room 4',
+      private: false,
+      booked_at: input.booked_at,
+      attendees: input.attendees,
+    })
+    expect(host.recorded.captures).toEqual([])
+  })
+  it('a change reuses the given external_id and ical_uid, and carries the new times', async () => {
+    const host = calendarHost()
+    await sandbox.injectCalendarEvent!(
+      {
+        ...input,
+        external_id: 'sandbox-0000',
+        ical_uid: 'abcd@sandbox.invalid',
+        start_at: '2026-12-16T10:00:00.000Z',
+        end_at: '2026-12-16T10:30:00.000Z',
+      },
+      host,
+    )
+    expect(host.recorded.eventCaptures[0]!.events[0]).toMatchObject({
+      external_id: 'sandbox-0000',
+      ical_uid: 'abcd@sandbox.invalid',
+      start_at: '2026-12-16T10:00:00.000Z',
+    })
+  })
+  it('a cancellation is handed over as a cancelled event with the given ids', async () => {
+    const host = calendarHost()
+    await sandbox.injectCalendarEvent!(
+      { ...input, status: 'cancelled', external_id: 'sandbox-0000', ical_uid: 'abcd@sandbox.invalid' },
+      host,
+    )
+    expect(host.recorded.eventCaptures[0]!.events[0]).toMatchObject({
+      status: 'cancelled',
+      external_id: 'sandbox-0000',
+    })
+  })
+  it('keeps no state: two calls mint different ids and nothing carries over', async () => {
+    const host = calendarHost()
+    await sandbox.injectCalendarEvent!(input, host)
+    await sandbox.injectCalendarEvent!(input, host)
+    const [a, b] = host.recorded.eventCaptures.map((c) => c.events[0]!)
+    expect(a!.external_id).not.toBe(b!.external_id)
+    expect(a!.ical_uid).not.toBe(b!.ical_uid)
+  })
+  it('the host’s refusal reaches the caller', async () => {
+    const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['send'] }] })
+    await expect(sandbox.injectCalendarEvent!(input, host)).rejects.toMatchObject({ code: 'capability_missing' })
   })
 })

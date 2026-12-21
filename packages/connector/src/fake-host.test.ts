@@ -108,3 +108,48 @@ describe('the fake host answers and records what a connector did', () => {
     expect(host).toBeDefined()
   })
 })
+
+// [[CHN1101]] group 4 (D4, D6): captureEvents on the fake host. The refusal codes for the same inputs as core's host are run beside the real one in `@vibase/api`'s `host-events.integration.d1.test.ts`.
+describe('captureEvents on the fake host', () => {
+  const event = (id: string) => ({
+    external_id: id,
+    status: 'confirmed' as const,
+    start_at: '2026-12-15T10:00:00.000Z',
+    end_at: '2026-12-15T10:30:00.000Z',
+    attendees: [{ address: 'a@x.test', role: 'organizer' as const, response: 'accepted' as const }],
+  })
+  it('records each call and counts a new id created, a known one updated, an unknown cancellation skipped', async () => {
+    const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture'] }] })
+    expect(await host.captureEvents('c1', [event('e1')])).toEqual({
+      created: 1,
+      updated: 0,
+      unchanged: 0,
+      skipped: {},
+      failed: 0,
+    })
+    expect(await host.captureEvents('c1', [event('e1')])).toMatchObject({ created: 0, updated: 1 })
+    expect(await host.captureEvents('c1', [{ external_id: 'nope', status: 'cancelled', attendees: [] }])).toMatchObject(
+      { skipped: { cancelled_unknown: 1 } },
+    )
+    expect(host.recorded.eventCaptures.map((c) => c.events.length)).toEqual([1, 1, 1])
+  })
+  it('does not refuse an id of 1,025 characters: it is a bound the mapper skips', async () => {
+    const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture'] }] })
+    await expect(host.captureEvents('c1', [event('x'.repeat(1025))])).resolves.toMatchObject({ created: 1 })
+  })
+  it('refuses a date-only instant and an attendee with an extra key as invalid_message', async () => {
+    const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture'] }] })
+    await expect(code(host.captureEvents('c1', [{ ...event('e1'), start_at: '2026-12-15' }]))).resolves.toBe(
+      'invalid_message',
+    )
+    const odd = {
+      ...event('e1'),
+      attendees: [{ address: 'a@x.test', role: 'organizer', response: 'accepted', extra: 1 }],
+    }
+    await expect(code(host.captureEvents('c1', [odd as never]))).resolves.toBe('invalid_message')
+  })
+  it('refuses channel_missing when the connector it stands for does not carry calendar', async () => {
+    const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture'] }], channels: ['email'] })
+    await expect(code(host.captureEvents('c1', [event('e1')]))).resolves.toBe('channel_missing')
+  })
+})

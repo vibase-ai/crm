@@ -107,7 +107,7 @@ describe('CHN1071 group 9: the sandbox in the real bundle', () => {
         {
           id: 'sandbox',
           provider: 'sandbox',
-          channels: ['email'],
+          channels: ['email', 'calendar'],
           capabilities: ['capture', 'send'],
           injectable: true,
         },

@@ -32,10 +32,10 @@ const BUILT_IN_PROVIDER = 'google'
 /** The rows of `connection_providers`: connections. */
 export const CONNECTION_PROVIDERS = [BUILT_IN_PROVIDER] as const
 /**
- * The channels a connector may carry ([[CHN1066]] D4, 1066.37): `form` is core's own and no connector carries it. A type-level test
+ * The channels a connector may carry ([[CHN1066]] D4, 1066.37): `form` is core's own and no connector carries it; `calendar` is a connector channel and not a message channel ([[CHN1101]] D3: it is not in `CHANNELS`). A type-level test
  * (`connector-channels.typecheck.ts`) holds `@vibase/connector`'s channel type equal to this list.
  */
-export const CONNECTOR_CHANNELS = ['email'] as const
+export const CONNECTOR_CHANNELS = ['email', 'calendar'] as const
 /** What a connection can do ([[CHN1069]] D12): the kit's `CAPABILITIES`, which the kit's own runtime list and a test here hold equal (the kit cannot be imported by `@vibase/api` at runtime). */
 export const CONNECTOR_CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] as const
 /** The names no connector or provider id may take ([[CHN1066]] D7, 1066.37): the built-in provider, Gmail's `connector_settings` key and core's form channel. */

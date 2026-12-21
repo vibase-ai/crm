@@ -8,8 +8,8 @@ export const CONTRACT_VERSION = 1 as const
 export const CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
-/** Core's channel names a connector may carry. `@vibase/api` exports the same list (`CONNECTOR_CHANNELS`); a type-level test there holds the two equal (1066.37). */
-export const CONNECTOR_CHANNELS = ['email'] as const
+/** Core's channel names a connector may carry (`calendar` is a connector channel, not a message channel: [[CHN1101]] D3). `@vibase/api` exports the same list (`CONNECTOR_CHANNELS`); a type-level test there holds the two equal (1066.37). */
+export const CONNECTOR_CHANNELS = ['email', 'calendar'] as const
 export type ConnectorChannel = (typeof CONNECTOR_CHANNELS)[number]
 
 /** A provider event as the provider's `ingress` turns a request into one: plain data. */
@@ -101,6 +101,44 @@ export interface CapturedMessage {
   original: { bytes: Uint8Array; ext: 'eml' | 'json'; content_type: string }
 }
 
+/** [[CHN1101]] D5: one person on a captured calendar event, by address (core normalises it and turns it into an identity, never a contact). */
+export interface CapturedCalendarAttendee {
+  address: string
+  name?: string
+  role: 'organizer' | 'attendee'
+  response: 'needs_action' | 'accepted' | 'declined' | 'tentative'
+}
+
+/**
+ * [[CHN1101]] D5: a calendar event a connector pushes to core's capture, the input of Google Calendar's own capture with people by address. `start_at` and `end_at` are ISO instants (for an all-day event, midnight UTC of the first
+ * day and of the day after the last); they are required unless `status` is `cancelled`, which core completes from the stored event. At most 200 attendees.
+ */
+export interface CapturedCalendarEvent {
+  /** The provider's id of the meeting in this connection (1 to 1,024 characters). */
+  external_id: string
+  /** The meeting's iCalendar UID (at most 1,000 characters), which folds the same meeting captured through two connections. */
+  ical_uid?: string
+  status: 'confirmed' | 'tentative' | 'cancelled'
+  start_at?: string
+  end_at?: string
+  all_day?: boolean
+  title?: string | null
+  location?: string | null
+  /** True for a private meeting: a connection that has not set `capture_private_events` does not take it new. */
+  private?: boolean
+  booked_at?: string
+  attendees: readonly CapturedCalendarAttendee[]
+}
+
+/** [[CHN1101]] D4: what `host.captureEvents` answers, plain counts. `skipped` is by reason (`private`, `internal_only`, `no_contact`, `cancelled_unknown`, `id_too_long`, `no_times`, `too_many_participants`). */
+export interface CalendarCaptureResult {
+  created: number
+  updated: number
+  unchanged: number
+  skipped: Readonly<Record<string, number>>
+  failed: number
+}
+
 export interface CaptureResult {
   captured: number
   existing: number
@@ -121,6 +159,8 @@ export interface HostConnection {
 export interface ConnectorHost {
   /** At most 25 messages per call; the connection must be this connector's, `active` and hold `capture`. */
   capture(connectionId: string, messages: readonly CapturedMessage[]): Promise<CaptureResult>
+  /** [[CHN1101]] D4: at most 25 calendar events per call, captured as Google Calendar's are (admission settings, identities never contacts, the one writer); the connection must be this connector's, `active`, hold `capture`, and the connector must carry `calendar`. */
+  captureEvents(connectionId: string, events: readonly CapturedCalendarEvent[]): Promise<CalendarCaptureResult>
   /** The reason is logged by name, never stored (1070.3). */
   setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void>
   connections(): Promise<readonly HostConnection[]>
@@ -213,6 +253,16 @@ export interface InjectInput {
   occurred_at: string
   /** The message this answers: its `external_id` (the RFC `Message-ID`) and thread hints, resolved from a Vibase message id. */
   in_reply_to?: { external_id: string; thread_hints: readonly string[] }
+}
+
+/**
+ * [[CHN1101]] D6: what `injectCalendarEvent` is given: the full desired event (`CapturedCalendarEvent`'s fields, without the ids core cannot know for a new event) and, for a change, the `external_id` and `ical_uid` of the event this
+ * connection already has. A cancellation carries `status: 'cancelled'` and the stored fields.
+ */
+export type InjectCalendarEventInput = Omit<CapturedCalendarEvent, 'external_id' | 'ical_uid'> & {
+  connection_id: string
+  external_id?: string
+  ical_uid?: string
 }
 
 /** D22: the connection `disconnected` is told about. */
@@ -333,6 +383,8 @@ interface ConnectorBase {
   send?: (input: SendInput, host: ConnectorHost) => Promise<SendOutcome> | SendOutcome
   reconcile?: (input: SendInput, host: ConnectorHost) => Promise<ReconcileOutcome> | ReconcileOutcome
   inject?: (input: InjectInput, host: ConnectorHost) => Promise<void> | void
+  /** [[CHN1101]] D6: fabricates a calendar event as its provider would report it; needs the `calendar` channel. */
+  injectCalendarEvent?: (input: InjectCalendarEventInput, host: ConnectorHost) => Promise<void> | void
   disconnected?: (connection: DisconnectedConnection, host?: ConnectorHost) => Promise<void> | void
   handle?: (event: ProviderEvent, host: ConnectorHost) => Promise<void> | void
   workflows?: Readonly<Record<string, WorkflowClass>>
@@ -368,6 +420,7 @@ export type ConnectorHostErrorCode =
   | 'connection_not_owned'
   | 'connection_not_active'
   | 'capability_missing'
+  | 'channel_missing'
   | 'too_many_messages'
   | 'invalid_message'
   | 'invalid_status'
