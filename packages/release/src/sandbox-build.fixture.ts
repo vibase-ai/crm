@@ -7,7 +7,7 @@ import { buildConnector } from './connector-build.js'
 import { buildSandbox } from './sandbox-build.js'
 import { listFiles } from './manifest.js'
 import { stageSandbox } from './stage.js'
-import { readReleaseVersion } from './version.js'
+import { readConnectorVersions, readReleaseVersion } from './version.js'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 
@@ -15,11 +15,14 @@ export async function sandboxBuildFixture() {
   const root = mkdtempSync(join(tmpdir(), 'chn1071-build-'))
   await buildConnector({ outDir: join(root, 'kit') })
   await buildSandbox({ outDir: root, kitDistDir: join(root, 'kit', 'dist') })
-  const version = readReleaseVersion(REPO)
+  // CHN1117: the connector's own version, and the release's kit version for the peer floor.
+  const version = readConnectorVersions(REPO).sandbox
+  const kitVersion = readReleaseVersion(REPO)
   const staged = join(root, 'staged')
   stageSandbox({
     outDir: staged,
     version,
+    kitVersion,
     license: readFileSync(join(REPO, 'LICENSE'), 'utf8'),
     sandboxReadme: readFileSync(join(REPO, 'packages', 'connector-sandbox', 'README.md'), 'utf8'),
     sandboxDistDir: join(root, 'dist'),
@@ -28,6 +31,7 @@ export async function sandboxBuildFixture() {
     root,
     staged,
     version,
+    kitVersion,
     files: listFiles(root)
       .filter((f) => f.startsWith('dist/'))
       .sort(),

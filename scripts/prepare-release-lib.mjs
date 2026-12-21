@@ -1,4 +1,4 @@
-// The two pure parts of `prepare-release.mjs` ([[OPS693]] D8, [[DX991]] D13): the release version the seven fixed-group packages share, and the publish lines (the SDK first, then the automation helper that depends on it, then the connector kit, then the sandbox and Tally, which depend on the kit, then the CLI, then the server, which depends on the CLI).
+// The pure parts of `prepare-release.mjs` and `publish-release.mjs` ([[OPS693]] D8, [[DX991]] D13, [[CHN1117]] D8): the release version the five fixed-group packages share, and the publish lines read from `SHA256SUMS` (the SDK first, then the automation helper that depends on it, then the connector kit, then the connectors the release carries, which peer on the kit, then the CLI, then the server, which depends on the CLI).
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -10,11 +10,9 @@ const PACKAGES = [
   ['@vibase/sdk', 'packages/sdk'],
   ['@vibase/automation', 'packages/automation'],
   ['@vibase/connector', 'packages/connector'],
-  ['@vibase/connector-sandbox', 'packages/connector-sandbox'],
-  ['@vibase/connector-tally', 'packages/connector-tally'],
 ]
 
-/** The version of `@vibase/cli`, `@vibase/server-d1`, `@vibase/sdk`, `@vibase/automation`, `@vibase/connector`, `@vibase/connector-sandbox` and `@vibase/connector-tally` under `root`; throws an Error naming all seven and their versions when they differ. */
+/** The version of `@vibase/cli`, `@vibase/server-d1`, `@vibase/sdk`, `@vibase/automation` and `@vibase/connector` under `root` (the changesets fixed group: the product version); throws an Error naming all of them and their versions when they differ. An installable connector has its own version and is not read here ([[CHN1117]] D2). */
 export function releaseVersion(root = '.') {
   const found = PACKAGES.map(([name, dir]) => ({
     name,
@@ -26,23 +24,67 @@ export function releaseVersion(root = '.') {
 }
 const name = (f) => f.name
 
-/** The `npm publish` lines in the order a person runs them: the SDK has no dependency on the others, the automation helper depends on the SDK, the connector kit depends on nothing, the sandbox and Tally depend on the kit, then the CLI, then the server, which depends on the CLI ([[AGT1045]] D8). */
-export function publishLines(version) {
-  return [
-    `npm publish vibase-sdk-${version}.tgz --access public`,
-    `npm publish vibase-automation-${version}.tgz --access public`,
-    `npm publish vibase-connector-${version}.tgz --access public`,
-    `npm publish vibase-connector-sandbox-${version}.tgz --access public`,
-    `npm publish vibase-connector-tally-${version}.tgz --access public`,
-    `npm publish vibase-cli-${version}.tgz --access public`,
-    `npm publish vibase-server-d1-${version}.tgz --access public`,
-  ]
+/** The npm packages a release can carry, in the order a person publishes them: the SDK has no dependency on the others, the automation helper depends on the SDK, the connector kit depends on nothing, a connector peers on the kit, then the CLI, then the server, which depends on the CLI ([[AGT1045]] D8). The file name is `vibase-<short>-<version>.tgz`. */
+export const PUBLISH_ORDER = [
+  'sdk',
+  'automation',
+  'connector',
+  'connector-sandbox',
+  'connector-tally',
+  'cli',
+  'server-d1',
+]
+const TARBALL =
+  /^vibase-(connector-sandbox|connector-tally|server-d1|automation|connector|sdk|cli)-(\d[0-9A-Za-z.+-]*)\.tgz$/
+
+/** What `SHA256SUMS` (its text) lists to publish to npm, in publish order: `{ short, name, version, file, line }` per package (the template tarball and anything else is not a package). A connector the release does not carry is not listed, so it is not published. */
+export function publishPlan(sumsText) {
+  const found = []
+  for (const l of sumsText.split('\n')) {
+    const m = /^[0-9a-f]{64} {2}(\S+)$/.exec(l)
+    const t = m && TARBALL.exec(m[1])
+    if (t)
+      found.push({
+        short: t[1],
+        name: `@vibase/${t[1]}`,
+        version: t[2],
+        file: m[1],
+        line: `npm publish ${m[1]} --access public`,
+      })
+  }
+  return PUBLISH_ORDER.flatMap((short) => found.filter((f) => f.short === short))
+}
+
+/** The five product packages (the fixed group) every release publishes; a connector is the only optional line. */
+export const PRODUCT_PACKAGES = ['sdk', 'automation', 'connector', 'cli', 'server-d1']
+
+/** Throws an Error unless the plan lists each of the five product packages at `version`, naming what is missing or at another version ([[CHN1117]] D8). */
+export function assertProductListed(plan, version) {
+  const problems = []
+  for (const short of PRODUCT_PACKAGES) {
+    const p = plan.find((x) => x.short === short)
+    if (!p) problems.push(`@vibase/${short} is not listed`)
+    else if (p.version !== version) problems.push(`@vibase/${short} is listed at ${p.version}, not ${version}`)
+  }
+  if (problems.length > 0)
+    throw new Error(`SHA256SUMS does not list the release's product packages: ${problems.join('; ')}`)
+}
+
+/** The `npm publish` lines of a plan, in order. */
+export const publishLines = (plan) => plan.map((p) => p.line)
+
+/** The connectors a plan carries, named with their versions, or that it carries none. */
+export function carriedSummary(plan) {
+  const connectors = plan.filter((p) => p.short.startsWith('connector-'))
+  return connectors.length === 0
+    ? 'no connector carried: this release publishes only the product packages'
+    : `connectors carried: ${connectors.map((p) => `${p.name}@${p.version}`).join(', ')}`
 }
 
 /** The last instruction `prepare-release` prints, after the npm publish lines: the template repository is updated only once the version is on npm ([[OPS784]], #935). */
 export function templateLines(version) {
   return [
-    `Last, only after all seven npm publishes above have succeeded, update the Deploy to Cloudflare template (vibase-ai/deploy-vibase-to-cloudflare):`,
+    `Last, only after all the npm publishes above have succeeded, update the Deploy to Cloudflare template (vibase-ai/deploy-vibase-to-cloudflare):`,
     `  pnpm publish-template ${version}   (add --dry-run to see the diff first)`,
     `Do it after the publish, never before: the template pins @vibase/server-d1@${version}, and until npm has it every button install fails.`,
   ]

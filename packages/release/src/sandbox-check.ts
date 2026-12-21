@@ -32,6 +32,7 @@ export function checkSandboxTarball(o: {
   connectorTarball: string
   root: string
   version: string
+  kitVersion: string
   databaseIds: string[]
   log: (line: string) => void
 }): void {

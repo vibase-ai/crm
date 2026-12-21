@@ -9,10 +9,10 @@ A connector runs as part of your instance with the same access as Vibase itself.
 
 ## Install it
 
-In your instance folder (the one that holds `vibase.json`), install the package at the same version as `@vibase/server-d1` and add a one-line file named for the connector:
+In your instance folder (the one that holds `vibase.json`), install the package together with the kit at the version of your `@vibase/server-d1` (the connector has a version of its own, and npm would otherwise pick the newest kit, which the deploy refuses with the command to run), and add a one-line file named for the connector:
 
 ```bash
-npm install @vibase/connector-sandbox
+npm install @vibase/connector-sandbox @vibase/connector@<your server version>
 ```
 
 ```ts

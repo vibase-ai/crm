@@ -1,8 +1,9 @@
-// The build output ([[OPS210]] D2, [[OPS784]] P5): seven npm tarballs, the Deploy button's template tarball and one SHA256SUMS in `dist`, from the staged directories. Nothing is published.
+// The build output ([[OPS210]] D2, [[OPS784]] P5, [[CHN1117]] D8): the five product tarballs and the installable connectors' (a connector the release does not carry is set apart), the Deploy button's template tarball and one SHA256SUMS in `dist`, from the staged directories. Nothing is published.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { INSTALLABLE_CONNECTORS, tarballName, type InstallableConnector } from './connector-packages.js'
 
 const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
 
@@ -18,7 +19,18 @@ export function packTemplate(templateDir: string, dist: string, version: string)
   return out
 }
 
-/** `npm pack` each directory into `dist` (npm's own names for the scoped packages), drop every other tarball, pack `templateDir` too when given, and write `SHA256SUMS` over all of them in `sha256sum` format. */
+/** [[CHN1117]] D8: where `release:build` leaves a connector tarball the release does not carry: under `dist`, outside `SHA256SUMS` and the release assets, so `release:check` still checks it. */
+export const UNCARRIED_DIR = 'uncarried'
+
+/** The path of a connector's tarball in `dist`: beside the others when the release carries it, in `dist/uncarried` when it does not. */
+export const connectorTarballPath = (
+  dist: string,
+  c: InstallableConnector,
+  version: string,
+  carried: boolean,
+): string => join(dist, ...(carried ? [] : [UNCARRIED_DIR]), tarballName(c, version))
+
+/** `npm pack` each directory into `dist` (npm's own names for the scoped packages), drop every other tarball, move a connector the release does not carry to `dist/uncarried`, pack `templateDir` too when given, and write `SHA256SUMS` over what the release carries (the five product tarballs, the carried connectors, the template) in `sha256sum` format. A connector's tarball carries its own version, `connectorVersions[key]`; `version` is the product's. */
 export function packRelease(o: {
   clientDir: string
   serverDir: string
@@ -29,6 +41,8 @@ export function packRelease(o: {
   tallyDir: string
   dist: string
   version: string
+  connectorVersions: Record<InstallableConnector['key'], string>
+  carry: Record<InstallableConnector['key'], boolean>
   templateDir?: string
 }): {
   client: string
@@ -43,6 +57,7 @@ export function packRelease(o: {
 } {
   mkdirSync(o.dist, { recursive: true })
   for (const f of readdirSync(o.dist)) if (f.endsWith('.tgz') || f === 'SHA256SUMS') rmSync(join(o.dist, f))
+  rmSync(join(o.dist, UNCARRIED_DIR), { recursive: true, force: true })
   for (const dir of [o.clientDir, o.serverDir, o.sdkDir, o.automationDir, o.connectorDir, o.sandboxDir, o.tallyDir])
     execFileSync('npm', ['pack', '--pack-destination', o.dist, '--ignore-scripts', '--silent'], {
       cwd: dir,
@@ -53,17 +68,41 @@ export function packRelease(o: {
   const sdk = join(o.dist, `vibase-sdk-${o.version}.tgz`)
   const automation = join(o.dist, `vibase-automation-${o.version}.tgz`)
   const connector = join(o.dist, `vibase-connector-${o.version}.tgz`)
-  const sandbox = join(o.dist, `vibase-connector-sandbox-${o.version}.tgz`)
-  const tally = join(o.dist, `vibase-connector-tally-${o.version}.tgz`)
-  for (const t of [client, server, sdk, automation, connector, sandbox, tally])
+  for (const t of [client, server, sdk, automation, connector])
     if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
+  const connectorPaths: Record<InstallableConnector['key'], string> = { sandbox: '', tally: '' }
+  for (const c of INSTALLABLE_CONNECTORS) {
+    const packed = join(o.dist, tarballName(c, o.connectorVersions[c.key]))
+    if (!existsSync(packed)) throw new Error(`npm pack did not produce ${packed}`)
+    connectorPaths[c.key] = connectorTarballPath(o.dist, c, o.connectorVersions[c.key], o.carry[c.key])
+    if (!o.carry[c.key]) {
+      mkdirSync(join(o.dist, UNCARRIED_DIR), { recursive: true })
+      renameSync(packed, connectorPaths[c.key])
+    }
+  }
   const template = o.templateDir ? packTemplate(o.templateDir, o.dist, o.version) : undefined
   const sums = join(o.dist, 'SHA256SUMS')
-  const all = template
-    ? [client, server, sdk, automation, connector, sandbox, tally, template]
-    : [client, server, sdk, automation, connector, sandbox, tally]
+  const all = [
+    client,
+    server,
+    sdk,
+    automation,
+    connector,
+    ...INSTALLABLE_CONNECTORS.filter((c) => o.carry[c.key]).map((c) => connectorPaths[c.key]),
+    ...(template ? [template] : []),
+  ]
   writeFileSync(sums, all.map((t) => `${sha(t)}  ${t.slice(o.dist.length + 1)}`).join('\n') + '\n')
-  return { client, server, sdk, automation, connector, sandbox, tally, ...(template ? { template } : {}), sums }
+  return {
+    client,
+    server,
+    sdk,
+    automation,
+    connector,
+    sandbox: connectorPaths.sandbox,
+    tally: connectorPaths.tally,
+    ...(template ? { template } : {}),
+    sums,
+  }
 }
 
 /** Every disagreement between `SHA256SUMS` and the tarballs beside it: `<file> (mismatch|missing|extra)`; empty means the sums are right and complete. */

@@ -280,10 +280,10 @@ In `run`, `event.payload.resource_id` is the receipt's id and `event.payload.aft
 
 ### Recipe: a Tally form
 
-The `tally` integration comes from the Tally connector. Install it at the same version as the server and save a one-line file in your instance folder's `connectors/`:
+The `tally` integration comes from the Tally connector. Install it with the kit at the server's version (the connector's own version is independent) and save a one-line file in your instance folder's `connectors/`:
 
 ```bash
-npm install @vibase/connector-tally
+npm install @vibase/connector-tally @vibase/connector@<your server version>
 ```
 
 ```ts

@@ -8,7 +8,7 @@ The kit a Vibase connector is written with: `defineProvider`, `defineConnector`,
 npm install @vibase/connector
 ```
 
-The package is ESM only, ships its own type declarations and has no dependencies. Install it at the same version as `@vibase/server-d1`: a deploy refuses a folder whose kit is at another version.
+The package is ESM only, ships its own type declarations and has no dependencies. Install it at the same version as `@vibase/server-d1`: a deploy refuses a folder whose kit is at another version. A connector depends on the kit as a peer, so the folder holds this one copy.
 
 ## One file
 

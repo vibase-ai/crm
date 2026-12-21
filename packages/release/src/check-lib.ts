@@ -2,8 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { SANDBOX, TALLY, tarballName, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
-import { verifySums } from './pack.js'
+import { UNCARRIED_DIR, verifySums } from './pack.js'
 
 export const CHECK_USAGE =
   'usage: release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball>]'
@@ -21,8 +22,17 @@ export interface CheckTarballs {
   tally: string
 }
 
-/** Zero arguments: the seven tarballs `release:build` wrote in `dist`; seven: cli, server, sdk, automation, connector, sandbox, tally, in that order. Any other count is a usage error. */
-export function resolveCheckArgs(args: string[], dist: string, version: string): CheckTarballs {
+/** Zero arguments: the seven tarballs `release:build` wrote in `dist` (a connector the release does not carry is in `dist/uncarried`, at its own version); seven: cli, server, sdk, automation, connector, sandbox, tally, in that order. Any other count is a usage error. */
+export function resolveCheckArgs(
+  args: string[],
+  dist: string,
+  version: string,
+  connectorVersions: Record<InstallableConnector['key'], string>,
+): CheckTarballs {
+  const connectorTarball = (c: InstallableConnector): string => {
+    const beside = join(dist, tarballName(c, connectorVersions[c.key]))
+    return existsSync(beside) ? beside : join(dist, UNCARRIED_DIR, tarballName(c, connectorVersions[c.key]))
+  }
   if (args.length === 0)
     return {
       client: join(dist, `vibase-cli-${version}.tgz`),
@@ -30,8 +40,8 @@ export function resolveCheckArgs(args: string[], dist: string, version: string):
       sdk: join(dist, `vibase-sdk-${version}.tgz`),
       automation: join(dist, `vibase-automation-${version}.tgz`),
       connector: join(dist, `vibase-connector-${version}.tgz`),
-      sandbox: join(dist, `vibase-connector-sandbox-${version}.tgz`),
-      tally: join(dist, `vibase-connector-tally-${version}.tgz`),
+      sandbox: connectorTarball(SANDBOX),
+      tally: connectorTarball(TALLY),
     }
   if (args.length === 7)
     return {
@@ -46,17 +56,15 @@ export function resolveCheckArgs(args: string[], dist: string, version: string):
   throw new CheckUsageError(CHECK_USAGE)
 }
 
-/** When the seven tarballs sit beside a `SHA256SUMS` it must match them all (a hand-repacked copy elsewhere is not verified: `null`); returns the log line. */
+/** When the five product tarballs sit beside a `SHA256SUMS` it must match everything it lists and every tarball beside it (the connectors the release carries are among them; one it does not carry is in `dist/uncarried` and is not listed); a hand-repacked copy elsewhere is not verified: `null`. Returns the log line. */
 export function verifyBesideSums(t: CheckTarballs): string | null {
-  const dirs = new Set(
-    [t.client, t.server, t.sdk, t.automation, t.connector, t.sandbox, t.tally].map((f) => dirname(resolve(f))),
-  )
+  const dirs = new Set([t.client, t.server, t.sdk, t.automation, t.connector].map((f) => dirname(resolve(f))))
   if (dirs.size !== 1) return null
   const dir = [...dirs][0]!
   if (!existsSync(join(dir, 'SHA256SUMS'))) return null
   const bad = verifySums(dir)
   if (bad.length > 0) throw new ReleaseRefusal(`SHA256SUMS does not match the tarballs: ${bad.join(', ')}`)
-  return 'SHA256SUMS ok: seven tarballs (cli, server, sdk, automation, connector, sandbox, tally)'
+  return 'SHA256SUMS ok: every tarball it lists and every tarball beside it (the connectors not carried by this release sit in dist/uncarried)'
 }
 
 /** The child environment of an npm install or an installed binary: the user's PATH and HOME, nothing the repo's pnpm run exported (npm_*, pnpm_*). */

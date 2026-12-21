@@ -1,4 +1,4 @@
-// `pnpm release:build [--allow-dirty]` ([[OPS210]] D2-D6, [[OPS240]]): builds `packages/release/dist/vibase-cli-<version>.tgz` (`@vibase/cli`), `vibase-server-d1-<version>.tgz`
+// `pnpm release:build [--allow-dirty]` ([[OPS210]] D2-D6, [[OPS240]], [[CHN1117]] D8, D9): builds `packages/release/dist/vibase-cli-<version>.tgz` (`@vibase/cli`), `vibase-server-d1-<version>.tgz`
 // (`@vibase/server-d1`), `vibase-sdk-<version>.tgz` (`@vibase/sdk`, [[OPS693]]), `vibase-automation-<version>.tgz` (`@vibase/automation`, [[DX991]] D13), the template tarball and one `SHA256SUMS`. Nothing is published, nothing leaves the machine.
 // The Worker is built by `wrangler deploy --dry-run --outdir` against a config derived from `packages/server-d1/wrangler.jsonc`'s top level (no `env`
 // blocks, so no instance id) and run with a minimal environment: no Cloudflare credential, no `.env` is read.
@@ -26,7 +26,8 @@ import {
   assertServerLayout,
 } from '../src/layout.js'
 import { listFiles } from '../src/manifest.js'
-import { readReleaseVersion } from '../src/version.js'
+import { readConnectorVersions, readReleaseVersion } from '../src/version.js'
+import { assertSameVersionSameCode, carriedOf, gitView, planCarry, type CarryPlan } from '../src/carry.js'
 import { packRelease } from '../src/pack.js'
 import { buildAutomation } from '../src/automation-build.js'
 import { buildConnector } from '../src/connector-build.js'
@@ -73,8 +74,14 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   sums: string
   version: string
   commit: string
+  carry: CarryPlan
 }> {
   const version = readReleaseVersion(REPO)
+  const connectorVersions = readConnectorVersions(REPO)
+  // [[CHN1117]] D8, D9: which connectors this release carries, and the refusal of a connector whose version did not move though a file it publishes did.
+  const git = gitView(REPO)
+  const carry = planCarry(git, version, connectorVersions)
+  assertSameVersionSameCode(git, carry)
   const commit = releaseCommit({ cwd: REPO, allowDirty: opts.allowDirty })
   const wranglerVersion = readWranglerVersion(join(SERVER_D1, 'package.json'))
   const runtimeDependencies = readRuntimeDependencies(join(SERVER_D1, 'package.json'))
@@ -181,14 +188,16 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     })
     stageSandbox({
       outDir: sandboxDir,
-      version,
+      version: connectorVersions.sandbox,
+      kitVersion: version,
       license: common.license,
       sandboxReadme: readFileSync(join(REPO, 'packages', 'connector-sandbox', 'README.md'), 'utf8'),
       sandboxDistDir: join(sandboxBuild, 'dist'),
     })
     stageTally({
       outDir: tallyDir,
-      version,
+      version: connectorVersions.tally,
+      kitVersion: version,
       license: common.license,
       tallyReadme: readFileSync(join(REPO, 'packages', 'connector-tally', 'README.md'), 'utf8'),
       tallyDistDir: join(tallyBuild, 'dist'),
@@ -201,8 +210,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     assertSdkLayout(sdkDir, version)
     assertAutomationLayout(automationDir, version)
     assertConnectorLayout(connectorDir, version)
-    assertSandboxLayout(sandboxDir, version)
-    assertTallyLayout(tallyDir, version)
+    assertSandboxLayout(sandboxDir, connectorVersions.sandbox, version)
+    assertTallyLayout(tallyDir, connectorVersions.tally, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(
       `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
@@ -227,10 +236,16 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
         tallyDir,
         dist: DIST,
         version,
+        connectorVersions,
+        carry: Object.fromEntries(carry.connectors.map((k) => [k.connector.key, k.carried])) as Record<
+          'sandbox' | 'tally',
+          boolean
+        >,
         templateDir: join(DIST, 'template'),
       }),
       version,
       commit,
+      carry,
     }
   } finally {
     rmSync(work, { recursive: true, force: true })
@@ -238,11 +253,17 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, automation, connector, sandbox, tally, template, sums, version, commit } =
+  const { client, server, sdk, automation, connector, sandbox, tally, template, sums, version, commit, carry } =
     await buildRelease({
       allowDirty: process.argv.includes('--allow-dirty'),
     })
   console.log(
     `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${tally}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+  )
+  const carried = carriedOf(carry)
+  console.log(
+    carried.length === 0
+      ? `no connector carried (since ${carry.previousTag ?? 'no previous tag'}): the release's connectors are checked, not attached`
+      : `connectors carried (previous release tag ${carry.previousTag ?? 'none'}): ${carried.map((k) => `${k.connector.name}@${k.version}`).join(', ')}`,
   )
 }

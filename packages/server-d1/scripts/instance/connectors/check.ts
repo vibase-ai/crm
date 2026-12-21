@@ -30,6 +30,24 @@ export interface RawConnector {
   [key: string]: unknown
 }
 
+/** CHN1117 D5: the contract versions this server reads, named once; every check of a declaration's `version` goes through it. A later contract is added here, and the checks that follow it (CHN1117 D7). */
+export const READ_CONTRACTS: readonly number[] = [1]
+
+/** CHN1117 D5: why a declaration at `declared` is refused, or `null` when `contracts` includes it: the contracts read, and the way out (a newer contract: upgrade the server; an older or unknown one: a version of the connector written for a contract read). */
+function contractRefusal(
+  what: string,
+  declared: unknown,
+  contracts: readonly number[],
+  serverVersion: string,
+): string | null {
+  if (typeof declared === 'number' && contracts.includes(declared)) return null
+  const reads = `this vibase-server reads contract ${contracts.join(', ')}`
+  const newer = typeof declared === 'number' && declared > Math.max(...contracts)
+  return newer
+    ? `${what} is contract ${declared}, but ${reads}: upgrade vibase-server (the connector was written for a newer server)`
+    : `${what} is contract ${JSON.stringify(declared)}, but ${reads}: install a version of this connector written for contract ${contracts.join(' or ')} (and @vibase/connector@${serverVersion})`
+}
+
 /** D7: the id rule of a connector and of a provider. */
 export const ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
 /** 1072.4: a tick runs every n whole minutes, n from 1 to a day. */
@@ -57,7 +75,7 @@ const isWhere = (v: unknown): v is Where =>
 const claimOf = (r: RawConnector): { where?: Where } | undefined =>
   r.receives === undefined || r.receives === null ? undefined : (r.receives as { where?: Where })
 
-function checkOne(r: RawConnector, serverVersion: string): string[] {
+function checkOne(r: RawConnector, serverVersion: string, contracts: readonly number[]): string[] {
   const out: string[] = []
   const say = (m: string) => out.push(`${r.file}: ${m}`)
   if (!r.hasDefault) {
@@ -68,10 +86,9 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
     say("its default export is not a defineConnector declaration (no kind 'vibase.connector')")
     return out
   }
-  if (r.version !== 1) {
-    say(
-      `its declaration is version ${JSON.stringify(r.version)}, which this vibase-server does not read: install @vibase/connector@${serverVersion}`,
-    )
+  const refused = contractRefusal('its declaration', r.version, contracts, serverVersion)
+  if (refused !== null) {
+    say(refused)
     return out
   }
   if (typeof r.id !== 'string' || !ID_PATTERN.test(r.id))
@@ -85,10 +102,13 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
       say(`its id "${r.id}" is a built-in name (${RESERVED_PROVIDER_NAMES.join(', ')}): choose another`)
   }
   const p = r.provider
-  if (!p || typeof p !== 'object' || p.kind !== 'vibase.provider' || p.version !== 1)
-    say(
-      "its provider is not a defineProvider declaration (kind 'vibase.provider', version 1): create it with defineProvider",
-    )
+  const providerRefused =
+    p && typeof p === 'object' && p.kind === 'vibase.provider'
+      ? contractRefusal('its provider declaration', p.version, contracts, serverVersion)
+      : null
+  if (!p || typeof p !== 'object' || p.kind !== 'vibase.provider')
+    say("its provider is not a defineProvider declaration (kind 'vibase.provider'): create it with defineProvider")
+  else if (providerRefused !== null) say(providerRefused)
   else if (typeof p.id !== 'string' || !ID_PATTERN.test(p.id))
     say(`its provider id ${JSON.stringify(p.id)} does not match ${ID_PATTERN.source}`)
   else if (reserved(p.id))
@@ -186,9 +206,16 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
 }
 
 /** D7, D8: every static refusal over the connectors the reader found, per file and across files. */
-export function checkConnectors(raws: RawConnector[], serverVersion: string): string[] {
-  const out = raws.flatMap((r) => checkOne(r, serverVersion))
-  const named = raws.filter((r) => r.hasDefault && r.kind === 'vibase.connector' && r.version === 1)
+export function checkConnectors(
+  raws: RawConnector[],
+  serverVersion: string,
+  contracts: readonly number[] = READ_CONTRACTS,
+): string[] {
+  const out = raws.flatMap((r) => checkOne(r, serverVersion, contracts))
+  const named = raws.filter(
+    (r) =>
+      r.hasDefault && r.kind === 'vibase.connector' && typeof r.version === 'number' && contracts.includes(r.version),
+  )
   const pairs = <T>(items: T[]): [T, T][] => items.flatMap((a, i) => items.slice(i + 1).map((b): [T, T] => [a, b]))
 
   const byId = new Map<string, RawConnector[]>()

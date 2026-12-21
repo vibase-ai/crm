@@ -5,10 +5,10 @@ The Vibase sandbox: an email connector with no provider behind it. Connect an ad
 ## Install
 
 ```bash
-npm install @vibase/connector-sandbox
+npm install @vibase/connector-sandbox @vibase/connector@<your server version>
 ```
 
-Install it at the same version as `@vibase/server-d1` (it brings `@vibase/connector` at that version), then save a one-line file in your instance folder and deploy:
+The sandbox has a version of its own and is released only when it changes. Install it together with the kit at the version of your `@vibase/server-d1` (the kit is a peer dependency, `>=` the kit it was built with and `<1`; the deploy refuses a kit at another version than the server's), then save a one-line file in your instance folder and deploy:
 
 ```ts
 // connectors/sandbox.ts

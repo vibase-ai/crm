@@ -184,7 +184,7 @@ describe('CHN1066 D7 file-level refusals, from the real read', () => {
     [
       'a hand-written declaration of another version',
       "export default { kind: 'vibase.connector', version: 7, id: 'bad' }\n",
-      [/version 7/, new RegExp(`install @vibase/connector@${VRE}`)],
+      [/contract 7/, /reads contract 1/, /upgrade vibase-server/],
     ],
   ]
   it.each(FILE_CASES)('%s names the file and the cause', (_n, file, says) => {

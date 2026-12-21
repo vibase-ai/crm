@@ -44,7 +44,7 @@ import { checkSandboxTarball } from '../src/sandbox-check.js'
 import { checkTallyTarball } from '../src/tally-check.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
 import { listSkillNames } from '../src/stage.js'
-import { readReleaseVersion } from '../src/version.js'
+import { readConnectorVersions, readReleaseVersion } from '../src/version.js'
 import { APP_RUN_WORKER_FIRST } from '../../server-d1/src/app/paths.js'
 import { OVERRIDABLE_KEYS } from '../../server-d1/scripts/instance/overrides.js'
 import { withGeneratedConfig } from '../../server-d1/scripts/instance/config.js'
@@ -120,8 +120,9 @@ export async function checkRelease(
   try {
     const databaseIds = envDatabaseIds(readFileSync(join(REPO, 'packages', 'server-d1', 'wrangler.jsonc'), 'utf8'))
     const version = readReleaseVersion(REPO)
+    const connectorVersions = readConnectorVersions(REPO)
 
-    // 0. SHA256SUMS, when the seven tarballs sit beside it (a hand-repacked copy does not).
+    // 0. SHA256SUMS, when the five product tarballs sit beside it (a hand-repacked copy does not).
     const sumsLine = verifyBesideSums({
       client: clientTarball,
       server: serverTarball,
@@ -152,7 +153,7 @@ export async function checkRelease(
     const manifest = JSON.parse(readFileSync(join(serverPkg, 'release.json'), 'utf8')) as ReleaseManifest
     assertCommit(manifest.commit)
     log(
-      `server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; all seven packages at ${version}`,
+      `server tarball ok: ${manifest.name} ${manifest.version} @ ${manifest.commit}; the five fixed packages at ${version}, the connectors at their own versions`,
     )
 
     // 2b. the SDK tarball and its install, runtime and types ([[OPS709]] D7).
@@ -165,10 +166,26 @@ export async function checkRelease(
     checkConnectorTarball({ tarball: connectorTarball, root, version, databaseIds, log })
 
     // 2b4. the sandbox tarball, installed with the kit ([[CHN1071]] D4, D6).
-    checkSandboxTarball({ tarball: sandboxTarball, connectorTarball, root, version, databaseIds, log })
+    checkSandboxTarball({
+      tarball: sandboxTarball,
+      connectorTarball,
+      root,
+      version: connectorVersions.sandbox,
+      kitVersion: version,
+      databaseIds,
+      log,
+    })
 
     // 2b5. the Tally tarball, installed with the kit ([[API1099]] D34).
-    checkTallyTarball({ tarball: tallyTarball, connectorTarball, root, version, databaseIds, log })
+    checkTallyTarball({
+      tarball: tallyTarball,
+      connectorTarball,
+      root,
+      version: connectorVersions.tally,
+      kitVersion: version,
+      databaseIds,
+      log,
+    })
 
     // 2c. [[OPS784]] P3: the staged Deploy button template beside the server tarball, under the source's rules with the pin equal to the version.
     const templateDir = stagedTemplateDir(serverTarball)
@@ -748,7 +765,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2).filter((a) => !a.startsWith('--'))
   let tarballs
   try {
-    tarballs = resolveCheckArgs(args, join(PKG, 'dist'), version)
+    tarballs = resolveCheckArgs(args, join(PKG, 'dist'), version, readConnectorVersions(REPO))
   } catch (e) {
     if (!(e instanceof CheckUsageError)) throw e
     console.error(CHECK_USAGE)

@@ -1,4 +1,4 @@
-// [[CHN1071]] D4, D6: the staged `@vibase/connector-sandbox` package and the layout assertion over it (the connector kit's, with one dependency: the kit at the same version). Each rule is shown refusing its fault.
+// [[CHN1071]] D4, D6: the staged `@vibase/connector-sandbox` package and the layout assertion over it (the connector kit's, with one peer dependency: the kit, CHN1117 D4). Each rule is shown refusing its fault.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -30,7 +30,7 @@ const editJson = (file: string, f: (o: Record<string, any>) => void) => {
   f(o)
   writeFileSync(file, JSON.stringify(o, null, 2))
 }
-const problems = (dir: string, v: string) => sandboxProblems(dir, v).join('\n')
+const problems = (dir: string, v: string, kit = '0.12.0') => sandboxProblems(dir, v, kit).join('\n')
 
 describe('the staged connector package', () => {
   it('holds exactly LICENSE, README.md, package.json and dist/*.js with a .d.ts each', () => {
@@ -38,20 +38,21 @@ describe('the staged connector package', () => {
       ['LICENSE', 'README.md', 'package.json', 'dist/index.js', 'dist/index.d.ts'].sort(),
     )
   })
-  it('its package.json is the generated one: ESM, exports "." and "./package.json", exactly one dependency, the kit at the same version', () => {
+  it('its package.json is the generated one: ESM, exports "." and "./package.json", no dependencies, one peer: the kit at >=K <1', () => {
     const { dir, s } = staged()
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-    expect(pkg).toEqual(sandboxPackageJson(s.version))
+    expect(pkg).toEqual(sandboxPackageJson(s.version, s.kitVersion))
     expect(pkg.name).toBe('@vibase/connector-sandbox')
     expect(pkg.type).toBe('module')
-    expect(pkg.dependencies).toEqual({ '@vibase/connector': s.version })
-    for (const k of ['peerDependencies', 'optionalDependencies', 'devDependencies', 'bin', 'scripts'])
+    expect(pkg.dependencies).toBeUndefined()
+    expect(pkg.peerDependencies).toEqual({ '@vibase/connector': `>=${s.kitVersion} <1` })
+    for (const k of ['peerDependenciesMeta', 'optionalDependencies', 'devDependencies', 'bin', 'scripts'])
       expect(pkg[k]).toBeUndefined()
   })
   it('a clean staged package passes', () => {
     const { dir, s } = staged()
-    expect(sandboxProblems(dir, s.version)).toEqual([])
-    expect(() => assertSandboxLayout(dir, s.version)).not.toThrow()
+    expect(sandboxProblems(dir, s.version, s.kitVersion)).toEqual([])
+    expect(() => assertSandboxLayout(dir, s.version, s.kitVersion)).not.toThrow()
   })
 })
 
@@ -96,10 +97,26 @@ describe('each rule refuses its fault', () => {
       ),
     )
   })
-  it('a dependency other than the kit in package.json', () => {
+  it('a dependency in package.json, the kit as an exact dependency (the old shape), or a second peer', () => {
     const { dir, s } = staged()
-    editJson(join(dir, 'package.json'), (o) => (o.dependencies = { '@vibase/connector': s.version, zod: '1.0.0' }))
+    editJson(join(dir, 'package.json'), (o) => (o.dependencies = { '@vibase/connector': s.version }))
     expect(problems(dir, s.version)).toMatch(/package\.json dependencies is/)
+    editJson(join(dir, 'package.json'), (o) => {
+      delete o.dependencies
+      o.peerDependencies = { ...o.peerDependencies, zod: '*' }
+    })
+    expect(problems(dir, s.version)).toMatch(/package\.json peerDependencies is/)
+  })
+  it("a peer range that is not >=K <1 for the release's kit, or marked optional", () => {
+    const { dir, s } = staged()
+    editJson(join(dir, 'package.json'), (o) => (o.peerDependencies = { '@vibase/connector': '*' }))
+    expect(problems(dir, s.version)).toMatch(/package\.json peerDependencies is/)
+    expect(problems(dir, s.version, '0.99.0')).toMatch(/peerDependencies/)
+    editJson(join(dir, 'package.json'), (o) => {
+      o.peerDependencies = { '@vibase/connector': `>=${s.kitVersion} <1` }
+      o.peerDependenciesMeta = { '@vibase/connector': { optional: true } }
+    })
+    expect(problems(dir, s.version)).toMatch(/package\.json peerDependenciesMeta is/)
   })
   it('a wrong version in package.json', () => {
     const { dir } = staged()
@@ -113,7 +130,7 @@ describe('each rule refuses its fault', () => {
   it('assertSandboxLayout throws a ReleaseRefusal naming the package', () => {
     const { dir, s } = staged()
     put(dir, 'notes.txt', 'x')
-    expect(() => assertSandboxLayout(dir, s.version)).toThrow(ReleaseRefusal)
-    expect(() => assertSandboxLayout(dir, s.version)).toThrow(/@vibase\/connector-sandbox/)
+    expect(() => assertSandboxLayout(dir, s.version, s.kitVersion)).toThrow(ReleaseRefusal)
+    expect(() => assertSandboxLayout(dir, s.version, s.kitVersion)).toThrow(/@vibase\/connector-sandbox/)
   })
 })
