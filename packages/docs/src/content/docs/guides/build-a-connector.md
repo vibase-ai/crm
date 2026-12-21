@@ -1,9 +1,16 @@
 ---
-title: Write a connector
-description: Connect a provider that Vibase does not know with one file that declares its channel, how events reach it, and what it does through the host, tested on a fake host.
+title: Build a custom connector
+description: Connect a provider Vibase does not know with one file - a channel that captures and sends through the host, or a webhook preset that verifies a provider's deliveries and reads them as form submissions - tested before you deploy.
 ---
 
-A connector joins a provider (a helpdesk, a messaging service) to your instance's capture and send. It is one TypeScript file in your instance folder that says which provider it speaks, which channel and capabilities it carries, which of the provider's webhook events are its own, and what to do with them. `@vibase/connector` is the kit it is written with.
+A connector joins a provider Vibase does not know to your instance. It is one TypeScript file in your instance folder's `connectors/`, written with `@vibase/connector`, and it does one or both of two things:
+
+| Kind | What it does | Declares | Example |
+|---|---|---|---|
+| **A channel** | Connects accounts at the provider (a helpdesk, a messaging service) and captures their messages or calendar events, and can send | `channels`, `capabilities`, `connect` and handlers | [the helpdesk example](#an-example) |
+| **A webhook preset** | Tells Vibase how a provider signs its webhooks, where its event id is, and how to read a delivery as a form submission, so an [inbound endpoint](/guides/write-an-automation/#start-from-an-inbound-webhook) needs only the provider's name | `inbound` | [Tally](#install-a-published-connector), [the survey example](#webhook-presets) |
+
+A preset is the lighter one: no connection, no OAuth, no handler. Write one when a form tool, a payment provider or any service that posts webhooks should land in your CRM, and write a channel when you need accounts, capture and send.
 
 A connector is trusted code. Your instance bundles it into its own Worker on every deploy and it runs with the same access as Vibase itself, including your provider credentials. Official connectors are `@vibase/connector-<name>` packages published by Vibase. A community connector is code you wrote or code you reviewed: Vibase does not sandbox or vet it. The [sandbox](/guides/sandbox/) is the smallest official one.
 
@@ -33,19 +40,138 @@ export default defineConnector({
 - **`defineProvider`** names the provider (`id`), its settings (a secret the owner sets once) and an optional `ingress`, which checks a webhook and turns its body into events. The connectors of one provider share one provider object: put it in a `_` folder and import it from both.
 - **`defineConnector`** names the connector (`id`, the same as its file name), the `channels` it carries (`email` and `calendar`) and its `capabilities` (`capture`, `send`, `bulk_send`, `delivery_events`), and holds the handlers. `connect` is required: `connections.create` asks it to connect an address and it answers the account, or `{ refused: { code, message } }`.
 - A connector that can `send` needs a `send` handler. One that can `capture` needs `inject` or `handle`, or nothing could capture.
+- A connector that only contributes [webhook presets](#webhook-presets) declares `inbound` instead of `channels`, `capabilities` and `connect`. A deploy refuses a connector with neither `connect` nor `inbound`.
 
 ## Where it lives
 
 Save it as `connectors/<id>.ts` in your instance folder, or as `connectors/<id>/index.ts` for a connector in several files. The file name is the connector's id: lower case letters, digits and `-`, starting with a letter, at most 32 characters (`Bad.ts` is refused, naming the file). Code shared between connectors goes in a folder that starts with `_`.
 
-To install a published connector, one line is the whole file:
+### Install a published connector
+
+To install a published connector, install its package at the same version as the server, and one line is the whole file:
 
 ```ts
 // connectors/sandbox.ts
 export { default } from '@vibase/connector-sandbox'
 ```
 
-Commit and deploy as usual. The deploy reads every connector before it changes anything and refuses the folder, naming the file, for a bad declaration, a duplicate id, a built-in name (`google`, `gmail`, `form`), a Workflow key or tick that does not follow the rules below, or two connectors that claim the same events.
+The official ones are `@vibase/connector-sandbox` (a fake mailbox, see [the sandbox](/guides/sandbox/)) and `@vibase/connector-tally` (the `tally` webhook preset, used in [the Tally recipe](/guides/write-an-automation/#recipe-a-tally-form)).
+
+Commit and deploy as usual. The deploy reads every connector before it changes anything and refuses the folder, naming the file, for a bad declaration, a duplicate id, a built-in name (`google`, `gmail`, `form`), a Workflow key or tick that does not follow the rules below, two connectors that claim the same events, or two connectors that offer the same integration name. `vibase schema get` lists the installed connectors and the integrations each offers.
+
+## Webhook presets
+
+A preset is one entry of `inbound`, keyed by its **integration name** (a lower-case letter, then lower-case letters, digits and `-`, at most 40 characters). An inbound endpoint created with `integration: '<name>'` takes the preset's signature check and event id, so whoever creates it gives a name and no signature fields:
+
+```ts
+import { defineConnector, defineProvider } from '@vibase/connector'
+
+export default defineConnector({
+  id: 'survey',
+  provider: defineProvider({ id: 'survey' }),
+  inbound: {
+    survey: { verify, event_id: { field: 'response_id' }, normalize },
+  },
+})
+```
+
+- **`verify`** is how a delivery is checked, in one of two forms:
+  - **A built-in scheme, as data**: `{ scheme: 'hmac', signature_header, signature_encoding: 'hex' | 'base64', signature_prefix? }`, `{ scheme: 'hmac_timestamped', signature_header }` (Stripe style) or `{ scheme: 'standard_webhooks' }`. Vibase copies it into each endpoint made from the preset, so the endpoint keeps verifying if you remove the connector.
+  - **A callback**, `async ({ body, headers, secrets }) => boolean`, for a provider no scheme covers. It gets the raw bytes as received (never re-serialise the JSON), the request's headers, and the endpoint's secrets: the current one, then the previous one for 24 hours after a rotation. It has one second: `false`, a throw or a timeout fails the check (`401 invalid_signature`). Compare with the kit's `timingSafeEqual`, never `===`; `hmac(algorithm, key, data, encoding)` signs with SHA-256 or SHA-1 in hex or base64. An endpoint with a callback answers `503 integration_unavailable` while its connector is not installed.
+- **`event_id`** says where the provider puts its event id, as data (`{ header: 'X-Event-Id' }` or `{ field: 'data.id' }`), so a retried delivery is answered as a duplicate before any of your code runs.
+- **`unsigned: true`** allows an endpoint of this integration to be created with `signed: false`, for a provider where signing is optional. Its receipts are stored with `verified: false`.
+- **`normalize(delivery)`** turns a stored delivery (`content_type`, `headers`, `body`, and `json` or `form` when it parses) into `{ form?, submitter?: { email?, phone?, name? }, answers: [{ name, value }] }`. `inbound_webhooks.capture` with only the receipt's id calls it, and the delivery becomes a form submission: the form, the submitter's contact and an interaction in their timeline. Answers past the capture limits are cut (`truncated: true`); a throw is `422 normalize_failed`, so throw for a delivery that is not a submission.
+
+### An example preset
+
+A survey tool signs each webhook with the base64 HMAC-SHA1 of the body, which no built-in scheme covers, so the preset brings a callback. It is in the repository as `packages/docs/examples/survey-preset.ts`, with its tests.
+
+```ts
+// A connector that only contributes an inbound preset: a survey tool that signs its webhooks with HMAC-SHA1, which no built-in scheme covers, and posts each response as JSON. One file, `connectors/survey.ts` in an instance
+// folder. The guide "Build a custom connector" walks through it.
+import {
+  defineConnector,
+  defineProvider,
+  hmac,
+  timingSafeEqual,
+  type FormAnswer,
+  type InboundBody,
+  type InboundVerifyCallback,
+  type NormalizedSubmission,
+} from '@vibase/connector'
+
+const provider = defineProvider({ id: 'survey' })
+
+/** `X-Survey-Signature` is the base64 HMAC-SHA1 of the raw body. Every secret is compared (the current one, then the previous one for 24 hours after a change), in constant time. */
+const verify: InboundVerifyCallback = async ({ body, headers, secrets }) => {
+  const given = headers.get('x-survey-signature')
+  if (given === null || given === '') return false
+  let ok = false
+  for (const secret of secrets) {
+    if (!secret) continue
+    if (timingSafeEqual(await hmac('SHA-1', secret, body, 'base64'), given)) ok = true
+  }
+  return ok
+}
+
+interface SurveyResponse {
+  type?: unknown
+  survey?: { title?: unknown }
+  respondent?: { email?: unknown; name?: unknown }
+  answers?: Array<{ question?: unknown; answer?: unknown }>
+}
+
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
+
+/** A stored delivery as a form submission: the survey's title, the respondent, and one answer per question. A throw is `422 normalize_failed` on the capture call. */
+function normalize(delivery: InboundBody): NormalizedSubmission {
+  const event = (delivery.json ?? JSON.parse(delivery.body)) as SurveyResponse
+  if (event.type !== 'response.completed') throw new Error('only a completed response is a submission')
+  const answers: FormAnswer[] = (event.answers ?? []).flatMap((a) => {
+    const name = text(a.question)
+    if (name === undefined) return []
+    if (Array.isArray(a.answer)) return [{ name, value: a.answer.map(String) }]
+    const value = text(a.answer)
+    return value === undefined ? [] : [{ name, value }]
+  })
+  const email = text(event.respondent?.email)
+  const name = text(event.respondent?.name)
+  const form = text(event.survey?.title)
+  return {
+    ...(form !== undefined ? { form } : {}),
+    ...(email !== undefined ? { submitter: { email, ...(name !== undefined ? { name } : {}) } } : {}),
+    answers,
+  }
+}
+
+export default defineConnector({
+  id: 'survey',
+  provider,
+  // No channels, capabilities or connect: this connector has no connection. It names one integration, `survey`.
+  inbound: {
+    survey: { verify, event_id: { field: 'response_id' }, normalize },
+  },
+})
+```
+
+Test a preset as plain functions: call `verify` with a body you signed with `hmac` and the secrets, and `normalize` with a delivery, as `survey-preset.test.ts` does.
+
+### Use it
+
+Save it as `connectors/survey.ts` and deploy. Then create an endpoint from it, with the CLI or in an automation file:
+
+```bash
+vibase inbound-endpoints create --data '{"name":"onboarding-survey","integration":"survey"}'
+vibase inbound-endpoints get --name onboarding-survey      # the URL to paste into the provider
+vibase inbound-endpoints secret --name onboarding-survey   # the signing secret, or store theirs with set-secret
+```
+
+```ts
+// automations/onboarding-survey.ts
+on: [inbound('onboarding-survey', { integration: 'survey' })],
+```
+
+An automation that names the integration makes the deploy create the endpoint, and its `run` captures each receipt with `vibase.inboundWebhooks.capture({ id: event.payload.resource_id })`. [Write an automation](/guides/write-an-automation/#start-from-an-inbound-webhook) has the full flow and the Tally recipe.
 
 ## The claim
 
@@ -122,7 +248,7 @@ it('captures a ticket on the connection it names', async () => {
 This connector turns a helpdesk's `ticket.created` webhook into a captured message, and every 15 minutes starts one backfill Workflow run per connection. It is in the repository as `packages/docs/examples/helpdesk.ts`, with a test on the fake host.
 
 ```ts
-// A connector for a helpdesk that posts a webhook when a ticket is created: the ticket becomes an email message in Vibase. One file, `connectors/helpdesk.ts` in an instance folder. The guide "Write a connector" walks through it.
+// A connector for a helpdesk that posts a webhook when a ticket is created: the ticket becomes an email message in Vibase. One file, `connectors/helpdesk.ts` in an instance folder. The guide "Build a custom connector" walks through it.
 import { type CapturedMessage, type ConnectorHost, defineConnector, defineProvider } from '@vibase/connector'
 
 interface Ticket {
