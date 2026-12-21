@@ -73,6 +73,22 @@ operators.
 1. `events:read`, always (without it nothing is delivered; the compiler and the deploy refuse a file without it).
 2. The read scope of each type in `on` (`interaction.created` needs `interactions:read`).
 3. What `run` calls: `<resource>:read` to read, `<resource>:request_approval` to propose, `<resource>:write` to act.
+4. The extra scopes of the list filters `run` uses. Some filters reach into other records, so they need scopes
+   beyond the list's own read scope. Without them the call is refused with `403 insufficient_scope` (naming the first
+   missing scope), and **the compiler does not catch it**:
+
+| Filter | On | Also needs |
+|---|---|---|
+| `tag_id`, `tag` | contacts, companies, deals, tasks, taggable custom objects | `tags:read`, `associations:read` |
+| `contact_id` | deals (contacts linked by an association) | `contacts:read`, `associations:read` |
+| `linked_company_id` | deals (companies linked by an association; the main company is `company_id`, which needs nothing extra) | `companies:read`, `associations:read` |
+| `contacted_since`, `not_contacted_since`, `never_contacted`, `interacted_since`, `not_interacted_since`, `never_interacted` | contacts | `interactions:read` |
+
+`contact_id` and `identity_id` on interactions and calendar events need nothing extra. A contact's
+`last_contacted_at` and `last_interacted_at` are absent (not null) from the record without `interactions:read`.
+These filters are list filters only: a subscription's `where` and `becomes` take the event's own columns, so filter on
+a tag, a linked record or activity with a list call in `run`. `vibase schema get` shows the scope a derived field
+`requires`; for a filter not in this table, the `403` names the scope to add.
 
 Start with `request_approval` and use `.propose(...)`: the person reviews the proposals in the instance and changes a
 scope to `write` only once they trust the automation. TypeScript checks the list: an unknown scope is a type error,
