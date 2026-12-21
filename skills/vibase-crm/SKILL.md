@@ -58,7 +58,7 @@ sort `indexed`: on a large list, narrow and order by indexed ones, since the oth
 
 `calendar_events` holds the meetings on the connected calendars: `start_at`, `end_at`, `status` (`confirmed`, `tentative`,
 `cancelled`), `booked_at` (when it was booked) and `attendees`, by identity. You read them (`calendar_events:read`);
-nothing creates or edits them through Vibase, and a meeting that already happened with no calendar behind it is still
+nothing creates or edits them through Vibase except `calendar_events.inject` (`calendar_events:write`), which creates, moves, cancels and restores a meeting on a sandbox connection (`schema get` lists connectors that can, under `injects`); and a meeting that already happened with no calendar behind it is still
 logged with `interactions create --kind meeting`.
 
 They come from the primary Google Calendar of each connected account that granted calendar access, about a minute behind; by

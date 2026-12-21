@@ -174,7 +174,7 @@ describe('API1099 group 7: connector-tally in the real bundle', () => {
           provider: 'tally',
           channels: [],
           capabilities: [],
-          injectable: false,
+          injects: [],
           integrations: [{ name: 'tally', verify: 'callback', unsigned: true, normalizes: true }],
         },
       ])

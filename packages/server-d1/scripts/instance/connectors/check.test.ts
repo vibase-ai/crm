@@ -75,6 +75,38 @@ describe('CHN1066 D7 refusals, declaration shape', () => {
   })
 })
 
+describe('CHN1101 group 6 (D6): the calendar handler', () => {
+  it('injectCalendarEvent on a connector without the calendar channel is refused, naming the channel', () => {
+    const problems = checkConnectors(
+      [raw('a', { channels: ['email'], handlers: handlers('inject', 'injectCalendarEvent') })],
+      VERSION,
+    )
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toMatch(/injectCalendarEvent/)
+    expect(problems[0]).toMatch(/calendar channel/)
+    expect(problems[0]).toContain('connectors/a.ts')
+  })
+  it('capture with only injectCalendarEvent (no inject, no handle) passes on a connector carrying calendar', () => {
+    expect(
+      checkConnectors([raw('a', { channels: ['calendar'], handlers: handlers('injectCalendarEvent') })], VERSION),
+    ).toEqual([])
+    expect(
+      checkConnectors(
+        [raw('a', { channels: ['email', 'calendar'], handlers: handlers('injectCalendarEvent') })],
+        VERSION,
+      ),
+    ).toEqual([])
+  })
+  it('capture with neither inject, handle nor injectCalendarEvent is still refused', () => {
+    const problems = checkConnectors([raw('a', { channels: ['email', 'calendar'], handlers: handlers() })], VERSION)
+    expect(problems.join('\n')).toMatch(/capture needs an inject or a handle handler/)
+  })
+  it('calendar is a channel connectors carry', () => {
+    expect(checkConnectors([raw('a', { channels: ['calendar'] })], VERSION)).toEqual([])
+    expect(checkConnectors([raw('a', { channels: ['form'] })], VERSION).join('\n')).toMatch(/email, calendar/)
+  })
+})
+
 describe('CHN1066 D7 refusals, malformed fields', () => {
   it.each([
     ['receives that is a string', 'x'],

@@ -122,6 +122,9 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
       for (const c of r.channels)
         if (!(CONNECTOR_CHANNELS as readonly string[]).includes(c))
           say(`its channel "${c}" is not one connectors carry (${CONNECTOR_CHANNELS.join(', ')})`)
+    // [[CHN1101]] D6: a handler no call could reach is refused at deploy.
+    if (handlers.injectCalendarEvent && isStrings(r.channels) && !r.channels.includes('calendar'))
+      say('it declares injectCalendarEvent and does not carry the calendar channel: add "calendar" to its channels')
     if (!isStrings(r.capabilities) || r.capabilities.length === 0) say('it must declare at least one capability')
     else {
       for (const c of r.capabilities)
@@ -129,8 +132,10 @@ function checkOne(r: RawConnector, serverVersion: string): string[] {
           say(`its capability "${c}" is not one of ${CAPABILITIES.join(', ')}`)
       for (const c of ['send', 'bulk_send'])
         if (r.capabilities.includes(c) && !handlers.send) say(`its capability ${c} needs a send handler`)
-      if (r.capabilities.includes('capture') && !handlers.inject && !handlers.handle)
-        say('its capability capture needs an inject or a handle handler (nothing could capture)')
+      if (r.capabilities.includes('capture') && !handlers.inject && !handlers.handle && !handlers.injectCalendarEvent)
+        say(
+          'its capability capture needs an inject or a handle handler, or an injectCalendarEvent handler (nothing could capture)',
+        )
     }
   }
   if (r.receives !== undefined && r.receives !== null) {

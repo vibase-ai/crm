@@ -11,9 +11,10 @@ import {
 
 // CHN1066 group 6 (1066.37): what the connectors reader checks names against.
 describe('CHN1066 connector vocabularies', () => {
-  it('the connector channels are core channels, and form is not one of them', () => {
-    expect([...CONNECTOR_CHANNELS]).toEqual(['email'])
-    for (const c of CONNECTOR_CHANNELS) expect(CHANNELS as readonly string[]).toContain(c)
+  it('the connector channels are email and calendar: email is a core message channel, calendar is not, and form is not a connector channel', () => {
+    expect([...CONNECTOR_CHANNELS]).toEqual(['email', 'calendar'])
+    expect(CHANNELS as readonly string[]).toContain('email')
+    expect(CHANNELS as readonly string[]).not.toContain('calendar')
     expect(CONNECTOR_CHANNELS as readonly string[]).not.toContain('form')
   })
   it("the kit's channel list is the same list at runtime", () => {

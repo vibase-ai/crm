@@ -42,11 +42,11 @@ export type ConnectionRecord = {
 /** [[CHN983]] D4, D5: what each calendar setting does, said once: the record schema, `connections.update`'s body and the schema catalog (`schema.get`) use them. */
 export const CALENDAR_SETTING_DESCRIPTIONS = {
   capture_private_events:
-    'Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.',
+    'Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
   capture_internal_events:
-    'Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.',
+    'Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
   capture_events_without_contact:
-    'Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.',
+    'Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.',
 } as const
 
 /** [[CHN983]] D16: the meaning of the two derived calendar fields, said once. */

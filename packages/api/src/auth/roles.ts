@@ -22,8 +22,10 @@ export const SCOPE_POLICY: ScopePolicy = {
   'interactions:read': { member: true, agentGrantable: true },
   // [[CORE847]] ([[CORE135]] D4): logging touches. No `request_approval`: a log has no effect outside Vibase.
   'interactions:write': { member: true, agentGrantable: true },
-  // Meetings ([[CORE980]] D11), apart from mail and touches. Read only: capture writes them, and no operation does.
+  // Meetings ([[CORE980]] D11), apart from mail and touches. Capture writes them and no operation creates, changes or deletes one ([[CORE980]] D14).
   'calendar_events:read': { member: true, agentGrantable: true },
+  // [[CHN1101]] D8: gates `calendar_events.inject` only (a sandbox connector's meeting handed to its capture); it opens no other operation.
+  'calendar_events:write': { member: true, agentGrantable: true },
   // [[API514]] D4, [[API516]]: the subject level of messages and threads; `messages:read` (the content) implies it.
   'messages:read_metadata': { member: true, agentGrantable: true },
   'messages:read': { member: true, agentGrantable: true },

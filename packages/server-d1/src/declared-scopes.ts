@@ -11,6 +11,7 @@ export const DECLARED_SCOPES: readonly string[] = [
   'blocked_senders:read',
   'blocked_senders:write',
   'calendar_events:read',
+  'calendar_events:write',
   'companies:read',
   'companies:request_approval',
   'companies:write',

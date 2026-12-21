@@ -159,14 +159,14 @@ export const schemaTable = z.object({
 export const schemaConnector = z.object({
   id: z.string().describe("The connector's id: what `connections.create` takes as `connector`."),
   provider: z.string().describe("The connector's provider id: the `provider` of its connections."),
-  channels: z.array(z.string()).describe('The channels the connector carries (email).'),
+  channels: z.array(z.string()).describe('The channels the connector carries (email, calendar).'),
   capabilities: z
     .array(z.string())
     .describe('What the connector offers; a connection holds the subset chosen at connect.'),
-  injectable: z
-    .boolean()
+  injects: z
+    .array(z.string())
     .describe(
-      'True when the connector declares inject: `messages.inject` may inject inbound mail on its capture connections.',
+      'The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider.',
     ),
   integrations: z
     .array(

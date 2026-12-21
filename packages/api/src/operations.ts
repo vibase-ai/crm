@@ -50,6 +50,7 @@ import { actionRequestOperations } from './action-requests/operations.js'
 import { actionExecutions, executionReadOperations } from './executions/definition.js'
 import { withDisconnected } from './connections/disconnected.js'
 import { messageInjectOperation } from './messaging/inject.js'
+import { calendarEventInjectOperation } from './resources/calendar-events-inject.js'
 import { messageSendOperation } from './messaging/send.js'
 import type { ConnectorHostApi } from './connectors/host.js'
 import { inboundSecretOperations } from './inbound/operations.js'
@@ -151,6 +152,8 @@ export function createVibaseRegistry(
   registry.register(messageSendOperation(options.connectors ?? []))
   // [[CHN1071]] D19: in every registry, whether or not a connector is installed (the tool lists must not change per deployment); a connection with nothing that can inject answers 409.
   registry.register(messageInjectOperation(options.connectors ?? [], options.connectorHost))
+  // [[CHN1101]] D2: likewise in every registry; with no connector that injects calendar it refuses every call.
+  registry.register(calendarEventInjectOperation(options.connectors ?? [], options.connectorHost))
   // [[AGT8]] D33: last, because the `operation` enum of `action_requests.create` lists the proposal-eligible operations registered before it.
   registry.registerResource(actionRequests)
   registry.registerEventType('action_request', {

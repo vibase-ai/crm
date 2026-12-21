@@ -173,8 +173,16 @@ describe('reads and the record (D11, D13, D14)', () => {
 
   it('has no write and no proposal operation', async () => {
     const operations = registry.operations().filter((o) => o.name.startsWith('calendar_events.'))
-    expect(operations.map((o) => o.name).sort()).toEqual(['calendar_events.get', 'calendar_events.list'])
-    expect(ALL.filter((s) => s.startsWith('calendar_events:'))).toEqual(['calendar_events:read'])
+    // [[CHN1101]] D8: `calendar_events:write` gates `calendar_events.inject` and nothing else: no create, update or delete.
+    expect(operations.map((o) => o.name).sort()).toEqual([
+      'calendar_events.get',
+      'calendar_events.inject',
+      'calendar_events.list',
+    ])
+    expect(ALL.filter((s) => s.startsWith('calendar_events:'))).toEqual([
+      'calendar_events:read',
+      'calendar_events:write',
+    ])
     const made = await sync(meeting())
     for (const [method, path] of [
       ['POST', '/api/v1/calendar-events'],

@@ -16,6 +16,7 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'interactions:read': 'See who talked to whom, and when, across email, calendar and chat',
   'interactions:write': 'Log calls, meetings, messages and other contact that happened outside the connected channels',
   'calendar_events:read': 'View meetings on the connected calendars: when they are, who attends and their status',
+  'calendar_events:write': 'Inject meetings into a sandbox connection: create, move, cancel and restore them',
   'messages:read_metadata':
     'Read the subjects, senders and dates of messages and threads, without bodies or attachments',
   'messages:read': 'Read the content of messages and threads',

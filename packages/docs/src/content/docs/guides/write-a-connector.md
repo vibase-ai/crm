@@ -31,7 +31,7 @@ export default defineConnector({
 ```
 
 - **`defineProvider`** names the provider (`id`), its settings (a secret the owner sets once) and an optional `ingress`, which checks a webhook and turns its body into events. The connectors of one provider share one provider object: put it in a `_` folder and import it from both.
-- **`defineConnector`** names the connector (`id`, the same as its file name), the `channels` it carries (`email` today) and its `capabilities` (`capture`, `send`, `bulk_send`, `delivery_events`), and holds the handlers. `connect` is required: `connections.create` asks it to connect an address and it answers the account, or `{ refused: { code, message } }`.
+- **`defineConnector`** names the connector (`id`, the same as its file name), the `channels` it carries (`email` and `calendar`) and its `capabilities` (`capture`, `send`, `bulk_send`, `delivery_events`), and holds the handlers. `connect` is required: `connections.create` asks it to connect an address and it answers the account, or `{ refused: { code, message } }`.
 - A connector that can `send` needs a `send` handler. One that can `capture` needs `inject` or `handle`, or nothing could capture.
 
 ## Where it lives
@@ -63,6 +63,7 @@ Every handler (`handle`, `send`, `reconcile`, `inject`, a Workflow's `run`, a ti
 
 - `host.connections()` lists your connections (`id`, `capabilities`, `address`). `host.setStatus(id, 'active' | 'reauth_required' | 'suspended', reason?)` changes one.
 - `host.capture(id, messages)` writes at most 25 messages per call through Vibase's own capture, as the connection's owner. The connection must be `active` and hold `capture`. It answers `{ captured, existing, skipped }`; a message captured before counts as `existing`, so a provider's retry is safe.
+- `host.captureEvents(id, events)` writes at most 25 calendar events per call through the capture Google Calendar uses (a connector that carries `calendar`; a new event passes the connection's calendar capture settings, and an address never creates a contact). It answers `{ created, updated, unchanged, skipped, failed }`.
 - `host.settings()` reads the owner's settings of your provider. `host.credentials(id)` and `host.storeCredential(id, credential)` read and keep a connection's credential, sealed at rest.
 - `host.workflow(name)` is the binding of a Workflow this connector declared.
 

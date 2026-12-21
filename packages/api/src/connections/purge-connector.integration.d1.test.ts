@@ -67,7 +67,7 @@ beforeEach(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const SCOPES = ['connections:read', 'connections:write', 'messages:read', 'messages:write']
+const SCOPES = ['connections:read', 'connections:write', 'messages:read', 'messages:write', 'calendar_events:write']
 const call = async (method: string, path: string, body?: unknown) => {
   const res = await app.request(`https://vibase.test${path}`, {
     method,
@@ -177,5 +177,34 @@ describe('group 7: disconnect and purge a connector connection', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(202)
     expect(res.body.provider).toBe('watched')
     expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  // [[CHN1102]] group 7 ([[CORE980]] D17, code unchanged): the meetings a sandbox connection alone sourced go with its purge; a meeting another connection also reports stays, less the source.
+  it('connections.purge removes the meetings only the purged sandbox connection sourced', async () => {
+    const mine = await connect('sandbox', 'own@sandbox.test')
+    const other = await connect('sandbox', 'other@sandbox.test')
+    const contact = await e.insert('contacts', {})
+    await e.insert('identities', { kind: 'email', value: 'lead@example.test', contact_id: contact.id, own: false })
+    const book = async (connection: string, title: string) => {
+      const out = await call('POST', '/api/v1/calendar-events/inject', {
+        connection_id: connection,
+        title,
+        start_at: '2026-12-15T10:00:00Z',
+        end_at: '2026-12-15T10:30:00Z',
+        attendees: [{ address: 'lead@example.test' }],
+      })
+      expect(out.status, JSON.stringify(out.body)).toBe(201)
+      return out.body.calendar_event_id as string
+    }
+    const mineId = await book(mine, 'Mine')
+    const keptId = await book(other, 'Kept')
+    expect((await e.rows('calendar_events')).map((r) => r.id).sort()).toEqual([mineId, keptId].sort())
+
+    const res = await call('POST', `/meta/v1/connections/${mine}/purge`, { confirm: 'own@sandbox.test' })
+    expect(res.status, JSON.stringify(res.body)).toBe(202)
+    expect(await jobDriver(e, objects, { now: Date.now() }).run()).toMatchObject({ outcome: 'done', kind: 'purge' })
+    expect((await e.rows('calendar_events')).map((r) => r.id)).toEqual([keptId])
+    expect((await e.rows('calendar_event_sources')).map((r) => r.connection_id)).toEqual([other])
+    expect((await e.rows('calendar_event_attendees')).every((r) => r.event_id === keptId)).toBe(true)
   })
 })

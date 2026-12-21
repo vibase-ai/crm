@@ -318,22 +318,42 @@ async function retryingDrift<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** One event of a page, mapped: `null` is a cancellation, whose fields are the stored event's ([[CHN983]] D10). */
+export interface CalendarEntry {
+  id: string
+  mapped: MappedEvent | null
+}
+
 /**
- * Captures one page for a connection under its three settings, one event at a time, as its owner. An event this connection has not captured is taken
- * when the admission rules allow it (D5) and it starts within the horizon (D12); one it has is synced whatever they say (D6); a cancellation of one it
- * never captured is ignored (D10). A refused event writes nothing, not even an identity. An event that fails is counted and the rest are still written.
+ * Captures one page of Google events: each is mapped (a cancellation is never mapped: its fields may be missing) and handed to the one capture every calendar
+ * provider shares, `captureCalendarEntries`.
  */
 export async function captureCalendarPage(
   deps: CalendarCaptureDeps,
   connectionId: string,
   events: readonly GoogleEvent[],
-  { from = 0, startsBefore, fits }: CalendarCaptureOptions = {},
+  { from = 0, ...options }: CalendarCaptureOptions = {},
 ): Promise<CalendarPageResult> {
   const page = events.slice(from).map((event) => ({
     id: event.id,
-    // A cancellation is never mapped: its fields may be missing, and the stored ones are used.
     mapped: event.status === 'cancelled' ? null : mapGoogleEvent(event, connectionId),
   }))
+  return captureCalendarEntries(deps, connectionId, page, { from, ...options })
+}
+
+/**
+ * [[CHN1101]] D1, D4: the capture of mapped events, shared by Google's page and the connector host's `captureEvents`. A connection's three settings decide which new events are taken, one event at a time, as
+ * the connection's owner. An event this connection has not captured is taken
+ * when the admission rules allow it (D5) and it starts within the horizon (D12); one it has is synced whatever they say (D6); a cancellation of one it
+ * never captured is ignored (D10). A refused event writes nothing, not even an identity. An event that fails is counted and the rest are still written.
+ * `from` is the index of the page's first entry, for `stopped_at` only.
+ */
+export async function captureCalendarEntries(
+  deps: CalendarCaptureDeps,
+  connectionId: string,
+  page: readonly CalendarEntry[],
+  { from = 0, startsBefore, fits }: CalendarCaptureOptions = {},
+): Promise<CalendarPageResult> {
   const state = await readPage(
     deps,
     connectionId,

@@ -1,8 +1,12 @@
 // The fake host (CHN1072, 1070.9): what a connector author tests against. Seeded connections, settings and credentials; it records what the connector did and refuses what core's host refuses, with the same codes.
 import { ConnectorHostError } from './host-error.js'
+import { CONNECTOR_CHANNELS } from './types.js'
 import type {
+  CalendarCaptureResult,
   Capability,
+  CapturedCalendarEvent,
   CapturedMessage,
+  ConnectorChannel,
   CaptureResult,
   ConnectionStatus,
   ConnectorHost,
@@ -12,6 +16,53 @@ import type {
 
 /** At most this many messages per capture call, as core's host. */
 const CAPTURE_MAX_MESSAGES = 25
+const EVENT_KEYS = new Set([
+  'external_id',
+  'ical_uid',
+  'status',
+  'start_at',
+  'end_at',
+  'all_day',
+  'title',
+  'location',
+  'private',
+  'booked_at',
+  'attendees',
+])
+const ATTENDEE_KEYS = new Set(['address', 'name', 'role', 'response'])
+/** The shape core's host checks a captured calendar event against, in plain checks: the same refusals, none of the zod. */
+function validEvent(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const x = v as Record<string, unknown>
+  if (Object.keys(x).some((k) => !EVENT_KEYS.has(k))) return false
+  // No maximum on the ids, as core's host: the mapper skips an id over the bounds.
+  if (typeof x.external_id !== 'string' || x.external_id === '') return false
+  if (x.ical_uid !== undefined && (typeof x.ical_uid !== 'string' || x.ical_uid === '')) return false
+  for (const k of ['title', 'location'])
+    if (x[k] !== undefined && x[k] !== null && typeof x[k] !== 'string') return false
+  for (const k of ['all_day', 'private']) if (x[k] !== undefined && typeof x[k] !== 'boolean') return false
+  if (x.status !== 'confirmed' && x.status !== 'tentative' && x.status !== 'cancelled') return false
+  for (const k of ['start_at', 'end_at', 'booked_at'])
+    if (
+      x[k] !== undefined &&
+      (typeof x[k] !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(x[k]) || Number.isNaN(Date.parse(x[k])))
+    )
+      return false
+  if (x.status !== 'cancelled' && (x.start_at === undefined || x.end_at === undefined)) return false
+  if (!Array.isArray(x.attendees)) return false
+  return x.attendees.every((a) => {
+    if (typeof a !== 'object' || a === null) return false
+    const p = a as Record<string, unknown>
+    if (Object.keys(p).some((k) => !ATTENDEE_KEYS.has(k))) return false
+    if (p.name !== undefined && typeof p.name !== 'string') return false
+    return (
+      typeof p.address === 'string' &&
+      p.address !== '' &&
+      (p.role === 'organizer' || p.role === 'attendee') &&
+      ['needs_action', 'accepted', 'declined', 'tentative'].includes(String(p.response))
+    )
+  })
+}
 const STATUSES: readonly ConnectionStatus[] = ['active', 'reauth_required', 'suspended']
 
 export interface FakeConnection {
@@ -28,6 +79,8 @@ export interface FakeHostOptions {
   settings?: Readonly<Record<string, string>>
   /** The credential of each connection id; a connection with none answers `null`. */
   credentials?: Readonly<Record<string, unknown>>
+  /** The channels of the connector this host stands for ([[CHN1101]]): `captureEvents` refuses `channel_missing` unless `calendar` is among them. Every channel when absent. */
+  channels?: readonly ConnectorChannel[]
   /** The names of the Workflows the connector declares: `host.workflow(name)` answers a binding for these and refuses any other name. */
   workflows?: readonly string[]
 }
@@ -35,6 +88,7 @@ export interface FakeHostOptions {
 /** What the connector did through the host, in order. */
 export interface FakeHostRecord {
   captures: Array<{ connection_id: string; messages: readonly CapturedMessage[] }>
+  eventCaptures: Array<{ connection_id: string; events: readonly CapturedCalendarEvent[] }>
   statuses: Array<{ connection_id: string; status: ConnectionStatus; reason?: string }>
   storedCredentials: Array<{ connection_id: string; credential: unknown }>
   workflowCreations: Array<{ name: string; options: { id?: string; params?: unknown } | undefined }>
@@ -51,7 +105,15 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
   const credentials = new Map(Object.entries(options.credentials ?? {}))
   const declared = new Set(options.workflows ?? [])
   const captured = new Map<string, Set<string>>()
-  const recorded: FakeHostRecord = { captures: [], statuses: [], storedCredentials: [], workflowCreations: [] }
+  const channels: readonly string[] = options.channels ?? CONNECTOR_CHANNELS
+  const events = new Map<string, Set<string>>()
+  const recorded: FakeHostRecord = {
+    captures: [],
+    eventCaptures: [],
+    statuses: [],
+    storedCredentials: [],
+    workflowCreations: [],
+  }
 
   const own = (id: unknown) => {
     const c = typeof id === 'string' ? connections.get(id) : undefined
@@ -82,6 +144,47 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
         }
       }
       return { captured: fresh, existing, skipped: 0 }
+    },
+    async captureEvents(connectionId: string, input: readonly CapturedCalendarEvent[]): Promise<CalendarCaptureResult> {
+      const c = own(connectionId)
+      if (c.status !== 'active') throw new ConnectorHostError('connection_not_active', `the connection is ${c.status}`)
+      if (!c.capabilities.includes('capture'))
+        throw new ConnectorHostError('capability_missing', 'the connection does not hold capture')
+      if (!channels.includes('calendar'))
+        throw new ConnectorHostError('channel_missing', 'the connector does not carry the calendar channel')
+      if (!Array.isArray(input)) throw new ConnectorHostError('invalid_message', 'events must be a list')
+      if (input.length > CAPTURE_MAX_MESSAGES)
+        throw new ConnectorHostError('too_many_messages', `at most ${CAPTURE_MAX_MESSAGES} events per call`)
+      input.forEach((v, i) => {
+        if (!validEvent(v))
+          throw new ConnectorHostError('invalid_message', `event ${i} is not a captured calendar event`)
+      })
+      recorded.eventCaptures.push({ connection_id: connectionId, events: input })
+      const held = events.get(connectionId) ?? new Set<string>()
+      events.set(connectionId, held)
+      const result: {
+        created: number
+        updated: number
+        unchanged: number
+        skipped: Record<string, number>
+        failed: number
+      } = {
+        created: 0,
+        updated: 0,
+        unchanged: 0,
+        skipped: {},
+        failed: 0,
+      }
+      for (const event of input) {
+        if (held.has(event.external_id)) result.updated++
+        else if (event.status === 'cancelled')
+          result.skipped.cancelled_unknown = (result.skipped.cancelled_unknown ?? 0) + 1
+        else {
+          held.add(event.external_id)
+          result.created++
+        }
+      }
+      return result
     },
     async setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void> {
       if (!STATUSES.includes(status))

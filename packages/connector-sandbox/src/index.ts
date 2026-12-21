@@ -1,4 +1,5 @@
-// @vibase/connector-sandbox (CHN1071 D23): an email connector with no provider behind it. A person connects an address to it; an agent injects inbound mail through `messages.inject` and replies with `messages.send`.
+// @vibase/connector-sandbox (CHN1071 D23): an email and calendar connector with no provider behind it. A person connects an address to it; an agent injects inbound mail through `messages.inject` and replies with `messages.send`; it injects
+// meetings through `calendar_events.inject` ([[CHN1101]] D7).
 // It keeps no state: every message it builds goes through the host's `capture`, as a real provider's webhook would. Its data belongs to its connection (provider `sandbox`) and goes with the connection's purge.
 import {
   defineConnector,
@@ -6,6 +7,7 @@ import {
   type CapturedMessage,
   type CapturedParticipant,
   type ConnectorHost,
+  type InjectCalendarEventInput,
   type InjectInput,
   type SendInput,
   type SendOutcome,
@@ -116,6 +118,15 @@ async function inject(input: InjectInput, host: ConnectorHost): Promise<void> {
   await host.capture(input.connection_id, [captured(message, `inject-${id}`, `thread-${id}`, false)])
 }
 
+/** [[CHN1101]] D7: one event through the host's `captureEvents`, as a provider's report of it. A new event gets its ids here; a change brings the ones the connection already has. */
+async function injectCalendarEvent(input: InjectCalendarEventInput, host: ConnectorHost): Promise<void> {
+  const { connection_id, external_id, ical_uid, ...event } = input
+  const id = crypto.randomUUID()
+  await host.captureEvents(connection_id, [
+    { ...event, external_id: external_id ?? `sandbox-${id}`, ical_uid: ical_uid ?? `${id}@${DOMAIN}` },
+  ])
+}
+
 async function send(input: SendInput, host: ConnectorHost): Promise<SendOutcome> {
   const { post } = input
   const providerMessageId = `sent-${input.client_ref}`
@@ -143,10 +154,11 @@ async function send(input: SendInput, host: ConnectorHost): Promise<SendOutcome>
 export default defineConnector({
   id: 'sandbox',
   provider,
-  channels: ['email'],
+  channels: ['email', 'calendar'],
   capabilities: ['capture', 'send'],
   // Any address is accepted; the account is the lower-cased address and there is no credential.
   connect: ({ address, capabilities }) => ({ account_id: address.toLowerCase(), capabilities }),
   inject,
+  injectCalendarEvent,
   send,
 })

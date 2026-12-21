@@ -41,7 +41,7 @@ place('meta', 'connections', ['list', 'get', 'delete', 'update', 'authorize', 'c
 place('meta', 'connection_purges', ['list', 'get'])
 place('meta', 'erasures', ['list', 'get', 'preview', 'create'])
 place('meta', 'blocked_senders', ['list', 'get', 'create', 'delete'])
-place('api', 'calendar_events', ['list', 'get'])
+place('api', 'calendar_events', ['list', 'get', 'inject'])
 place('meta', 'forms', CRUD)
 place('meta', 'inbound_endpoints', [...CRUD, 'secret', 'rotate_secret', 'set_secret', 'rotate_url'])
 // [[API1091]]: receipts are data, so they sit on the api surface; there is no create (the ingress is the only writer).
@@ -142,7 +142,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(157)
+    expect(ops.length).toBe(158)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

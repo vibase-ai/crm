@@ -51,6 +51,8 @@ vibase calendar-events list --contact-id <contact_id> --booked-at gte.2026-12-01
 
 An empty `data` means no. `booked_at` is when the meeting was put on the calendar. To act as soon as one is booked, subscribe a [webhook](/guides/webhooks/) to `calendar_event.created`; a reschedule or a cancellation is a `calendar_event.updated`. An agent needs `calendar_events:read`.
 
+To try meetings without a Google account, the [sandbox](/guides/sandbox/) connector injects, moves and cancels them (`calendar_events.inject`, which needs `calendar_events:write`).
+
 ## When meetings do not show up
 
 The account's **Settings** says what is wrong under **Calendar**, and the connection record carries it as `calendar_last_error_code`, beside `calendar_last_synced_at`:

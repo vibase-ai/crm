@@ -1,5 +1,5 @@
 // CHN1071 group 9: the sandbox in the real bundle. The sandbox package composed through CHN1068's real path (`prepareWorker`, the generated entry, `core.js`) and run in Miniflare, on migrated and bootstrapped databases:
-// the schema lists it injectable, an inject lands, a `messages.send` reply is driven to done by the rail, and a second inject threads with the sent message.
+// the schema lists it with injects email and calendar, an inject lands, a `messages.send` reply is driven to done by the rail, and a second inject threads with the sent message.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,7 @@ function addSandbox(dir: string): void {
 }
 
 describe('CHN1071 group 9: the sandbox in the real bundle', () => {
-  it('lists it injectable; inject, a messages.send reply driven to done, and a second inject end with three messages in one thread', async () => {
+  it('lists it with injects email and calendar; inject, a messages.send reply driven to done, and a second inject end with three messages in one thread', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'chn1071-folder-'))
     dirs.push(dir)
     writeFileSync(join(dir, 'package.json'), '{"name":"folder","private":true,"type":"module"}\n')
@@ -107,9 +107,9 @@ describe('CHN1071 group 9: the sandbox in the real bundle', () => {
         {
           id: 'sandbox',
           provider: 'sandbox',
-          channels: ['email'],
+          channels: ['email', 'calendar'],
           capabilities: ['capture', 'send'],
-          injectable: true,
+          injects: ['email', 'calendar'],
         },
       ])
       // `connections.create` is a person's act (a signed-in session this harness has no provider for): the connection is seeded as that operation writes it.
@@ -172,6 +172,47 @@ describe('CHN1071 group 9: the sandbox in the real bundle', () => {
       expect(second.status, JSON.stringify(second.body)).toBe(201)
       expect(second.body.thread_id).toBe(first.body.thread_id)
       expect((await call(`/api/v1/messages?thread_id=${first.body.thread_id}`)).body.data).toHaveLength(3)
+
+      // [[CHN1102]] group 6: a meeting through the same bundle: inject with a contact on it, move it, cancel it. The calendar leg's literals (the body, the `contact_id` filter, the scope) are hard-coded here; the green run proves them against the operation.
+      const lead = await call('/api/v1/contacts', { name: 'Lee Lead' })
+      expect(lead.status, JSON.stringify(lead.body)).toBe(201)
+      await d1
+        .prepare(
+          "insert into identities (id, kind, value, own, contact_id, created_by, created_at, updated_at) values (?, 'email', 'lee@example.test', 0, ?, ?, ?, ?)",
+        )
+        .bind('0190b2c4-0000-7000-8000-00000000b003', lead.body.id, boot.userId, at, at)
+        .run()
+      const booked = await call('/api/v1/calendar-events/inject', {
+        connection_id: connectionId,
+        title: 'Intro call',
+        start_at: '2026-12-15T10:00:00Z',
+        end_at: '2026-12-15T10:30:00Z',
+        attendees: [{ address: 'lee@example.test' }],
+      })
+      expect(booked.status, JSON.stringify(booked.body)).toBe(201)
+      expect(booked.body).toEqual({ calendar_event_id: expect.any(String), outcome: 'created' })
+      const eventId = booked.body.calendar_event_id as string
+      const moved = await call('/api/v1/calendar-events/inject', {
+        connection_id: connectionId,
+        calendar_event_id: eventId,
+        start_at: '2026-12-16T09:00:00Z',
+        end_at: '2026-12-16T09:30:00Z',
+      })
+      expect([moved.status, moved.body.outcome]).toEqual([201, 'updated'])
+      const cancelled = await call('/api/v1/calendar-events/inject', {
+        connection_id: connectionId,
+        calendar_event_id: eventId,
+        status: 'cancelled',
+      })
+      expect([cancelled.status, cancelled.body.outcome]).toEqual([201, 'updated'])
+      const found = await call(`/api/v1/calendar-events?contact_id=${lead.body.id}`)
+      expect(found.status, JSON.stringify(found.body)).toBe(200)
+      expect(found.body.data.map((e: { id: string; status: string }) => [e.id, e.status])).toEqual([
+        [eventId, 'cancelled'],
+      ])
+      const feed = (await call('/api/v1/events?limit=100')).body.data as Array<{ type: string }>
+      const kinds = feed.map((e) => e.type).filter((t) => t.startsWith('calendar_event.'))
+      expect(kinds.sort()).toEqual(['calendar_event.created', 'calendar_event.updated', 'calendar_event.updated'])
     } finally {
       await mf.dispose().catch(() => {})
     }

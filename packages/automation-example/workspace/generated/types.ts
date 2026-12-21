@@ -892,9 +892,29 @@ export interface paths {
         put?: never;
         /**
          * Inject an inbound message into a connector's connection (the sandbox)
-         * @description Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with injectable: true). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.
+         * @description Hands the connection's connector a message as if its provider had delivered it; the connector builds it and Vibase captures it as it captures any mail, attributed to the connection's owner. Only a connector that fabricates mail declares inject (the sandbox; schema.get lists connectors with email under injects). Answers 201 with message_id and thread_id. 404 not_found for an unknown connection; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject, or a connection without capture; 409 no_sendable_connection for an in_reply_to_message_id that is not a message of this connection; 409 inject_not_captured when a capture setting of the connection excluded the message; 502 connector_failed when the connector threw.
          */
         post: operations["messages.inject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar-events/inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inject a meeting into a connector's connection, or change one (the sandbox)
+         * @description Creates a meeting on a connector's connection, or changes one the connection already has (move it, cancel it, restore it, change who attends or how they answered), as if its calendar provider had reported it. The connector builds the event and Vibase captures it as Google Calendar events are captured: a new meeting passes the connection's three calendar settings (capture_private_events, capture_internal_events, capture_events_without_contact, all off by default), a change to a meeting the connection has is always applied, and no contact is ever created. Only a connector that fabricates meetings declares injectCalendarEvent (the sandbox; schema.get lists connectors with calendar under injects). Answers 201 with calendar_event_id and outcome (created, updated or unchanged). 400 validation_error for a body that breaks the rules above; 404 not_found for an unknown connection or a calendar_event_id this connection has no source of; 409 inject_unsupported for a deleted connection, one that needs a reconnect, a Google connection, a connector that is not installed or cannot inject meetings, or a connection without capture; 409 inject_not_captured when a setting of the connection (named in the message) kept a new meeting out; 502 connector_failed when the connector threw.
+         */
+        post: operations["calendar_events.inject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4651,11 +4671,11 @@ export interface components {
              * @enum {string}
              */
             contact_creation: "sent_and_received" | "sent" | "none";
-            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+            /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
             capture_private_events: boolean;
-            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+            /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
             capture_internal_events: boolean;
-            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+            /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
             capture_events_without_contact: boolean;
             /** Format: uuid */
             created_by: string;
@@ -9042,7 +9062,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector as injectable).
+                     * @description A live, active connection of an installed connector that can capture and declares inject (schema.get lists such a connector with email under injects).
                      */
                     connection_id: string;
                     from: {
@@ -9087,6 +9107,87 @@ export interface operations {
                          * @description Its thread: the replied-to message's when in_reply_to_message_id was given.
                          */
                         thread_id: string;
+                    };
+                };
+            };
+        };
+    };
+    "calendar_events.inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description A live, active connection of an installed connector that can capture and declares injectCalendarEvent (schema.get lists such a connector with calendar under injects).
+                     */
+                    connection_id: string;
+                    /**
+                     * Format: uuid
+                     * @description Absent: a new meeting. Present: change this meeting, which this connection must already have (a Vibase calendar event id); only the fields you give change.
+                     */
+                    calendar_event_id?: string;
+                    title?: string;
+                    location?: string;
+                    /** @description When it starts: an ISO date-time with offset, or a date (YYYY-MM-DD) for an all-day meeting. Required for a new meeting; give start_at and end_at together, both date-times or both dates. */
+                    start_at?: string;
+                    /** @description When it ends; for an all-day meeting the day after its last day (exclusive), as Google Calendar does. */
+                    end_at?: string;
+                    /**
+                     * @description Default confirmed for a new meeting, which may not be cancelled. cancelled (alone, with no other field) cancels the meeting and keeps it; confirmed or tentative on a cancelled meeting restores it.
+                     * @enum {string}
+                     */
+                    status?: "confirmed" | "tentative" | "cancelled";
+                    /** @description A private meeting is taken new only when the connection's capture_private_events is on. */
+                    private?: boolean;
+                    /** @description The organizer, who is accepted. Default for a new meeting: the connection's own address. */
+                    organizer?: {
+                        /** Format: email */
+                        address: string;
+                        name?: string;
+                    };
+                    /** @description Who else attends, at most 199 beside the organizer. On a change the list given replaces the stored one (the organizer is kept unless organizer is given). An address that is not a contact yet is stored as an identity with no contact. */
+                    attendees?: {
+                        /** Format: email */
+                        address: string;
+                        name?: string;
+                        /**
+                         * @description Default needs_action.
+                         * @enum {string}
+                         */
+                        response?: "needs_action" | "accepted" | "declined" | "tentative";
+                    }[];
+                    /**
+                     * Format: date-time
+                     * @description When it was booked. Default: now. On a change it only moves a booking earlier.
+                     */
+                    booked_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The meeting created or changed.
+                         */
+                        calendar_event_id: string;
+                        /**
+                         * @description unchanged: the call altered nothing and emitted no event.
+                         * @enum {string}
+                         */
+                        outcome: "created" | "updated" | "unchanged";
                     };
                 };
             };
@@ -11445,11 +11546,11 @@ export interface operations {
                              * @enum {string}
                              */
                             contact_creation: "sent_and_received" | "sent" | "none";
-                            /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                            /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                             capture_private_events: boolean;
-                            /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                            /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                             capture_internal_events: boolean;
-                            /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                            /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                             capture_events_without_contact: boolean;
                             /** Format: uuid */
                             created_by: string;
@@ -11548,11 +11649,11 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
-                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_private_events: boolean;
-                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_internal_events: boolean;
-                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
@@ -11639,11 +11740,11 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
-                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_private_events: boolean;
-                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_internal_events: boolean;
-                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
@@ -11716,11 +11817,11 @@ export interface operations {
                      * @enum {string}
                      */
                     contact_creation?: "sent_and_received" | "sent" | "none";
-                    /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                    /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                     capture_private_events?: boolean;
-                    /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                    /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                     capture_internal_events?: boolean;
-                    /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                    /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                     capture_events_without_contact?: boolean;
                 };
             };
@@ -11779,11 +11880,11 @@ export interface operations {
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
-                        /** @description Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_private_events: boolean;
-                        /** @description Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_internal_events: boolean;
-                        /** @description Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only. */
+                        /** @description Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox. */
                         capture_events_without_contact: boolean;
                         /** Format: uuid */
                         created_by: string;
@@ -14779,12 +14880,12 @@ export interface operations {
                             id: string;
                             /** @description The connector's provider id: the `provider` of its connections. */
                             provider: string;
-                            /** @description The channels the connector carries (email). */
+                            /** @description The channels the connector carries (email, calendar). */
                             channels: string[];
                             /** @description What the connector offers; a connection holds the subset chosen at connect. */
                             capabilities: string[];
-                            /** @description True when the connector declares inject: `messages.inject` may inject inbound mail on its capture connections. */
-                            injectable: boolean;
+                            /** @description The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider. */
+                            injects: string[];
                             /** @description The integrations the connector contributes to inbound endpoints; absent for a connector with none. */
                             integrations?: {
                                 /** @description The integration name `inbound_endpoints.create` takes as `integration` (and `update`, and the CLI’s --integration). */
@@ -15512,6 +15613,15 @@ export type WorkspaceOperations = {
     result: ResultOf<ApiDocument.operations['calendar_events.get'], 200>
     proposable: false
     scope: 'calendar_events:read'
+    paginated: false
+  }
+  'calendar_events.inject': {
+    namespace: 'calendarEvents'
+    method: 'inject'
+    args: ArgsOf<ApiDocument.operations['calendar_events.inject']>
+    result: ResultOf<ApiDocument.operations['calendar_events.inject'], 201>
+    proposable: false
+    scope: 'calendar_events:write'
     paginated: false
   }
   'calendar_events.list': {

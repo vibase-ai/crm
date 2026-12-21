@@ -4,7 +4,7 @@
 //
 // Nothing here names the control binding or the sealing key: the settings and credential ports are handed in (`ConnectorHostPorts`), built by the composition from the control store.
 import { sql, type SqlBool } from 'kysely'
-import type { ConnectorHostErrorCode } from '@vibase/connector'
+import type { CalendarCaptureResult, ConnectorHostErrorCode } from '@vibase/connector'
 import { z } from 'zod'
 import {
   UnitDriftError,
@@ -21,6 +21,8 @@ import {
   type StorageBinding,
   type StorageIdentity,
 } from '@vibase/storage'
+import { captureCalendarEntries } from '../channels/gcal/capture.js'
+import { mapCapturedEvent, type MappedEvent } from '../channels/gcal/mapper.js'
 import type { ChannelMessage, ChannelPort } from '../channels/port.js'
 import { sourced } from '../channels/gmail/sync.js'
 import { htmlToMdast, textToMdast } from '../channels/gmail/mapper.js'
@@ -82,6 +84,8 @@ export interface HostBinding {
   readonly provider: { readonly id: string }
   /** The Workflow classes the connector declares, by key: only the keys are read here. */
   readonly workflows?: Readonly<Record<string, unknown>>
+  /** The channels the connector carries ([[CHN1101]] D4): `captureEvents` refuses `channel_missing` unless `calendar` is one. */
+  readonly channels?: readonly string[] | undefined
 }
 
 /** [[CHN1072]] D9 (1072.3): the env binding of a connector's Workflow, `CONNECTOR_<ID>_<KEY>` upper-cased with `-` as `_`. The generated config names it; the host reads it. */
@@ -94,6 +98,8 @@ export interface ConnectorHostApi {
     connectionId: string,
     messages: readonly unknown[],
   ): Promise<{ captured: number; existing: number; skipped: number }>
+  /** [[CHN1101]] D4: the events of a calendar connector, through the capture Google Calendar's run uses. */
+  captureEvents(connectionId: string, events: readonly unknown[]): Promise<CalendarCaptureResult>
   setStatus(connectionId: string, status: string, reason?: string): Promise<void>
   connections(): Promise<Array<{ id: string; capabilities: string[]; address?: string }>>
   settings(): Promise<Record<string, string>>
@@ -160,6 +166,37 @@ const captured = z.strictObject({
   original: z.strictObject({ bytes, ext: z.enum(['eml', 'json']), content_type: z.string().min(1) }),
 })
 type Captured = z.infer<typeof captured>
+
+/** [[CHN1101]] D5: the kit's `CapturedCalendarEvent`: times are required unless the event is cancelled, and a cancelled one needs nothing but its id (core completes it from the stored event). */
+const instant = z
+  .string()
+  .refine((v) => /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v)), 'an ISO instant')
+const calendarEvent = z
+  .strictObject({
+    // no maximum on the ids: the mapper skips an id or UID over the bounds with Google's reasons
+    external_id: z.string().min(1),
+    ical_uid: z.string().min(1).optional(),
+    status: z.enum(['confirmed', 'tentative', 'cancelled']),
+    start_at: instant.optional(),
+    end_at: instant.optional(),
+    all_day: z.boolean().optional(),
+    title: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+    private: z.boolean().optional(),
+    booked_at: instant.optional(),
+    attendees: z.array(
+      z.strictObject({
+        address: z.string().min(1),
+        name: z.string().optional(),
+        role: z.enum(['organizer', 'attendee']),
+        response: z.enum(['needs_action', 'accepted', 'declined', 'tentative']),
+      }),
+    ),
+  })
+  .refine((e) => e.status === 'cancelled' || (e.start_at !== undefined && e.end_at !== undefined), {
+    path: ['start_at'],
+    message: 'times are required unless the event is cancelled',
+  })
 
 const attachmentType = (mime: string): 'image' | 'video' | 'audio' | 'file' => {
   const m = mime.toLowerCase()
@@ -329,6 +366,47 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
     }
   }
 
+  /** [[CHN1101]] D4: the shared calendar capture over the passed events, as the connection's owner, no horizon. */
+  async function captureEvents(connectionId: string, input: readonly unknown[]): Promise<CalendarCaptureResult> {
+    const { row } = await own(connectionId)
+    if (row.status !== 'active')
+      throw new ConnectorHostError('connection_not_active', `the connection is ${row.status}`)
+    if (!row.capabilities?.includes('capture'))
+      throw new ConnectorHostError('capability_missing', 'the connection does not hold capture')
+    if (!connector.channels?.includes('calendar'))
+      throw new ConnectorHostError('channel_missing', `${connector.id} does not carry the calendar channel`)
+    if (!Array.isArray(input)) throw new ConnectorHostError('invalid_message', 'events must be a list')
+    if (input.length > CAPTURE_MAX_MESSAGES)
+      throw new ConnectorHostError('too_many_messages', `at most ${CAPTURE_MAX_MESSAGES} events per call`)
+    const entries = input.map((raw, i) => {
+      const parsed = calendarEvent.safeParse(raw)
+      if (!parsed.success)
+        throw new ConnectorHostError(
+          'invalid_message',
+          `event ${i} is not a captured calendar event (${parsed.error.issues[0]?.path.join('.') || 'shape'})`,
+        )
+      const event = parsed.data
+      const mapped: MappedEvent | null = mapCapturedEvent(
+        { ...event, attendees: event.attendees.map(({ name, ...a }) => (name === undefined ? a : { ...a, name })) },
+        connectionId,
+      )
+      return { id: event.external_id, mapped }
+    })
+    const done = await captureCalendarEntries(deps, connectionId, entries)
+    if (done.outcome === 'inactive')
+      throw new ConnectorHostError('connection_not_active', 'the connection is not active')
+    return {
+      created: done.taken,
+      updated: done.updated,
+      unchanged: done.unchanged,
+      skipped: Object.fromEntries(Object.entries(done.skipped).filter(([, n]) => (n ?? 0) > 0)) as Record<
+        string,
+        number
+      >,
+      failed: done.failed,
+    }
+  }
+
   async function setStatus(connectionId: string, status: string, reason?: string): Promise<void> {
     if (!(STATUSES as readonly string[]).includes(status))
       throw new ConnectorHostError('invalid_status', `a status is one of ${STATUSES.join(', ')}`)
@@ -419,6 +497,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
 
   return {
     capture,
+    captureEvents,
     setStatus,
     async connections() {
       const op = defineOperation<ConnectionRow[]>({

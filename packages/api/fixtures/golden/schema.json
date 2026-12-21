@@ -3772,7 +3772,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Capture private events",
-                    "description": "Whether Google Calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to Google Calendar capture only.",
+                    "description": "Whether calendar events marked private or confidential are captured; false by default, which leaves them out. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -3785,7 +3785,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Capture internal events",
-                    "description": "Whether Google Calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to Google Calendar capture only.",
+                    "description": "Whether calendar events with nobody from outside are captured, ones with only you included; false by default. Outside means an address that is not one of your own and not on the connected address’s domain (a personal-mail domain such as gmail.com is nobody’s team). Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.",
                     "values": null,
                     "exposed": true,
                     "references": null
@@ -3798,7 +3798,7 @@
                     "primary_key": false,
                     "default": "0",
                     "label": "Capture events without contact",
-                    "description": "Whether Google Calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to Google Calendar capture only.",
+                    "description": "Whether calendar events are captured when nobody from outside on them is a contact yet; false by default, which takes an event only when at least one outside participant already has a contact. No contact is created either way. Applies to calendar capture: Google Calendar, and connectors that carry calendar such as the sandbox.",
                     "values": null,
                     "exposed": true,
                     "references": null
