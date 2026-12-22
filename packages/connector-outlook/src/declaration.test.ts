@@ -31,17 +31,20 @@ describe('CHN1131 group 6: the declaration', () => {
     expect(typeof outlook.authorize).toBe('function')
     expect(typeof outlook.complete).toBe('function')
     expect(outlook.connect).toBeUndefined()
-    // no hook, Workflow or tick yet (planner decision 4)
-    expect(outlook.connected).toBeUndefined()
-    expect(outlook.workflows).toBeUndefined()
-    expect(outlook.tick).toBeUndefined()
+    // CHN1132: the first round and the subscriptions start from `connected`, the two Workflows are declared, and the tick is the 15-minute dispatcher
+    expect(typeof outlook.connected).toBe('function')
+    expect(Object.keys(outlook.workflows ?? {}).sort()).toEqual(['maintain', 'sync'])
+    expect(outlook.tick?.every_minutes).toBe(15)
   })
 
-  it('has the two handlers the deploy’s static checks demand of capture and send, and both are honest stand-ins until #1132 and #1133', async () => {
-    // `handle` is never called (no ingress, no notification) and does nothing; `send` refuses without touching Microsoft.
+  it('has the handlers the deploy’s static checks demand of capture and send: handle is real since #1132, send is an honest stand-in until #1133', async () => {
+    // `handle` ignores an event for a connection it does not know and touches nothing; `send` refuses without touching Microsoft.
     const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture', 'send'] }] })
-    expect(await outlook.handle?.({ type: 'x' }, host)).toBeUndefined()
-    expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [] })
+    expect(await outlook.handle?.({ type: 'notification', kind: 'mail', connection_id: 'zz' }, host)).toBeUndefined()
+    expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [], workflowCreations: [] })
+    // a notification of a connection it knows is no longer ignored: its client_state is checked against the credential, and without one it is dropped
+    await outlook.handle?.({ type: 'notification', kind: 'mail', connection_id: 'c1', client_state: 'x' }, host)
+    expect(host.recorded.workflowCreations).toEqual([])
     const outcome = await outlook.send?.(
       { connection_id: 'c1', channel: 'email', client_ref: 'r', post: {} as never },
       host,

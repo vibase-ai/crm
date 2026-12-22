@@ -118,6 +118,7 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
   })
 
   it('the callback creates one outlook connection: account, address, capabilities, contact policy sent, a sealed credential and connection.created', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const via = worker()
     await setSettings(via)
     const res = await signIn(via)
@@ -148,6 +149,10 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
     expect((await rows("select type from events where type like 'connection.%'")).map((r) => r.type)).toEqual([
       'connection.created',
     ])
+    // CHN1132: `connected` runs after the commit; this rig binds no Workflow, so both starts are refused and logged by connection id, and the connect still succeeded (planner decision 6).
+    const logged = errors.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes(String(conns[0]!.id)))
+    expect(logged.filter((l) => /sync not started/.test(l))).toHaveLength(1)
+    expect(logged.filter((l) => /maintain not started/.test(l))).toHaveLength(1)
     // The host's port opens it: the credential is the connector's, with a state to check notifications by (#1132).
     expect(ms.tokenCalls.filter((c) => c.form.grant_type === 'authorization_code')).toHaveLength(1)
   })

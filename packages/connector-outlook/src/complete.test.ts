@@ -71,7 +71,13 @@ describe('CHN1131 group 7: complete, the success', () => {
       display_name: 'Ann Lee',
       capabilities: ['capture', 'send'],
     })
-    expect(Object.keys(a.credential).sort()).toEqual(['client_state', 'refresh_token', 'refreshed_at'])
+    expect(Object.keys(a.credential).sort()).toEqual([
+      'client_state',
+      'notification_url',
+      'refresh_token',
+      'refreshed_at',
+    ])
+    expect(a.credential.notification_url).toBe('https://crm.example.test/connectors/microsoft/notifications')
     expect(a.credential.refreshed_at).toBe(new Date(NOW).toISOString())
     expect(a.credential.refresh_token).toBe(ms.lastRefreshToken)
     expect(JSON.stringify(a)).not.toContain('at-')
@@ -126,6 +132,31 @@ describe('CHN1131 group 7: complete, the success', () => {
       scope: 'Mail.ReadWrite Mail.Send Mail.Read User.Read',
     })
     expect(a).toMatchObject({ capabilities: ['capture'] })
+  })
+
+  it('derives the notification URL from the redirect URI it is given, whatever the base (a path prefix, a port)', async () => {
+    const via = async (redirect_uri: string) => {
+      const ms = createFakeMicrosoft()
+      const host = createFakeHost({ settings: SETTINGS })
+      const auth = await authorize(
+        { redirect_uri, state: 'st', code_challenge: await challengeOf(VERIFIER), capabilities: ['capture'] },
+        host,
+      )
+      if (!('url' in auth)) throw new Error('refused')
+      const back = new URL(ms.consent(auth.url, ANN))
+      const a = (await complete(
+        { code: back.searchParams.get('code')!, redirect_uri, code_verifier: VERIFIER, capabilities: ['capture'] },
+        host,
+        { fetch: ms.fetch, now: () => NOW },
+      )) as Record<string, any>
+      return a.credential.notification_url
+    }
+    expect(await via('https://crm.example.test:8443/base/connectors/microsoft/oauth/callback')).toBe(
+      'https://crm.example.test:8443/base/connectors/microsoft/notifications',
+    )
+    expect(await via('http://localhost:8787/connectors/microsoft/oauth/callback')).toBe(
+      'http://localhost:8787/connectors/microsoft/notifications',
+    )
   })
 
   it('a client_state is 32 random bytes in base64url, and two connects differ', async () => {

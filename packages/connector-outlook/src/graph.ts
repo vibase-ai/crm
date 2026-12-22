@@ -2,7 +2,7 @@ import type { ConnectorHost } from '@vibase/connector'
 import { GRAPH_BASE, defaultFetch, graphErrorCode, tokenRequest, type Fetch } from './microsoft.js'
 import { tenantOf } from './settings.js'
 
-// [[CHN211]] D15: Graph tokens and the health of the grant. Dormant in CHN1131 (planner decision 3): the sync and maintain Workflows of #1132 are its first callers.
+// [[CHN211]] D15: Graph tokens and the health of the grant. The sync and maintain Workflows (CHN1132) are its callers.
 //   - an access token is got by one refresh (`grant_type=refresh_token`), cached per isolate by connection until a minute before `expires_in`;
 //   - Microsoft rotates the refresh token on every refresh and keeps the old one valid; the newest is stored with `host.storeCredential` only when the stored one is over 24 hours old (`refreshed_at`), so the 90-day inactivity window
 //     slides with one write a day at most;
@@ -41,6 +41,8 @@ export class GraphError extends Error {
 interface Credential {
   refresh_token: string
   client_state?: string
+  /** CHN1132: where Graph posts notifications; carried through a rotation by the spread. */
+  notification_url?: string
   refreshed_at?: string
 }
 const isCredential = (v: unknown): v is Credential =>

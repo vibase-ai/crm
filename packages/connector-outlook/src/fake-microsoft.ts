@@ -19,6 +19,8 @@ export interface GraphCall {
   method: string
   path: string
   authorization: string | null
+  /** The `Prefer` header as sent (CHN1132). */
+  prefer: string | null
 }
 export interface TokenCall {
   tenant: string
@@ -75,6 +77,10 @@ export function createFakeMicrosoft(options: FakeMicrosoftOptions = {}) {
     graphOverrides: new Map<string, GraphOverride>(),
     /** Graph paths answered by the test: `(method, path) => Response | undefined`. */
     graphHandler: undefined as ((method: string, path: string, token: string) => Response | undefined) | undefined,
+    /** CHN1132: Graph paths answered by a test with the whole request (its body and headers) and the account the token stands for: `fake-mailbox.ts` is one. */
+    graphRequestHandler: undefined as
+      | ((req: Request, url: URL, account: FakeAccount) => Promise<Response | undefined> | Response | undefined)
+      | undefined,
     /** The access token's account is told this refresh token's: used by tests to read what a refresh issued. */
     lastRefreshToken: '',
     revokeAccess(token: string): void {
@@ -110,11 +116,26 @@ export function createFakeMicrosoft(options: FakeMicrosoftOptions = {}) {
       return token
     },
     async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-      const req = new Request(input as never, init)
+      // A request from another realm (Miniflare's outbound service hands one over) is rebuilt from its parts.
+      const like = input as { url?: unknown; method?: string; headers?: HeadersInit; text?: () => Promise<string> }
+      const req =
+        typeof input === 'object' &&
+        !(input instanceof URL) &&
+        !(input instanceof Request) &&
+        typeof like.url === 'string'
+          ? new Request(like.url, {
+              method: like.method,
+              headers: new Headers(like.headers),
+              ...(like.method === 'GET' || like.method === 'HEAD' || like.text === undefined
+                ? {}
+                : { body: await like.text() }),
+              ...init,
+            })
+          : new Request(input as never, init)
       const url = new URL(req.url)
       const token = /^\/([^/]+)\/oauth2\/v2\.0\/token$/.exec(url.pathname)
       if (url.host === 'login.microsoftonline.com' && token && req.method === 'POST') return handleToken(token[1]!, req)
-      if (url.host === 'graph.microsoft.com' && url.pathname.startsWith('/v1.0/')) return handleGraph(req, url)
+      if (url.host === 'graph.microsoft.com' && url.pathname.startsWith('/v1.0/')) return await handleGraph(req, url)
       return json(404, { error: 'unexpected_request', url: `${url.host}${url.pathname}` })
     },
   }
@@ -176,10 +197,10 @@ export function createFakeMicrosoft(options: FakeMicrosoftOptions = {}) {
     return json(400, tokenError('invalid_request'))
   }
 
-  function handleGraph(req: Request, url: URL): Response {
+  async function handleGraph(req: Request, url: URL): Promise<Response> {
     const path = url.pathname.slice('/v1.0'.length) + url.search
     const authorization = req.headers.get('authorization')
-    fake.graphCalls.push({ method: req.method, path, authorization })
+    fake.graphCalls.push({ method: req.method, path, authorization, prefer: req.headers.get('prefer') })
     const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
     const account = accessTokens.get(bearer)
     if (!account || revoked.has(bearer))
@@ -188,6 +209,8 @@ export function createFakeMicrosoft(options: FakeMicrosoftOptions = {}) {
     if (override) return json(override.status, graphError(override.code), override.headers)
     const handled = fake.graphHandler?.(req.method, path, bearer)
     if (handled) return handled
+    const answered = await fake.graphRequestHandler?.(req, url, account)
+    if (answered) return answered
     if (url.pathname === '/v1.0/me') return json(200, meBody(account))
     if (url.pathname === '/v1.0/me/mailFolders/inbox') {
       if (fake.mailbox === 'not_enabled')

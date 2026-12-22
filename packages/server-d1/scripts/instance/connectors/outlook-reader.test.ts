@@ -17,7 +17,7 @@ afterAll(() => {
 })
 
 describe('CHN1131 group 4: the instance reader accepts @vibase/connector-outlook', () => {
-  it('reads it as connector outlook of provider microsoft, channel email, capture and send, with no Workflow and no tick', () => {
+  it('reads it as connector outlook of provider microsoft, channel email, capture and send, the sync and maintain Workflows and the 15-minute tick', () => {
     const dir = mkdtempSync(join(tmpdir(), 'chn1131-'))
     dirs.push(dir)
     writeFileSync(join(dir, 'package.json'), '{"name":"folder","private":true,"type":"module"}\n')
@@ -49,8 +49,8 @@ describe('CHN1131 group 4: the instance reader accepts @vibase/connector-outlook
       channels: ['email'],
       capabilities: ['capture', 'send'],
       receives: { where: { kind: ['mail'] } },
-      workflows: [],
+      workflows: [{ key: 'sync' }, { key: 'maintain' }],
+      tick: { every_minutes: 15 },
     })
-    expect(read.connectors[0]).not.toHaveProperty('tick')
   })
 })

@@ -3,8 +3,8 @@ import { createFakeHost } from '@vibase/connector'
 import { FAKE_CLIENT_ID, FAKE_CLIENT_SECRET, createFakeMicrosoft, type FakeAccount } from './fake-microsoft.js'
 import { GraphError, createGraph } from './graph.js'
 
-// [[CHN1131]] group 8 ([[CHN211]] D15): Graph tokens by refresh, cached per isolate by connection, the refresh token kept sliding by one write a day at most, and a dead grant told from a busy Microsoft. Dormant: no Workflow calls it
-// until #1132; the fake Microsoft answers the documented shapes of `fixtures.ts`.
+// [[CHN1131]] group 8 ([[CHN211]] D15): Graph tokens by refresh, cached per isolate by connection, the refresh token kept sliding by one write a day at most, and a dead grant told from a busy Microsoft. The sync and maintain Workflows (#1132) are its callers; the
+// fake Microsoft answers the documented shapes of `fixtures.ts`.
 const T0 = Date.parse('2026-12-22T10:00:00.000Z')
 const HOUR = 3_600_000
 const ANN: FakeAccount = { id: 'ann-id', mail: 'ann@contoso.com', userPrincipalName: 'ann@contoso.com' }

@@ -15,9 +15,20 @@ const b64url = (bytes: Uint8Array): string =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
+/** [[CHN1132]] planner decision 2: the notification URL, the redirect URI's own base: `<base>/connectors/microsoft/oauth/callback` becomes `<base>/connectors/microsoft/notifications`. The host has no base URL of its own. */
+export function notificationUrlOf(redirectUri: string): string {
+  const u = new URL(redirectUri)
+  u.search = ''
+  u.hash = ''
+  u.pathname = /\/oauth\/callback$/.test(u.pathname)
+    ? u.pathname.replace(/\/oauth\/callback$/, '/notifications')
+    : '/connectors/microsoft/notifications'
+  return u.toString()
+}
+
 /**
  * [[CHN211]] D13, planner decision 2: the code exchange (client secret and PKCE verifier), then `GET /me` for the account and `GET /me/mailFolders/inbox` as the mailbox check. The answer's capabilities are the asked ones whose scopes the token
- * holds; no ID token is read. The credential is the refresh token, a random `client_state` for notifications (D18) and when it was stored. Nothing here is logged and no refusal carries a token, the code or the secret.
+ * holds; no ID token is read. The credential is the refresh token, a random `client_state` for notifications (D18), the `notification_url` Graph posts to (derived from `redirect_uri`) and when it was stored. Nothing here is logged and no refusal carries a token, the code or the secret.
  */
 export async function complete(
   input: CompleteInput,
@@ -76,6 +87,7 @@ export async function complete(
     credential: {
       refresh_token: token.refresh_token,
       client_state: b64url(crypto.getRandomValues(new Uint8Array(32))),
+      notification_url: notificationUrlOf(input.redirect_uri),
       refreshed_at: new Date(now()).toISOString(),
     },
   }

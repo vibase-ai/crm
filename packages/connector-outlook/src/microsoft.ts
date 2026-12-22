@@ -63,3 +63,26 @@ export async function graphErrorCode(res: Response): Promise<string | undefined>
     return undefined
   }
 }
+
+/** A link Graph gave (a next or delta link) that names another host or API version: never followed, so a token is never sent anywhere else. */
+export class ForeignLinkError extends Error {
+  override name = 'ForeignLinkError'
+  constructor() {
+    super('a Graph link names another host')
+  }
+}
+
+/** The path (and query) after `/v1.0` of one of Graph's absolute links, for `graph.request`; a link to any other host or version is refused. */
+export function graphPath(link: string): string {
+  if (!link.startsWith(`${GRAPH_BASE}/`)) throw new ForeignLinkError()
+  return link.slice(GRAPH_BASE.length)
+}
+
+/** `Retry-After` as seconds (an integer, or an HTTP date), clamped to an hour; null when absent or unreadable. */
+export function retryAfterSeconds(res: Response, now: number = Date.now()): number | null {
+  const v = res.headers.get('retry-after')?.trim()
+  if (!v) return null
+  const seconds = /^\d+$/.test(v) ? Number(v) : (Date.parse(v) - now) / 1000
+  if (!Number.isFinite(seconds)) return null
+  return Math.min(3600, Math.max(1, Math.ceil(seconds)))
+}
