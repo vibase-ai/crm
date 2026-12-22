@@ -321,3 +321,249 @@ export const answersNotList = defineConnector({
     a: { verify: async () => true, normalize: () => ({ answers: 'x' }) },
   },
 })
+
+// [[CHN213]] D3 to D6: the whatsapp channel, the address kind, the default contact policy and a message's channel. Each negative has its positive sibling.
+export const dmConnector = defineConnector({
+  id: 'dm',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  address_kind: 'phone',
+  contact_creation: 'none',
+  connect,
+})
+export const badAddressKind = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  // @ts-expect-error an address is an email or a phone number
+  address_kind: 'handle',
+  connect,
+})
+export const badContactCreation = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  // @ts-expect-error a contact policy is none, sent or sent_and_received
+  contact_creation: 'always',
+  connect,
+})
+export const namedChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'whatsapp' }
+// @ts-expect-error nor calendar, which is a connector channel but not a message channel
+export const calendarChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'calendar' }
+// @ts-expect-error a message's channel is a connector channel, never core's form channel
+export const formChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'form' }
+
+// CHN1124 group 1 (D7, D8, D11): `connect` is given the host, `connected` is a hook, `HostConnection` names the account and `SendInput` its channel. Each negative has a positive sibling.
+import type { ConnectedConnection, HostConnection, SendInput } from './index.js'
+
+export const connectWithHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture', 'send'],
+  connect: async (input, host) => {
+    const settings = await host.settings()
+    void (await host.connections()).map((c) => c.account_id)
+    return { account_id: `${input.address}${settings.api_key ?? ''}`, capabilities: input.capabilities }
+  },
+  connected: async (connection, host) => {
+    void connection.id
+    void connection.account_id
+    void connection.address
+    void connection.capabilities
+    void (await host.connections())
+  },
+})
+export const connectOfOneArgument = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect: async (input) => ({ account_id: input.address, capabilities: input.capabilities }),
+})
+export const connectedWithoutHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  connected: (connection: ConnectedConnection) => {
+    void connection.id
+  },
+})
+export const connectWrongHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error connect's second argument is the connector host, not a string
+  connect: async (input: ConnectInput, host: string) => ({ account_id: host, capabilities: input.capabilities }),
+})
+export const connectedWrongShape = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error connected is given the connection, not its id
+  connected: async (id: string) => void id,
+})
+export const connectedReadsUnknown = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  connected: async (connection) => {
+    // @ts-expect-error a connected connection carries no status
+    void connection.status
+  },
+})
+export const hostConnection: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'], status: 'active' }
+// @ts-expect-error a host connection names its account
+export const hostConnectionWithoutAccount: HostConnection = { id: 'c', capabilities: ['capture'], status: 'active' }
+// @ts-expect-error a host connection names its status (CHN1126 1126.4)
+export const hostConnectionWithoutStatus: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'] }
+// @ts-expect-error a status is one of the three
+export const hostConnectionBadStatus: HostConnection = { id: 'c', account_id: 'a', capabilities: [], status: 'closed' }
+export const sendInput: SendInput = {
+  connection_id: 'c',
+  channel: 'whatsapp',
+  client_ref: 'r',
+  post: {
+    from: '+1',
+    to: ['+2'],
+    cc: [],
+    bcc: [],
+    subject: '',
+    text: 't',
+    client_ref: 'r',
+    provider_thread_id: null,
+    provider_anchor_id: null,
+  },
+}
+// @ts-expect-error a send names its channel
+export const sendInputWithoutChannel: SendInput = { ...sendInput, channel: undefined }
+// @ts-expect-error a send's channel is a message channel, never calendar
+export const sendInputCalendar: SendInput = { ...sendInput, channel: 'calendar' }
+
+// CHN211 group 1 (D3): `authorize` and `complete` are the OAuth form of a connectable connector. A declaration has `connect`, or `authorize` with `complete`. Each negative has a positive sibling.
+import type { AuthorizeAnswer, AuthorizeInput, CompleteAnswer, CompleteInput } from './index.js'
+
+export const oauthConnector = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture', 'send'],
+  authorize: async (input, host) => {
+    void input.redirect_uri
+    void input.state
+    void input.code_challenge
+    void input.capabilities
+    void (await host.settings())
+    return { url: `https://login.example.test/?state=${input.state}` }
+  },
+  complete: async (input, host) => {
+    void input.code
+    void input.redirect_uri
+    void input.code_verifier
+    void input.capabilities
+    void (await host.settings())
+    return {
+      account_id: 'a',
+      address: 'ann@example.test',
+      display_name: 'Ann',
+      capabilities: input.capabilities,
+      credential: { refresh_token: 'r' },
+    }
+  },
+  connected: async (connection) => {
+    void connection.id
+  },
+})
+export const oauthRefusals = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async () => ({ refused: { code: 'settings_missing', message: 'set the client id' } }),
+  complete: async () => ({ refused: { code: 'exchange_failed', message: 'no' } }),
+})
+const authorizeOf = (input: AuthorizeInput): AuthorizeAnswer => ({ url: input.state })
+const completeOf = (input: CompleteInput): CompleteAnswer => ({
+  account_id: input.code,
+  address: 'a@example.test',
+  capabilities: input.capabilities,
+  credential: null,
+})
+export const oauthOneArgument = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: authorizeOf,
+  complete: completeOf,
+})
+// @ts-expect-error authorize without complete is half a pair
+export const authorizeOnly = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async (input: AuthorizeInput) => ({ url: input.state }),
+})
+// @ts-expect-error complete without authorize is half a pair
+export const completeOnly = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  complete: async (input: CompleteInput) => ({
+    account_id: input.code,
+    address: 'a@example.test',
+    capabilities: input.capabilities,
+    credential: {},
+  }),
+})
+export const oauthBadAuthorize = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error authorize answers a url or a refusal, never a bare string
+  authorize: async () => 'https://login.example.test/',
+  complete: completeOf,
+})
+export const oauthBadComplete = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: authorizeOf,
+  // @ts-expect-error complete answers an account with its address and credential, or a refusal
+  complete: async () => ({ account_id: 'a' }),
+})
+export const oauthWrongHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error authorize's second argument is the connector host, not a string
+  authorize: async (input: AuthorizeInput, host: string) => ({ url: `${input.state}${host}` }),
+  complete: completeOf,
+})
+export const oauthReadsUnknown = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async (input) => {
+    // @ts-expect-error authorize is not given the code: the person has not been to the provider yet
+    void input.code
+    return { url: input.state }
+  },
+  complete: completeOf,
+})

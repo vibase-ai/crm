@@ -116,7 +116,7 @@ const record = z.object({
   contact_creation: z
     .enum(['sent_and_received', 'sent', 'none'])
     .describe(
-      'Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.',
+      'Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.',
     ),
   capture_private_events: z.boolean().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_private_events),
   capture_internal_events: z.boolean().describe(CALENDAR_SETTING_DESCRIPTIONS.capture_internal_events),

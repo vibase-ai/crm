@@ -151,7 +151,7 @@ describe('each fault is refused', () => {
         f,
         readFileSync(f, 'utf8')
           .replace(
-            'export declare const CONNECTOR_CHANNELS: readonly ["email", "calendar"]',
+            'export declare const CONNECTOR_CHANNELS: readonly ["email", "calendar", "whatsapp"]',
             'export declare const CONNECTOR_CHANNELS: readonly string[]',
           )
           .replace(

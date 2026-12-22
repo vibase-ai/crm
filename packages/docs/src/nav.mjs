@@ -34,6 +34,7 @@ export const sections = [
     items: [
       { label: 'Gmail', slug: 'guides/gmail' },
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
+      { label: 'WhatsApp through Zernio', slug: 'guides/zernio-whatsapp' },
       { label: 'Website forms', slug: 'guides/forms' },
       { label: 'The sandbox', slug: 'guides/sandbox' },
     ],

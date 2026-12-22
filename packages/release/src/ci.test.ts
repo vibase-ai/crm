@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type CarriedConnector, decideTag, releaseAssets, releaseNotes } from './ci.js'
-import { SANDBOX, TALLY } from './connector-packages.js'
+import { SANDBOX, TALLY, ZERNIO_DMS } from './connector-packages.js'
 import { UNCARRIED_DIR } from './pack.js'
 import { ReleaseRefusal } from './errors.js'
 
@@ -62,27 +62,31 @@ const PRODUCT = [
 ]
 const SANDBOX_TGZ = 'vibase-connector-sandbox-0.3.0.tgz'
 const TALLY_TGZ = 'vibase-connector-tally-0.4.2.tgz'
+const ZERNIO_TGZ = 'vibase-connector-zernio-dms-0.5.1.tgz'
+type Key = 'sandbox' | 'tally' | 'zernio-dms'
+const TGZ: Record<Key, string> = { sandbox: SANDBOX_TGZ, tally: TALLY_TGZ, 'zernio-dms': ZERNIO_TGZ }
 const TAIL = ['vibase-template-0.1.0.tgz', 'SHA256SUMS']
-const carrying = (...keys: ('sandbox' | 'tally')[]): CarriedConnector[] =>
-  keys.map((k) => (k === 'sandbox' ? { connector: SANDBOX, version: '0.3.0' } : { connector: TALLY, version: '0.4.2' }))
-const filesFor = (...keys: ('sandbox' | 'tally')[]) => [
-  ...PRODUCT,
-  ...keys.map((k) => (k === 'sandbox' ? SANDBOX_TGZ : TALLY_TGZ)),
-  ...TAIL,
-]
+const CARRIED: Record<Key, CarriedConnector> = {
+  sandbox: { connector: SANDBOX, version: '0.3.0' },
+  tally: { connector: TALLY, version: '0.4.2' },
+  'zernio-dms': { connector: ZERNIO_DMS, version: '0.5.1' },
+}
+const carrying = (...keys: Key[]): CarriedConnector[] => keys.map((k) => CARRIED[k])
+const filesFor = (...keys: Key[]) => [...PRODUCT, ...keys.map((k) => TGZ[k]), ...TAIL]
 
 // CHN1117 D8: the release carries the five product tarballs, the template, SHA256SUMS and only the connectors it carries, each at its own version.
 describe('the release asset list (P2, CHN1117 D8), matrix', () => {
   it.each([
-    [[] as ('sandbox' | 'tally')[]],
-    [['sandbox'] as ('sandbox' | 'tally')[]],
-    [['tally'] as ('sandbox' | 'tally')[]],
-    [['sandbox', 'tally'] as ('sandbox' | 'tally')[]],
+    [[] as Key[]],
+    [['sandbox'] as Key[]],
+    [['tally'] as Key[]],
+    [['zernio-dms'] as Key[]],
+    [['sandbox', 'tally', 'zernio-dms'] as Key[]],
   ])(
     'with the connectors carried %j it returns exactly the five tarballs, those connectors (own versions), the template and SHA256SUMS, as paths in dist',
     (keys) => {
       const d = dist(filesFor(...keys))
-      const want = [...PRODUCT, ...keys.map((k) => (k === 'sandbox' ? SANDBOX_TGZ : TALLY_TGZ)), ...TAIL]
+      const want = [...PRODUCT, ...keys.map((k) => TGZ[k]), ...TAIL]
       expect(releaseAssets(d, '0.1.0', carrying(...keys))).toEqual(want.map((f) => join(d, f)))
     },
   )
@@ -98,6 +102,9 @@ describe('the release asset list (P2, CHN1117 D8), matrix', () => {
     expect(() => releaseAssets(dist(filesFor('sandbox')), '0.1.0', carrying('sandbox', 'tally'))).toThrow(
       /vibase-connector-tally-0\.4\.2\.tgz is missing/,
     )
+    expect(() => releaseAssets(dist(filesFor('sandbox')), '0.1.0', carrying('sandbox', 'zernio-dms'))).toThrow(
+      /vibase-connector-zernio-dms-0\.5\.1\.tgz is missing/,
+    )
   })
   it('a connector tarball the release does not carry, left in dist, is extra and refuses', () => {
     expect(() => releaseAssets(dist(filesFor('sandbox', 'tally')), '0.1.0', carrying('sandbox'))).toThrow(
@@ -105,6 +112,9 @@ describe('the release asset list (P2, CHN1117 D8), matrix', () => {
     )
     expect(() => releaseAssets(dist(filesFor('sandbox')), '0.1.0', [])).toThrow(
       /vibase-connector-sandbox-0\.3\.0\.tgz is extra/,
+    )
+    expect(() => releaseAssets(dist(filesFor('zernio-dms')), '0.1.0', [])).toThrow(
+      /vibase-connector-zernio-dms-0\.5\.1\.tgz is extra/,
     )
   })
   it('a connector tarball of the product version, not its own, refuses (missing the right one, extra the wrong one)', () => {
@@ -151,15 +161,16 @@ describe('the release asset list (P2, CHN1117 D8), matrix', () => {
 
 describe('the draft release notes (D8)', () => {
   it('name the connectors carried with their own versions', () => {
-    const t = releaseNotes('v0.12.0', carrying('sandbox', 'tally'))
+    const t = releaseNotes('v0.12.0', carrying('sandbox', 'tally', 'zernio-dms'))
     expect(t).toMatch(/@vibase\/connector-sandbox@0\.3\.0/)
     expect(t).toMatch(/@vibase\/connector-tally@0\.4\.2/)
+    expect(t).toMatch(/@vibase\/connector-zernio-dms@0\.5\.1/)
     expect(t).toMatch(/v0\.12\.0/)
   })
   it('say that no connector is carried when none is, and name no connector version', () => {
     const t = releaseNotes('v0.12.0', [])
     expect(t).toMatch(/No connector is carried/)
-    expect(t).not.toMatch(/@vibase\/connector-(sandbox|tally)@/)
+    expect(t).not.toMatch(/@vibase\/connector-(sandbox|tally|zernio-dms)@/)
   })
   it('point to the changelog of each product package, and name the packages', () => {
     const t = releaseNotes('v0.12.0', [])

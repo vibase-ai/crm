@@ -9,6 +9,16 @@ const address = z
   .email()
   .max(254)
   .refine((s) => /^[\x21-\x7e]+$/.test(s), 'ASCII mailbox required')
+export const RECIPIENTS_REQUIRED = 'one to fifty recipients required'
+/** One to fifty recipients across `to`, `cc` and `bcc`. */
+export const recipientCountOk = (v: {
+  to?: readonly unknown[] | undefined
+  cc?: readonly unknown[] | undefined
+  bcc?: readonly unknown[] | undefined
+}): boolean => {
+  const n = (v.to?.length ?? 0) + (v.cc?.length ?? 0) + (v.bcc?.length ?? 0)
+  return n >= 1 && n <= 50
+}
 export const sendInput = z
   .strictObject({
     connection_id: z
@@ -47,8 +57,8 @@ export const sendInput = z
         code: 'custom',
         message: 'reply requires thread_id and forbids subject; new requires subject and forbids thread_id',
       })
-    const n = (v.to?.length ?? 0) + (v.cc?.length ?? 0) + (v.bcc?.length ?? 0)
-    if (n < 1 || n > 50) ctx.addIssue({ code: 'custom', message: 'one to fifty recipients required' })
+    // [[CHN1124]] D9: `new` is always email, so the schema keeps the rule; a reply's recipients depend on its thread's channel (an email reply needs one to fifty, a direct-message reply none), which only `authorise` can read.
+    if (v.mode === 'new' && !recipientCountOk(v)) ctx.addIssue({ code: 'custom', message: RECIPIENTS_REQUIRED })
   })
   .overwrite((v) => {
     const seen = new Set<string>()

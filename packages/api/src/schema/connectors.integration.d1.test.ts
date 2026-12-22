@@ -33,6 +33,15 @@ const connectors = [
     capabilities: ['send', 'delivery_events'],
     connect: (async () => ({})) as never,
   }),
+  // [[CHN211]] D3: a connector that connects through the browser says so.
+  defineConnector({
+    id: 'outlook-like',
+    provider: defineProvider({ id: 'outlooklike' }),
+    channels: ['email'],
+    capabilities: ['capture', 'send'],
+    authorize: (async () => ({})) as never,
+    complete: (async () => ({})) as never,
+  } as never),
 ]
 
 describe('schema.get lists the installed connectors', () => {
@@ -58,6 +67,8 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'sandbox',
         channels: ['email', 'calendar'],
         capabilities: ['capture', 'send'],
+        address_kind: 'email',
+        connect: 'direct',
         injects: ['email', 'calendar'],
       },
       {
@@ -65,6 +76,8 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'mailonly',
         channels: ['email'],
         capabilities: ['capture'],
+        address_kind: 'email',
+        connect: 'direct',
         injects: ['email'],
       },
       {
@@ -72,6 +85,17 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'zernio',
         channels: ['email'],
         capabilities: ['send', 'delivery_events'],
+        address_kind: 'email',
+        connect: 'direct',
+        injects: [],
+      },
+      {
+        id: 'outlook-like',
+        provider: 'outlooklike',
+        channels: ['email'],
+        capabilities: ['capture', 'send'],
+        address_kind: 'email',
+        connect: 'oauth',
         injects: [],
       },
     ])
@@ -127,6 +151,8 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'forms',
         channels: [],
         capabilities: [],
+        address_kind: 'email',
+        connect: 'direct',
         injects: [],
         integrations: [
           { name: 'forms-cb', verify: 'callback', unsigned: true, normalizes: true },
@@ -140,6 +166,8 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'mail',
         channels: ['email'],
         capabilities: ['capture'],
+        address_kind: 'email',
+        connect: 'direct',
         injects: [],
         integrations: [{ name: 'mail-hook', verify: 'callback', unsigned: false, normalizes: false }],
       },
@@ -148,6 +176,8 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'sandbox',
         channels: ['email', 'calendar'],
         capabilities: ['capture', 'send'],
+        address_kind: 'email',
+        connect: 'direct',
         injects: ['email', 'calendar'],
       },
     ])

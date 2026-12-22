@@ -249,7 +249,7 @@ describe('input refusals (D2, D3, D5)', () => {
 
   it('every channel is accepted; an unknown channel, direction or role is refused', async () => {
     for (const channel of CHANNELS) expect((await ok({ channel })).channel).toBe(channel)
-    await refused({ channel: 'whatsapp' })
+    await refused({ channel: 'telegram' })
     await refused({ direction: 'sideways' })
     await refused({ participants: [{ identity_id: them, role: 'host' }] })
   })

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { CONNECT_ERROR_TEXT as API_TEXT } from '@vibase/api'
-import { CONNECT_ERROR_TEXT, describeReturn, takeConnectReturn } from './connect-return.js'
+import { CONNECT_ERROR_TEXT as API_TEXT, CONNECTOR_CONNECT_ERROR_TEXT as API_CONNECTOR_TEXT } from '@vibase/api'
+import {
+  CONNECT_ERROR_TEXT,
+  CONNECTOR_CONNECT_ERROR_TEXT,
+  describeReturn,
+  takeConnectReturn,
+} from './connect-return.js'
 
 // [[UI467]] group 2 (D4, P2): the connect return, read, shown as text and removed from the query.
 describe('takeConnectReturn', () => {
@@ -85,6 +90,7 @@ describe("the app's text table equals @vibase/api's (P2)", () => {
     expect(CONNECT_ERROR_TEXT).toEqual(API_TEXT)
     expect(Object.keys(API_TEXT).sort()).toEqual([
       'capture_owned',
+      'connector_failed',
       'consent_denied',
       'exchange_failed',
       'not_a_member',
@@ -94,5 +100,51 @@ describe("the app's text table equals @vibase/api's (P2)", () => {
       'state_invalid',
       'temporarily_unavailable',
     ])
+  })
+})
+
+// [[CHN211]] D6 (planner decision 1): a connector's callback returns `status` and `code` (`status=connected&connection_id=…`, `status=error&code=…`); its sentences name no provider, and the app's table is the API's.
+describe('the connector connect return (CHN211)', () => {
+  it('reads status=connected with its connection_id and removes both, keeping the other parameters', () => {
+    expect(takeConnectReturn('?x=1&status=connected&connection_id=abc&y=2')).toEqual({
+      ret: { kind: 'connected', connectionId: 'abc' },
+      search: '?x=1&y=2',
+    })
+  })
+  it('reads status=error with its code, marks it as a connector’s, and removes both', () => {
+    expect(takeConnectReturn('?status=error&code=connector_failed&x=1')).toEqual({
+      ret: { kind: 'error', code: 'connector_failed', connector: true },
+      search: '?x=1',
+    })
+  })
+  it('a status that is neither, or an error with no code, shows nothing but is still removed', () => {
+    expect(takeConnectReturn('?status=weird&x=1')).toEqual({ ret: null, search: '?x=1' })
+    expect(takeConnectReturn('?status=error&x=1')).toEqual({ ret: null, search: '?x=1' })
+    expect(takeConnectReturn('?code=x')).toEqual({ ret: null, search: '' })
+  })
+  it('the app’s table of a connector’s sentences is the API’s, codes and sentences, and names no provider', () => {
+    expect(CONNECTOR_CONNECT_ERROR_TEXT).toEqual(API_CONNECTOR_TEXT)
+    for (const text of Object.values(CONNECTOR_CONNECT_ERROR_TEXT)) expect(text).not.toMatch(/google|gmail/i)
+    expect(Object.keys(CONNECTOR_CONNECT_ERROR_TEXT).sort()).toEqual(
+      Object.keys(API_TEXT)
+        .filter((c) => c !== 'scope_missing')
+        .sort(),
+    )
+  })
+  it.each(Object.entries(API_CONNECTOR_TEXT))(
+    'a connector’s error %s reads its own sentence and the code',
+    (code, sentence) => {
+      expect(describeReturn({ kind: 'error', code, connector: true }, null)).toEqual({
+        variant: 'error',
+        text: `${sentence} (${code})`,
+      })
+    },
+  )
+  it('connector_failed is in the Google table too, with one sentence, and a connected connector return names the address', () => {
+    expect(API_TEXT['connector_failed']).toBe(CONNECT_ERROR_TEXT['connector_failed'])
+    expect(describeReturn({ kind: 'connected', connectionId: 'abc' }, 'ann@x.test')).toEqual({
+      variant: 'success',
+      text: 'Connected ann@x.test.',
+    })
   })
 })

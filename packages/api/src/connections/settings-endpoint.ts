@@ -54,7 +54,7 @@ export interface ConnectorSettingsRuntime {
 }
 
 /** A refusal whose body carries more than a code and a message: setting names, missing names or a count, never a value. */
-class SettingsRefusal extends ApiError {
+export class SettingsRefusal extends ApiError {
   constructor(
     status: ErrorStatus,
     code: string,
@@ -69,7 +69,7 @@ class SettingsRefusal extends ApiError {
 }
 
 /** [[CHN737]] D7, [[CHN748]] P1: only an owner signed in with a session token (`requireSessionPerson`), of the workspace the request names. */
-function requireOwnerSession(p: Principal): string {
+export function requireOwnerSession(p: Principal): string {
   requireSessionPerson(p)
   if (p.organizationForbidden) throw new ApiError(403, 'organization_forbidden', 'not a member of that organisation')
   if (p.organizationId === null) throw new ApiError(403, 'organization_required', 'an organisation is required')
@@ -130,8 +130,8 @@ const PUT_BODY = z.strictObject({
   confirm_reconnect: z.boolean().optional(),
 })
 
-/** The media type, then the body's shape ([[CHN748]] P2). The message names the places that are wrong, never what was sent. */
-async function readPutBody(c: Context<AppEnv>): Promise<z.infer<typeof PUT_BODY>> {
+/** The media type, then the body's shape ([[CHN748]] P2). The message names the places that are wrong, never what was sent. Shared with the kit providers' route ([[CHN1125]]). */
+export async function readJsonBody<T extends z.ZodType>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {
   if ((c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/json')
     throw new ApiError(415, 'unsupported_media_type', 'Content-Type must be application/json')
   let json: unknown
@@ -140,7 +140,7 @@ async function readPutBody(c: Context<AppEnv>): Promise<z.infer<typeof PUT_BODY>
   } catch {
     throw new ApiError(400, 'validation_error', 'request body is not valid JSON')
   }
-  const parsed = PUT_BODY.safeParse(json)
+  const parsed = schema.safeParse(json)
   if (parsed.success) return parsed.data
   const places = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || 'body'))]
   throw new ApiError(
@@ -220,7 +220,7 @@ export function gmailSettingsHandler(deps: ConnectorSettingsHandlerDeps) {
 
   /** D9. Every refusal comes before the one write, in [[CHN748]] P2's order. */
   async function write(c: Context<AppEnv>, organizationId: string): Promise<number> {
-    const body = await readPutBody(c)
+    const body = await readJsonBody(c, PUT_BODY)
     if (deploys(env))
       throw new ApiError(409, 'set_by_deployment', "Gmail is set by this deployment's variables, which win")
     const missing = missingInstanceValues(env)

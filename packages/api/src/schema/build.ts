@@ -1,4 +1,4 @@
-import type { InstalledConnector } from '../connections/installed.js'
+import { addressKindOf, connectKindOf, type InstalledConnector } from '../connections/installed.js'
 import { installedPresets, verifyKind } from '../inbound/presets.js'
 import { COLUMN_KINDS } from '@vibase/storage'
 import type { AnyResource } from '../registry.js'
@@ -310,6 +310,8 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         provider: c.provider.id,
         channels: [...(c.channels ?? [])],
         capabilities: [...(c.capabilities ?? [])],
+        address_kind: addressKindOf(c),
+        connect: connectKindOf(c),
         injects: [
           ...(typeof c.inject === 'function' ? ['email'] : []),
           ...(typeof c.injectCalendarEvent === 'function' ? ['calendar'] : []),

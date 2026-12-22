@@ -9,6 +9,7 @@ import {
   sdkPackageJson,
   serverPackageJson,
   tallyPackageJson,
+  zernioDmsPackageJson,
 } from './stage.js'
 
 // OPS262 D1, D2: every workspace package is @vibase/<directory>; every one stays private (only the five generated release
@@ -33,7 +34,7 @@ describe('OPS262 workspace package names', () => {
   it('every workspace package is private: true, so none can be published under the @vibase scope', () => {
     expect(workspace.filter((w) => w.pkg.private !== true).map((w) => w.dir)).toEqual([])
   })
-  it('the published package names equal the workspace names of cli, server-d1, sdk, automation, connector, connector-sandbox and connector-tally', () => {
+  it('the published package names equal the workspace names of cli, server-d1, sdk, automation, connector, connector-sandbox, connector-tally and connector-zernio-dms', () => {
     const byDir = Object.fromEntries(workspace.map((w) => [w.dir, w.pkg.name]))
     expect(clientPackageJson('1.2.3').name).toBe(byDir.cli)
     expect(serverPackageJson('1.2.3', '4.5.6', {}).name).toBe(byDir['server-d1'])
@@ -42,6 +43,7 @@ describe('OPS262 workspace package names', () => {
     expect(connectorPackageJson('1.2.3').name).toBe(byDir.connector)
     expect(sandboxPackageJson('1.2.3', '4.5.6').name).toBe(byDir['connector-sandbox'])
     expect(tallyPackageJson('1.2.3', '4.5.6').name).toBe(byDir['connector-tally'])
+    expect(zernioDmsPackageJson('1.2.3', '4.5.6').name).toBe(byDir['connector-zernio-dms'])
   })
   it('none of the published package.json files depends on any @vibase/* package, except @vibase/automation on @vibase/sdk and @vibase/server-d1 on @vibase/cli, each at its own version (AGT1045 D8)', () => {
     expect(serverPackageJson('1.2.3', '4.5.6', {}).dependencies).toMatchObject({ '@vibase/cli': '1.2.3' })
@@ -73,6 +75,7 @@ describe('OPS262 workspace package names', () => {
       connectorPackageJson('1.2.3'),
       sandboxPackageJson('1.2.3', '4.5.6'),
       tallyPackageJson('1.2.3', '4.5.6'),
+      zernioDmsPackageJson('1.2.3', '4.5.6'),
     ]) {
       const { directory } = p.repository as { directory: string }
       const own = workspace.find((w) => w.pkg.name === p.name)
@@ -95,6 +98,7 @@ function satisfies(version: string, range: string): boolean {
 describe.each([
   ['the sandbox', sandboxPackageJson],
   ['Tally', tallyPackageJson],
+  ['the Zernio DM connector', zernioDmsPackageJson],
 ])('%s published manifest (CHN1117 D4)', (_name, json) => {
   const m = json('0.3.1', '0.12.0')
   it('has its own version and no dependencies of any kind but the one peer', () => {

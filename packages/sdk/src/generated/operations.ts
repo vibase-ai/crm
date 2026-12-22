@@ -1912,7 +1912,9 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "http": "POST",
     "path": "/meta/v1/connections/authorize",
     "fields": {
-      "provider": "body"
+      "provider": "body",
+      "connector": "body",
+      "capabilities": "body"
     },
     "body": true,
     "output": "json",

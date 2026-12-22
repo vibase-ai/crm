@@ -70,11 +70,11 @@ export const unfinishedPurge = (qc: QueryContext, accountId: string, provider = 
     .where('connection_purges.status', '<>', 'done')
 
 /** Whether the account is being purged: what the callback asks before it writes anything, and `connectMailbox` after its unit drifted. */
-export function purgeUnfinishedOperation(accountId: string): PreparedOperation<boolean> {
+export function purgeUnfinishedOperation(accountId: string, provider = 'google'): PreparedOperation<boolean> {
   return defineOperation<boolean>({
     name: 'connections.connect_purge',
     mutates: false,
-    reads: (qc) => ({ purge: readMaybe(unfinishedPurge(qc, accountId).limit(1)) }),
+    reads: (qc) => ({ purge: readMaybe(unfinishedPurge(qc, accountId, provider).limit(1)) }),
     build: (found) => unit({ steps: [], events: [], decode: () => Boolean(found.maybe('purge')) }),
   })
 }

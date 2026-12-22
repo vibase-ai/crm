@@ -14,6 +14,8 @@ export interface AccountRowModel {
   actions: AccountAction[]
   /** [[CHN861]]: the unfinished purge the page follows; absent when nothing is being removed. */
   pollPurgeId?: string
+  /** [[CHN211]] D8: the connector of a connector connection's row; Reconnect on it goes through that connector. */
+  connector?: string
 }
 export interface AccountsView {
   /** D12: `connections:read`. Without it the page shows no-access text and reads nothing. */
@@ -71,12 +73,16 @@ export function relativeTime(iso: string, now: Date): string {
   return `on ${new Date(at).toISOString().slice(0, 10)}`
 }
 
-/** [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider; it has no sync of its own to show, and its menu holds Disconnect (and, below, Remove) only. */
+/**
+ * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider; it has no sync of its own to show, and its menu holds Disconnect (and, below, Remove) only.
+ * [[CHN211]] D8: the person's own non-active connection of a connector that connects in the browser (`oauth`) also offers Reconnect.
+ */
 function connectorRow(
   c: ConnectionLike & { connector: string },
   address: string | null | undefined,
   own: boolean,
   canWrite: boolean,
+  oauth: ReadonlySet<string>,
 ): AccountRowModel {
   return {
     id: c.id,
@@ -84,7 +90,10 @@ function connectorRow(
     title: address || NO_CONNECTOR_ADDRESS,
     meta: [...(own ? [] : ["Another member's mailbox"]), `Connector ${c.connector}`, `Provider ${c.provider}`],
     status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
-    actions: canWrite ? ['disconnect'] : [],
+    connector: c.connector,
+    actions: canWrite
+      ? [...(own && c.status !== 'active' && oauth.has(c.connector) ? (['reconnect'] as const) : []), 'disconnect']
+      : [],
   }
 }
 
@@ -94,8 +103,9 @@ function row(
   own: boolean,
   canWrite: boolean,
   now: Date,
+  oauth: ReadonlySet<string>,
 ): AccountRowModel {
-  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite)
+  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite, oauth)
   const meta: string[] = []
   if (!own) meta.push("Another member's mailbox")
   // [[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one.
@@ -249,10 +259,13 @@ export function buildAccountsView(input: {
   purges: readonly PurgeLike[]
   addresses: Readonly<Record<string, string | null>>
   now: Date
+  /** [[CHN211]] D8: the ids of the installed connectors that connect in the browser (`schema.get`'s `connect: 'oauth'`). Absent: none. */
+  oauthConnectors?: ReadonlySet<string>
 }): AccountsView {
   const access = input.scopes.includes('connections:read')
   const canWrite = access && input.scopes.includes('connections:write')
   if (!access) return { access, canConnect: false, yours: [], others: [], disconnected: [] }
+  const oauth = input.oauthConnectors ?? new Set<string>()
   const purges = byMailbox(input.purges)
   const yours: AccountRowModel[] = []
   const others: AccountRowModel[] = []
@@ -265,7 +278,7 @@ export function buildAccountsView(input: {
       withPurge(model, state, mayRemove && !!input.addresses[c.id])
     for (const c of mailbox.live) {
       const own = c.owner_id === input.userId
-      ;(own ? yours : others).push(lay(c, row(c, input.addresses[c.id], own, canWrite, input.now)))
+      ;(own ? yours : others).push(lay(c, row(c, input.addresses[c.id], own, canWrite, input.now, oauth)))
     }
     const gone = mailbox.disconnected
     if (gone)

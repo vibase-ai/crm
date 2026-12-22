@@ -208,7 +208,7 @@ export function checkConnectorTarball(o: {
     ran.intersect !== true ||
     ran.disjoint !== false ||
     ran.capabilities !== 'capture,send,bulk_send,delivery_events' ||
-    ran.channels !== 'email,calendar'
+    ran.channels !== 'email,calendar,whatsapp'
   )
     throw new ReleaseRefusal(
       `the installed @vibase/connector did not behave as the contract says: ${JSON.stringify(ran)}`,

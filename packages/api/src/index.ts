@@ -88,8 +88,15 @@ export * from './messaging/pipeline.js'
 export * from './connections/credentials.js'
 export * from './connections/config.js'
 export * from './connections/connector-settings.js'
+export {
+  isConnectorOAuthCallback,
+  parseConnectorOAuthConfig,
+  type ConnectorOAuthConfig,
+  type ConnectorOAuthRuntime,
+} from './connections/connector-oauth.js'
 export * from './connections/gmail-loader.js'
 export * from './connections/settings-endpoint.js'
+export * from './connections/provider-settings-endpoint.js'
 export * from './connections/google.js'
 export * from './connections/google-keys.js'
 export * from './connections/operations.js'

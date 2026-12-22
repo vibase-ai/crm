@@ -106,6 +106,8 @@ describe('CHN1071 group 9: the sandbox in the real bundle', () => {
       expect(schema.body.connectors).toEqual([
         {
           id: 'sandbox',
+          address_kind: 'email',
+          connect: 'direct',
           provider: 'sandbox',
           channels: ['email', 'calendar'],
           capabilities: ['capture', 'send'],

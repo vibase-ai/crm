@@ -129,7 +129,7 @@ describe('the widened channels and kinds ([[CORE135]] D2, D3)', () => {
     expect(await ids('messages?channel=linkedin')).toEqual([message])
     expect(await ids('interactions?channel=phone&kind=call')).toEqual([LOGGED])
     for (const list of ['threads', 'messages', 'interactions']) {
-      const r = await get(`${list}?channel=whatsapp`)
+      const r = await get(`${list}?channel=telegram`)
       expect([r.status, r.body.error?.code], list).toEqual([400, 'validation_error'])
     }
   })

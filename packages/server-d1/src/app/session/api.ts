@@ -9,6 +9,8 @@ import type {
   ErasureRequest,
   FormRecord,
   GmailSaveBody,
+  ProviderSaveBody,
+  ProviderSettingsView,
   GmailSettingsView,
   IdentityMatch,
   Me,
@@ -16,6 +18,7 @@ import type {
 
 /** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
 export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
+export const APP_PROVIDER_SETTINGS_PATH = '/connector-settings'
 
 export interface ApiResult<T> {
   status: number
@@ -32,6 +35,11 @@ export interface ApiResult<T> {
   connections?: number
   /** A `409 preview_changed` answer's `error.preview`: what the erasure would do now ([[CORE880]]). */
   preview?: ErasurePreview
+}
+/** One installed connector as the accounts page needs it. */
+export interface InstalledConnectorInfo {
+  id: string
+  connect: 'direct' | 'oauth'
 }
 export interface Api {
   me(): Promise<ApiResult<Me>>
@@ -56,6 +64,10 @@ export interface Api {
   identityAddress(identityId: string): Promise<ApiResult<string>>
   /** [[UI467]] D3: `connections.authorize` for Google; the body is the consent URL to navigate to. */
   authorizeGmail(): Promise<ApiResult<{ authorize_url: string; expires_at: string }>>
+  /** [[CHN211]] D8: the installed connectors and how each connects (`schema.get`'s `connectors`): the page offers Connect for those whose `connect` is `oauth`. */
+  connectors(): Promise<ApiResult<InstalledConnectorInfo[]>>
+  /** [[CHN211]] D8: `connections.authorize { connector }`; the body is the provider's consent URL to navigate to. */
+  authorizeConnector(connector: string): Promise<ApiResult<{ authorize_url: string; expires_at: string }>>
   /** [[UI468]] D6: `connections.get`. */
   connection(id: string): Promise<ApiResult<ConnectionRecord>>
   /** [[UI468]] D7: `connections.update` (PATCH), the changed fields only; the body is the returned record. */
@@ -68,6 +80,10 @@ export interface Api {
   gmailSettings(): Promise<ApiResult<GmailSettingsView>>
   saveGmailSettings(body: GmailSaveBody): Promise<ApiResult<GmailSettingsView>>
   removeGmailSettings(confirmReconnect: boolean): Promise<ApiResult<GmailSettingsView>>
+  /** [[CHN1125]] D12: the owner's index of the kit providers that declare settings, and the three calls on one of them (the write answers the new view). */
+  providerSettings(): Promise<ApiResult<{ providers: ProviderSettingsView[] }>>
+  saveProviderSettings(provider: string, body: ProviderSaveBody): Promise<ApiResult<ProviderSettingsView>>
+  removeProviderSettings(provider: string): Promise<ApiResult<ProviderSettingsView>>
   /** [[CORE880]] (880.2): the live email identity holding exactly this address (the server normalises it). Never `identities.resolve`, which creates. */
   identitiesByAddress(address: string): Promise<ApiResult<IdentityMatch[]>>
   /** [[CORE880]]: the first 20 contacts whose name holds the text. */
@@ -200,6 +216,20 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       call<{ authorize_url: string; expires_at: string }>('POST', '/meta/v1/connections/authorize', {
         provider: 'google',
       }),
+    async connectors() {
+      const r = await call<{ connectors?: InstalledConnectorInfo[] }>('GET', '/meta/v1/schema')
+      return {
+        ...r,
+        body: Array.isArray(r.body?.connectors)
+          ? r.body.connectors.map((c) => ({
+              id: c.id,
+              connect: c.connect === 'oauth' ? ('oauth' as const) : ('direct' as const),
+            }))
+          : null,
+      }
+    },
+    authorizeConnector: (connector) =>
+      call<{ authorize_url: string; expires_at: string }>('POST', '/meta/v1/connections/authorize', { connector }),
     connection: (id) => call<ConnectionRecord>('GET', `/meta/v1/connections/${encodeURIComponent(id)}`),
     updateConnection: (id, body) =>
       call<ConnectionRecord>('PATCH', `/meta/v1/connections/${encodeURIComponent(id)}`, body),
@@ -227,6 +257,11 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       const r = await call<{ data: ErasureRecord[] }>('GET', '/meta/v1/erasures?sort=created_at&order=desc&limit=50')
       return { ...r, body: r.body ? r.body.data : null }
     },
+    providerSettings: () => call<{ providers: ProviderSettingsView[] }>('GET', APP_PROVIDER_SETTINGS_PATH),
+    saveProviderSettings: (provider, body) =>
+      call<ProviderSettingsView>('PUT', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`, body),
+    removeProviderSettings: (provider) =>
+      call<ProviderSettingsView>('DELETE', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`),
     gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),
     saveGmailSettings: (body) => call<GmailSettingsView>('PUT', APP_GMAIL_SETTINGS_PATH, body),
     removeGmailSettings: (confirmReconnect) =>

@@ -16,6 +16,7 @@ import {
 import type { Api } from '../session/api.js'
 import type { ConnectionPurgeRecord, ConnectionRecord } from '../session/types.js'
 import { ChannelsCard } from './channels-card.js'
+import { ProviderSettings, type ProviderSettingsApi } from './provider-settings.js'
 import { ChannelView } from './channel-view.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
@@ -23,6 +24,7 @@ import { type GmailApi, useGmailSettings } from './gmail-panel.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { PurgeDialog } from './purge-dialog.js'
 import { useConnectGmail } from './use-connect-gmail.js'
+import { useOAuthConnectors } from './use-oauth-connectors.js'
 import { usePurgePolling } from './use-purge-polling.js'
 import {
   type AccountRowModel,
@@ -44,10 +46,13 @@ export type AccountsApi = Pick<
   | 'purgeConnection'
   | 'identityAddress'
   | 'authorizeGmail'
+  | 'authorizeConnector'
+  | 'connectors'
   | 'syncConnection'
 > &
   SettingsApi &
-  GmailApi
+  GmailApi &
+  ProviderSettingsApi
 
 export interface AccountsPageProps {
   api: AccountsApi
@@ -170,6 +175,8 @@ function AccountsList({
 
   // D3: one flow for Connect Gmail and Reconnect.
   const { connect, busy, notice } = useConnectGmail(api, owner, navigate)
+  // [[CHN211]] D8: Connect <connector> for each installed connector that connects in the browser, through the same flow.
+  const oauthConnectors = useOAuthConnectors(api, access && scopes.includes('connections:write'))
 
   // [[UI468]] D9, P5: a sync outcome sits on its row until the list is read again; the guard makes a second click on a busy row a no-op.
   const [notes, setNotes] = useState<Record<string, Extract<RowNote, { kind: 'note' }>>>({})
@@ -224,6 +231,7 @@ function AccountsList({
     purges: loaded?.purges ?? [],
     addresses: loaded?.addresses ?? {},
     now: now(),
+    oauthConnectors: new Set(oauthConnectors),
   })
   usePurgePolling(
     api,
@@ -249,6 +257,13 @@ function AccountsList({
   ) : gmail.load.kind === 'ready' ? (
     <p className="text-sm text-muted-foreground">{SET_UP_ABOVE}</p>
   ) : undefined
+  const connectorButtons = view.canConnect
+    ? oauthConnectors.map((id) => (
+        <Button key={id} variant="secondary" busy={busy} onClick={() => void connect(id)}>
+          {`Connect ${id}`}
+        </Button>
+      ))
+    : []
   const action = (r: AccountRowModel, a: AccountRowModel['actions'][number]): ResourceRowAction => {
     switch (a) {
       case 'settings':
@@ -256,7 +271,7 @@ function AccountsList({
       case 'sync':
         return { label: 'Sync now', onClick: () => void sync(r.id) }
       case 'reconnect':
-        return { label: 'Reconnect', onClick: () => void connect() }
+        return { label: 'Reconnect', onClick: () => void connect(r.connector) }
       case 'disconnect':
         return { label: 'Disconnect', destructive: true, onClick: () => setConfirming({ row: r }) }
       case 'purge':
@@ -311,6 +326,7 @@ function AccountsList({
           {notice ? <Alert variant="error">{notice}</Alert> : null}
           {gone ? <Alert variant="success">{gone}</Alert> : null}
           {owner ? <ChannelsCard api={api} gmail={gmail} /> : null}
+          {owner ? <ProviderSettings api={api} /> : null}
           {load.kind === 'error' ? (
             <div>
               <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
@@ -330,6 +346,7 @@ function AccountsList({
                     {...(connectSlot ? { emptyAction: connectSlot } : {})}
                   />
                   {view.yours.length > 0 && connectSlot ? <div>{connectSlot}</div> : null}
+                  {connectorButtons.length > 0 ? <div className="flex flex-wrap gap-2">{connectorButtons}</div> : null}
                 </div>
               </SettingsSection>
               {view.others.length > 0 ? (

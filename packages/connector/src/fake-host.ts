@@ -67,6 +67,8 @@ const STATUSES: readonly ConnectionStatus[] = ['active', 'reauth_required', 'sus
 
 export interface FakeConnection {
   id: string
+  /** The account the connection is of ([[CHN1124]] D7); the connection's id when not given. */
+  account_id?: string
   capabilities: readonly Capability[]
   /** `active` unless given. */
   status?: ConnectionStatus
@@ -79,7 +81,7 @@ export interface FakeHostOptions {
   settings?: Readonly<Record<string, string>>
   /** The credential of each connection id; a connection with none answers `null`. */
   credentials?: Readonly<Record<string, unknown>>
-  /** The channels of the connector this host stands for ([[CHN1101]]): `captureEvents` refuses `channel_missing` unless `calendar` is among them. Every channel when absent. */
+  /** The channels of the connector this host stands for ([[CHN1101]]): `captureEvents` refuses `channel_missing` unless `calendar` is among them. Every channel when absent for `captureEvents`; a connector with none declared captures email messages, as core's host reads it. */
   channels?: readonly ConnectorChannel[]
   /** The names of the Workflows the connector declares: `host.workflow(name)` answers a binding for these and refuses any other name. */
   workflows?: readonly string[]
@@ -106,6 +108,9 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
   const declared = new Set(options.workflows ?? [])
   const captured = new Map<string, Set<string>>()
   const channels: readonly string[] = options.channels ?? CONNECTOR_CHANNELS
+  // [[CHN213]] D4: the channels a message may take: the connector's, but `calendar`; a connector that declares none carries email, as core's host reads it.
+  const messageChannels: readonly string[] =
+    options.channels === undefined ? ['email'] : options.channels.filter((c) => c !== 'calendar')
   const events = new Map<string, Set<string>>()
   const recorded: FakeHostRecord = {
     captures: [],
@@ -131,6 +136,15 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
       if (!Array.isArray(messages)) throw new ConnectorHostError('invalid_message', 'messages must be a list')
       if (messages.length > CAPTURE_MAX_MESSAGES)
         throw new ConnectorHostError('too_many_messages', `at most ${CAPTURE_MAX_MESSAGES} messages per call`)
+      messages.forEach((m, i) => {
+        const channel =
+          (m as { channel?: unknown }).channel ?? (messageChannels.length === 1 ? messageChannels[0] : undefined)
+        if (typeof channel !== 'string' || !messageChannels.includes(channel))
+          throw new ConnectorHostError(
+            'invalid_message',
+            `message ${i} names no channel this connector carries (channel)`,
+          )
+      })
       recorded.captures.push({ connection_id: connectionId, messages })
       const held = captured.get(connectionId) ?? new Set<string>()
       captured.set(connectionId, held)
@@ -196,7 +210,9 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     async connections(): Promise<readonly HostConnection[]> {
       return [...connections.values()].map((c) => ({
         id: c.id,
+        account_id: c.account_id ?? c.id,
         capabilities: c.capabilities,
+        status: c.status,
         ...(c.address === undefined ? {} : { address: c.address }),
       }))
     },

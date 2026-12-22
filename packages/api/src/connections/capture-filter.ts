@@ -102,9 +102,10 @@ const isGroupAddress = (address: string): boolean => {
 const personal = new Set(PERSONAL_MAIL_DOMAINS)
 const isPersonalDomain = (address: string): boolean => personal.has(domainOf(address))
 
-/** A refusal reason per D10's order, or null. `mailbox` is normalised as participants are (P2). */
-export function captureFilter(settings: CaptureFilterSettings, mailbox: string): ExcludeHook {
-  const ownMailbox = normalizeIdentityValue('email', mailbox)
+/** A refusal reason per D10's order, or null. `mailbox` is normalised as participants are (P2); null for a connection that has none (a phone number). */
+export function captureFilter(settings: CaptureFilterSettings, mailbox: string | null): ExcludeHook {
+  // [[CHN213]] D5: a connection addressed by a phone number has no mailbox: its own side is the number, which the email filters never see.
+  const ownMailbox = mailbox === null ? null : normalizeIdentityValue('email', mailbox)
   const addresses = new Set(settings.blocked_addresses)
   const domains = settings.blocked_domains
   const blocked = (address: string): boolean => {
@@ -125,7 +126,7 @@ export function captureFilter(settings: CaptureFilterSettings, mailbox: string):
   }
   return (facts) => {
     // D6: the own side is the mailbox, plus every `from` of a message the connection sent (a send-as alias). Phone participants are ignored.
-    const own = new Set([ownMailbox])
+    const own = new Set<string>(ownMailbox === null ? [] : [ownMailbox])
     if (facts.sent_by_connection) for (const p of facts.participants) if (p.role === 'from') own.add(p.value)
     const counterparties = facts.participants.filter((p) => p.kind === 'email' && !own.has(p.value))
     if (counterparties.some((p) => blocked(p.value))) return 'blocked'

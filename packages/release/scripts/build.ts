@@ -20,6 +20,7 @@ import {
   assertConnectorLayout,
   assertSandboxLayout,
   assertTallyLayout,
+  assertZernioDmsLayout,
   assertClientLayout,
   assertCommit,
   assertSdkLayout,
@@ -33,6 +34,7 @@ import { buildAutomation } from '../src/automation-build.js'
 import { buildConnector } from '../src/connector-build.js'
 import { buildSandbox } from '../src/sandbox-build.js'
 import { buildTally } from '../src/tally-build.js'
+import { buildZernioDms } from '../src/zernio-dms-build.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
 import {
@@ -44,6 +46,7 @@ import {
   stageConnector,
   stageSandbox,
   stageTally,
+  stageZernioDms,
   stageSdk,
   listSkillNames,
   stageServer,
@@ -70,6 +73,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   connector: string
   sandbox: string
   tally: string
+  zernioDms: string
   template?: string
   sums: string
   version: string
@@ -149,6 +153,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     await buildSandbox({ outDir: sandboxBuild, kitDistDir: join(connectorBuild, 'dist') })
     const tallyBuild = join(work, 'tally-build')
     await buildTally({ outDir: tallyBuild, kitDistDir: join(connectorBuild, 'dist') })
+    const zernioDmsBuild = join(work, 'zernio-dms-build')
+    await buildZernioDms({ outDir: zernioDmsBuild, kitDistDir: join(connectorBuild, 'dist') })
     const clientDir = join(work, 'package-cli')
     const serverDir = join(work, 'package-server-d1')
     mkdirSync(clientDir)
@@ -163,6 +169,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     mkdirSync(sandboxDir)
     const tallyDir = join(work, 'package-tally')
     mkdirSync(tallyDir)
+    const zernioDmsDir = join(work, 'package-zernio-dms')
+    mkdirSync(zernioDmsDir)
     stageClient({ ...common, outDir: clientDir })
     const manifest = stageServer({ ...common, outDir: serverDir })
     stageSdk({
@@ -202,8 +210,16 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       tallyReadme: readFileSync(join(REPO, 'packages', 'connector-tally', 'README.md'), 'utf8'),
       tallyDistDir: join(tallyBuild, 'dist'),
     })
+    stageZernioDms({
+      outDir: zernioDmsDir,
+      version: connectorVersions['zernio-dms'],
+      kitVersion: version,
+      license: common.license,
+      zernioDmsReadme: readFileSync(join(REPO, 'packages', 'connector-zernio-dms', 'README.md'), 'utf8'),
+      zernioDmsDistDir: join(zernioDmsBuild, 'dist'),
+    })
     const databaseIds = envDatabaseIds(sourceConfig)
-    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir])
+    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir])
       assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
     assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
@@ -212,6 +228,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     assertConnectorLayout(connectorDir, version)
     assertSandboxLayout(sandboxDir, connectorVersions.sandbox, version)
     assertTallyLayout(tallyDir, connectorVersions.tally, version)
+    assertZernioDmsLayout(zernioDmsDir, connectorVersions['zernio-dms'], version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(
       `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
@@ -221,6 +238,9 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     )
     console.log(`sandbox: ${listFiles(sandboxDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(`tally: ${listFiles(tallyDir).length} files staged, scanned for forbidden content, layout asserted`)
+    console.log(
+      `zernio-dms: ${listFiles(zernioDmsDir).length} files staged, scanned for forbidden content, layout asserted`,
+    )
     assertCommit(manifest.commit)
     // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
     stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
@@ -234,11 +254,12 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
         connectorDir,
         sandboxDir,
         tallyDir,
+        zernioDmsDir,
         dist: DIST,
         version,
         connectorVersions,
         carry: Object.fromEntries(carry.connectors.map((k) => [k.connector.key, k.carried])) as Record<
-          'sandbox' | 'tally',
+          'sandbox' | 'tally' | 'zernio-dms',
           boolean
         >,
         templateDir: join(DIST, 'template'),
@@ -253,12 +274,25 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { client, server, sdk, automation, connector, sandbox, tally, template, sums, version, commit, carry } =
-    await buildRelease({
-      allowDirty: process.argv.includes('--allow-dirty'),
-    })
+  const {
+    client,
+    server,
+    sdk,
+    automation,
+    connector,
+    sandbox,
+    tally,
+    zernioDms,
+    template,
+    sums,
+    version,
+    commit,
+    carry,
+  } = await buildRelease({
+    allowDirty: process.argv.includes('--allow-dirty'),
+  })
   console.log(
-    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${tally}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${tally}\nbuilt ${zernioDms}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
   )
   const carried = carriedOf(carry)
   console.log(

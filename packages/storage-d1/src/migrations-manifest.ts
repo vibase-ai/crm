@@ -43,4 +43,8 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sha256: stri
     name: '0016_forms_intake.sql',
     sha256: '51b0ea63664a5265f4bf9894ba940b922fb8e4343a305c3b32929b84d4a8b070',
   },
+  {
+    name: '0017_whatsapp_channel.sql',
+    sha256: '4ec8ab9d62a13cf9a63accee0a894b6bb6dba1807c4d504041f9997513740c2b',
+  },
 ]

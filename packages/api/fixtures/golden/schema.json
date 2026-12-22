@@ -3704,7 +3704,7 @@
                     "primary_key": false,
                     "default": "'sent'",
                     "label": "Contact creation",
-                    "description": "Which captured mail gives an address a contact: sent (the default for a new connection) gives one only to the to, cc and bcc recipients of mail this mailbox sent, never to an address that is also the sender of that message; sent_and_received gives every counterparty one; none gives nobody one. An address that gets no contact is still recorded, as an unattached identity, and is promoted when a later capture qualifies it. It applies to mail captured from now on; changing it never removes or detaches a contact.",
+                    "description": "Which captured messages give an address a contact: sent gives one only to the to, cc and bcc recipients of messages this connection sent, never to an address that is also the sender of that message; sent_and_received gives every counterparty one; none gives nobody one. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is still recorded, as an unattached identity, and is promoted when a later capture qualifies it. It applies to messages captured from now on; changing it never removes or detaches a contact.",
                     "values": ["sent_and_received", "sent", "none"],
                     "exposed": true,
                     "references": null
@@ -7463,7 +7463,18 @@
                     "default": null,
                     "label": "Channel",
                     "description": "Where it happened: a row of channels. Capture writes email or form; a logged row names any channel.",
-                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
+                    "values": [
+                      "email",
+                      "form",
+                      "linkedin",
+                      "x",
+                      "github",
+                      "discord",
+                      "phone",
+                      "video",
+                      "in_person",
+                      "whatsapp"
+                    ],
                     "exposed": true,
                     "references": {
                       "table": "channels",
@@ -8342,7 +8353,18 @@
                     "default": null,
                     "label": "Channel",
                     "description": "The channel the message arrived on: a row of channels. Capture writes email or form.",
-                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
+                    "values": [
+                      "email",
+                      "form",
+                      "linkedin",
+                      "x",
+                      "github",
+                      "discord",
+                      "phone",
+                      "video",
+                      "in_person",
+                      "whatsapp"
+                    ],
                     "exposed": true,
                     "references": {
                       "table": "channels",
@@ -9961,7 +9983,18 @@
                     "default": null,
                     "label": "Channel",
                     "description": "Where the conversation happens: a row of channels. Capture writes email or form.",
-                    "values": ["email", "form", "linkedin", "x", "github", "discord", "phone", "video", "in_person"],
+                    "values": [
+                      "email",
+                      "form",
+                      "linkedin",
+                      "x",
+                      "github",
+                      "discord",
+                      "phone",
+                      "video",
+                      "in_person",
+                      "whatsapp"
+                    ],
                     "exposed": true,
                     "references": {
                       "table": "channels",

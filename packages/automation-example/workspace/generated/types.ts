@@ -871,8 +871,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send plain-text email
-         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * Send plain-text email, or reply on a direct-message thread
+         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
         delete?: never;
@@ -4667,7 +4667,7 @@ export interface components {
             /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
             exclude_personal_domains: boolean;
             /**
-             * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+             * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
              * @enum {string}
              */
             contact_creation: "sent_and_received" | "sent" | "none";
@@ -4912,7 +4912,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
             subject: string | null;
             /** Format: uuid */
             created_by: string;
@@ -4924,7 +4924,7 @@ export interface components {
             /** Format: uuid */
             thread_id: string;
             /** @enum {string} */
-            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
             /** @enum {string} */
             kind: "message" | "reaction";
             external_id: string;
@@ -4961,7 +4961,7 @@ export interface components {
             /** @enum {string} */
             kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
             /** @enum {string} */
-            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
             /** @enum {string} */
             direction: "inbound" | "outbound";
             occurred_at: string;
@@ -7795,7 +7795,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                             subject: string | null;
                             /** Format: uuid */
                             created_by: string;
@@ -7831,7 +7831,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                         subject: string | null;
                         /** Format: uuid */
                         created_by: string;
@@ -7908,7 +7908,7 @@ export interface operations {
                             /** Format: uuid */
                             thread_id: string;
                             /** @enum {string} */
-                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                             /** @enum {string} */
                             kind: "message" | "reaction";
                             external_id: string;
@@ -7969,7 +7969,7 @@ export interface operations {
                         /** Format: uuid */
                         thread_id: string;
                         /** @enum {string} */
-                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                         /** @enum {string} */
                         kind: "message" | "reaction";
                         external_id: string;
@@ -8062,7 +8062,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                             /** @enum {string} */
-                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                            channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                             /** @enum {string} */
                             direction: "inbound" | "outbound";
                             occurred_at: string;
@@ -8112,7 +8112,7 @@ export interface operations {
                      * @description Where it happened.
                      * @enum {string}
                      */
-                    channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                    channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                     /**
                      * @description outbound: we initiated it; inbound: they did.
                      * @enum {string}
@@ -8150,7 +8150,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
-                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                         /** @enum {string} */
                         direction: "inbound" | "outbound";
                         occurred_at: string;
@@ -8203,7 +8203,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
-                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                         /** @enum {string} */
                         direction: "inbound" | "outbound";
                         occurred_at: string;
@@ -8285,7 +8285,7 @@ export interface operations {
                      * @description Where it happened.
                      * @enum {string}
                      */
-                    channel?: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                    channel?: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                     /**
                      * @description outbound: we initiated it; inbound: they did.
                      * @enum {string}
@@ -8321,7 +8321,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "message" | "reaction" | "meeting" | "call" | "dm" | "follow" | "connection_request" | "connection_accepted" | "comment" | "form_submission";
                         /** @enum {string} */
-                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person";
+                        channel: "email" | "form" | "linkedin" | "x" | "github" | "discord" | "phone" | "video" | "in_person" | "whatsapp";
                         /** @enum {string} */
                         direction: "inbound" | "outbound";
                         occurred_at: string;
@@ -10196,7 +10196,7 @@ export interface paths {
         put?: never;
         /**
          * Connect an address to an installed connector
-         * @description Human only. Names an installed connector and an address; Vibase asks the connector to connect it and records the connection, its own address (an own email identity), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.
+         * @description Human only. Names an installed connector and an address (an email address, or a phone number for a messaging connector: schema.get lists each connector's address_kind); Vibase asks the connector to connect it and records the connection, its own address (an own identity of that kind), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed (checked before the address); 400 validation_error for an address that is not valid for the connector's kind; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.
          */
         post: operations["connections.create"];
         delete?: never;
@@ -10496,8 +10496,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start connecting a Google account: returns the Google consent URL to open in a browser
-         * @description Human only: a person connects their own mailbox, because someone has to be at Google's consent screen. The URL is valid for ten minutes. When the person has consented, Google sends the browser back to Vibase, which records the connection, its encrypted credential and the mailbox addresses as own identities; nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no Google OAuth client.
+         * Start connecting an account: returns the provider's consent URL to open in a browser
+         * @description Human only: a person connects their own account, because someone has to be at the provider's consent screen. Body { provider: 'google' } connects a Gmail mailbox; body { connector, capabilities? } connects an installed connector whose connect is oauth in schema.get (capabilities default to all it offers). The URL is valid for ten minutes. When the person has consented, the provider sends the browser back to Vibase, which records the connection, its encrypted credential and the address as an own identity (a person who connects the same account again reconnects it: the credential is replaced and the connection becomes active); nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no OAuth client (Google) or no OAUTH_STATE_SECRET and CREDENTIALS_KEY (a connector); for a connector also 404 connector_not_installed, 422 authorize_unsupported for a connector that connects with connections.create, 422 capability_not_offered, 422 with the connector's own code when it refuses (for example settings_missing), and 502 connector_failed when it gives no valid answer. 403 user_required for an agent.
          */
         post: operations["connections.authorize"];
         delete?: never;
@@ -11542,7 +11542,7 @@ export interface operations {
                             /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
                             exclude_personal_domains: boolean;
                             /**
-                             * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                             * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
                              * @enum {string}
                              */
                             contact_creation: "sent_and_received" | "sent" | "none";
@@ -11645,7 +11645,7 @@ export interface operations {
                         /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
                         exclude_personal_domains: boolean;
                         /**
-                         * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                         * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
@@ -11736,7 +11736,7 @@ export interface operations {
                         /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
                         exclude_personal_domains: boolean;
                         /**
-                         * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                         * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
@@ -11813,7 +11813,7 @@ export interface operations {
                     /** @description Leave mail from personal-mail domains out of capture. */
                     exclude_personal_domains?: boolean;
                     /**
-                     * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                     * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
                      * @enum {string}
                      */
                     contact_creation?: "sent_and_received" | "sent" | "none";
@@ -11876,7 +11876,7 @@ export interface operations {
                         /** @description Whether mail from personal-mail domains is left out of capture; true by default for a new connection. */
                         exclude_personal_domains: boolean;
                         /**
-                         * @description Which captured mail gives an address a contact: sent (the default for a new connection) only the recipients of mail this mailbox sent, sent_and_received every counterparty, none nobody. An address that gets no contact is recorded unattached. Applies to mail captured from now on.
+                         * @description Which captured messages give an address a contact: sent only the recipients of messages this connection sent, sent_and_received every counterparty, none nobody. The default for a new connection is set by its connector: sent unless the connector declares another (a messaging connector may start at none). An address that gets no contact is recorded unattached. Applies to messages captured from now on.
                          * @enum {string}
                          */
                         contact_creation: "sent_and_received" | "sent" | "none";
@@ -13388,8 +13388,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    provider: "google";
+                    /**
+                     * @description Connects a Gmail mailbox: `google`. Give this or `connector`, not both.
+                     * @enum {string}
+                     */
+                    provider?: "google";
+                    /** @description An installed connector that connects through the browser, as `schema.get` lists it under connectors (its `connect` is `oauth`). Give this or `provider`, not both. */
+                    connector?: string;
+                    /** @description With `connector`: what the connection should do, a non-empty subset of what the connector offers. Default: everything it offers. */
+                    capabilities?: ("capture" | "send" | "bulk_send" | "delivery_events")[];
                 };
             };
         };
@@ -13401,7 +13408,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Open this URL in a browser: Google's consent screen. Vibase records the connection when Google sends the person back. */
+                        /** @description Open this URL in a browser: the provider's consent screen. Vibase records the connection when the provider sends the person back. */
                         authorize_url: string;
                         /** @description When the link stops working (ten minutes). */
                         expires_at: string;
@@ -14880,8 +14887,18 @@ export interface operations {
                             id: string;
                             /** @description The connector's provider id: the `provider` of its connections. */
                             provider: string;
-                            /** @description The channels the connector carries (email, calendar). */
+                            /** @description The channels the connector carries (email, calendar, whatsapp). */
                             channels: string[];
+                            /**
+                             * @description What an address of the connector is: an email address, or a phone number in E.164 (`connections.create` takes it as `address`, and the connection's own identity is of this kind).
+                             * @enum {string}
+                             */
+                            address_kind: "email" | "phone";
+                            /**
+                             * @description How a connection of the connector is made: `direct` through `connections.create` with an address, `oauth` through `connections.authorize { connector }`, which returns the provider's consent URL for a person to open (`connections.create` answers 422 authorize_required).
+                             * @enum {string}
+                             */
+                            connect: "direct" | "oauth";
                             /** @description What the connector offers; a connection holds the subset chosen at connect. */
                             capabilities: string[];
                             /** @description The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider. */

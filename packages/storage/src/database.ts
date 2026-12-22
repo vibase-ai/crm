@@ -38,7 +38,17 @@ export type IntegerColumn = ColumnType<number, number, number>
 export type NullableIntegerColumn = ColumnType<number | null, number | null, number | null>
 
 /** The channels of threads, messages and interactions, one per row of `channels`; `@vibase/api`'s `CHANNELS` is the list in code. */
-export type ChannelColumn = 'email' | 'form' | 'linkedin' | 'x' | 'github' | 'discord' | 'phone' | 'video' | 'in_person'
+export type ChannelColumn =
+  | 'email'
+  | 'form'
+  | 'linkedin'
+  | 'x'
+  | 'github'
+  | 'discord'
+  | 'phone'
+  | 'video'
+  | 'in_person'
+  | 'whatsapp'
 /** One per row of `interaction_kinds`; `@vibase/api`'s `INTERACTION_KINDS` is the list in code. */
 export type InteractionKindColumn =
   | 'message'

@@ -232,4 +232,30 @@ export function tallySources(): {
     tallyDistDir: dist,
   }
 }
+/** [[CHN213]]: a small valid built Zernio DM connector, plus the README and licence text `stageZernioDms` takes. */
+export function zernioDmsSources(): {
+  root: string
+  version: string
+  kitVersion: string
+  license: string
+  zernioDmsReadme: string
+  zernioDmsDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'chn213-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(
+    join(dist, 'index.js'),
+    "import { defineConnector, defineProvider } from '@vibase/connector'\nexport default defineConnector({ id: 'zernio-dms', provider: defineProvider({ id: 'zernio' }), channels: ['whatsapp'], capabilities: ['capture'], connect: async () => undefined })\n",
+  )
+  writeFileSync(join(dist, 'index.d.ts'), 'declare const zernio: object\nexport default zernio\n')
+  return {
+    root,
+    version: '0.1.0',
+    kitVersion: '0.12.0',
+    license: 'LICENSE text\n',
+    zernioDmsReadme: '# @vibase/connector-zernio-dms\n\nnpm install @vibase/connector-zernio-dms\n',
+    zernioDmsDistDir: dist,
+  }
+}
 export type { ManifestInput }

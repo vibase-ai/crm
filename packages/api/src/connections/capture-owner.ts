@@ -4,9 +4,9 @@
 import { sql, type Expression, type SqlBool } from 'kysely'
 import { defineOperation, readMaybe, unit, type PreparedOperation, type QueryContext } from '@vibase/storage'
 
-/** The live own `email` identity of an address, as a scalar: NULL while the address has none yet. */
-export const identityOfAddress = (address: string): Expression<string> =>
-  sql<string>`(select "identities"."id" from "identities" where "identities"."kind" = 'email' and "identities"."value" = ${address} and "identities"."deleted_at" is null)`
+/** The live own identity of an address (an `email`, or a `phone` number for a DM connector: [[CHN213]] D5), as a scalar: NULL while the address has none yet. */
+export const identityOfAddress = (address: string, kind: 'email' | 'phone' = 'email'): Expression<string> =>
+  sql<string>`(select "identities"."id" from "identities" where "identities"."kind" = ${kind} and "identities"."value" = ${address} and "identities"."deleted_at" is null)`
 
 const capturesPredicate = (only: 'any' | 'connector'): Expression<SqlBool> =>
   only === 'any'
@@ -14,17 +14,31 @@ const capturesPredicate = (only: 'any' | 'connector'): Expression<SqlBool> =>
     : sql<SqlBool>`("connections"."connector" is not null and exists (select 1 from json_each("connections"."capabilities") where value = 'capture'))`
 
 /** The live connections on an address that capture: any kind (a connector connecting with capture) or a connector's only (Google's callback). */
-export const captureOwners = (qc: QueryContext, address: string, only: 'any' | 'connector') =>
-  qc.db
+export const captureOwners = (
+  qc: QueryContext,
+  address: string,
+  only: 'any' | 'connector',
+  kind: 'email' | 'phone' = 'email',
+  /** [[CHN211]] D7: a connection that does not count, the one being reconnected: it captures its own address already. */
+  exceptId?: string,
+) => {
+  const owners = qc.db
     .selectFrom('connections')
     .select(['connections.id', 'connections.provider', 'connections.connector'])
     .where('connections.deleted_at', 'is', null)
-    .where(sql<SqlBool>`"connections"."identity_id" = ${identityOfAddress(address)}`)
+    .where(sql<SqlBool>`"connections"."identity_id" = ${identityOfAddress(address, kind)}`)
     .where(capturesPredicate(only))
+  return exceptId === undefined ? owners : owners.where('connections.id', '<>', exceptId)
+}
 
 /** The commit-time form of the guard: true when nothing live on the address captures. Invariant 3: a `NOT EXISTS` in the unit, never a caught unique violation. */
-export const noCaptureOwner = (qc: QueryContext, address: string, only: 'any' | 'connector'): Expression<SqlBool> =>
-  sql<SqlBool>`not exists ${captureOwners(qc, address, only)}`
+export const noCaptureOwner = (
+  qc: QueryContext,
+  address: string,
+  only: 'any' | 'connector',
+  kind: 'email' | 'phone' = 'email',
+  exceptId?: string,
+): Expression<SqlBool> => sql<SqlBool>`not exists ${captureOwners(qc, address, only, kind, exceptId)}`
 
 export interface CaptureOwner {
   id: string
@@ -32,12 +46,22 @@ export interface CaptureOwner {
   connector: string | null
 }
 
-/** What the callback asks before it seals a credential: the connector connection that already captures this mailbox, or null. */
-export function connectorCaptureOwnerOperation(address: string): PreparedOperation<CaptureOwner | null> {
+/**
+ * What the callback asks before it seals a credential: the connection that already captures this mailbox, or null. Google's callback asks for a connector's connection only (`'connector'`); the connector callback for any
+ * ([[CHN211]] D6: `'any'`, the live connection being reconnected excepted).
+ */
+export function connectorCaptureOwnerOperation(
+  address: string,
+  options: { only?: 'any' | 'connector'; kind?: 'email' | 'phone'; exceptId?: string } = {},
+): PreparedOperation<CaptureOwner | null> {
   return defineOperation<CaptureOwner | null>({
     name: 'connections.connect_capture_owner',
     mutates: false,
-    reads: (qc) => ({ owner: readMaybe(captureOwners(qc, address, 'connector').limit(1)) }),
+    reads: (qc) => ({
+      owner: readMaybe(
+        captureOwners(qc, address, options.only ?? 'connector', options.kind ?? 'email', options.exceptId).limit(1),
+      ),
+    }),
     build: (found) =>
       unit({
         steps: [],

@@ -1,5 +1,6 @@
 import { connectionOperations, withDeleteCleanup, type ConnectionsRuntime } from './connections/operations.js'
 import { purgeRequestOperation } from './connections/purge-request.js'
+import type { ConnectorOAuthRuntime } from './connections/connector-oauth.js'
 import type { CredentialStore } from './connections/credential-store.js'
 import type { InstalledConnector } from './connections/installed.js'
 import { contentOperations } from './messaging/content-operations.js'
@@ -69,7 +70,8 @@ export function createVibaseRegistry(
       connector: InstalledConnector,
     ) => ConnectorHostApi /** Operations registered before the queue's, so `action_requests.create` lists the proposable ones (Node tests and compositions that add an enqueued operation; the Worker passes none). */
     /** [[CORE762]] P1: the credential store `connections.delete` empties once its unit has committed, whether Gmail is configured or not. Absent or null: this composition has no control store and the delete does nothing about credentials. */
-    credentials?: CredentialStore | null
+    credentials?: CredentialStore | null /** [[CHN211]] D4: the instance values a connector's OAuth connect needs (`connections.authorize { connector }`). Absent: the operation answers `501 provider_not_configured` for a connector. */
+    connectorOAuth?: ConnectorOAuthRuntime
     operations?: (
       registry: Registry,
     ) => void /** [[API7]] D12, D13: the webhook configuration (the credentials key, the insecure-URL switch). Absent: unconfigured; the operations are registered all the same. */
@@ -104,7 +106,13 @@ export function createVibaseRegistry(
   )
   // [[CHN1071]] D22: outside the credential cleanup, so the connector is told after the cleanup's own `after` has run.
   registry.decorate('connections.delete', (op) => withDisconnected(op, options.connectors ?? [], options.connectorHost))
-  for (const op of connectionOperations(options.connections ?? null, options.connectors ?? [])) registry.register(op)
+  for (const op of connectionOperations(
+    options.connections ?? null,
+    options.connectors ?? [],
+    options.connectorHost,
+    options.connectorOAuth,
+  ))
+    registry.register(op)
   // [[CHN857]] D20: the purge request disconnects by the registry's own `connections.delete`, its cleanup stage included.
   registry.register(purgeRequestOperation(() => registry.get('connections.delete') as TenantOperation))
   for (const op of dealOperations(b)) registry.register(op)

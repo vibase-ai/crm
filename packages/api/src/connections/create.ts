@@ -2,31 +2,15 @@
 // and parses its answer at runtime, then runs ONE unit as the person: the own `email` identity for the address, the connection (its connector and capabilities), the provider's
 // row in `connection_providers` and `connection.created`. The unit's guards are commit-time assertions (`NOT EXISTS`, invariant 3), so a writer between the plan and the commit
 // aborts it as drift and the second plan reads the winner and refuses with its code.
-import { sql, type SqlBool } from 'kysely'
 import { z } from 'zod'
-import {
-  Found,
-  UnitDriftError,
-  assertStep,
-  codecs,
-  defineOperation,
-  readMaybe,
-  step,
-  unit,
-  type EventReceipt,
-  type Step,
-} from '@vibase/storage'
-import { eventStatement } from '../outbox.js'
-import { ensureOwnProgram } from '../identity/resolve.js'
+import type { ConnectorHostApi } from '../connectors/host.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import { connections, type ConnectionRecord } from '../resources/connections.js'
-import { afterOf, receipt, resultStep, toRecord } from '../storage/crud.js'
 import { CONNECTOR_CAPABILITIES } from '../vocabularies.js'
-import { captureOwners, identityOfAddress, noCaptureOwner } from './capture-owner.js'
-import { unfinishedPurge } from './connect.js'
-import type { InstalledConnector } from './installed.js'
+import { connectorUnit } from './connector-unit.js'
+import { addressKindOf, type InstalledConnector } from './installed.js'
 
 const body = z.strictObject({
   connector: z
@@ -66,10 +50,15 @@ async function connectAnswer(
   installed: InstalledConnector,
   address: string,
   requested: readonly string[],
+  host: ConnectorHostApi | undefined,
 ): Promise<Connected> {
   let raw: unknown
   try {
-    raw = await (installed.connect as (input: unknown) => unknown)({ address, capabilities: [...requested] })
+    // [[CHN1124]] D7: the host bound to this connector, as `send` gets it.
+    raw = await (installed.connect as (input: unknown, host?: unknown) => unknown)(
+      { address, capabilities: [...requested] },
+      host,
+    )
   } catch (err) {
     // The class only: a connector's message may carry a provider's text or a secret.
     console.error(`[connector] ${installed.id}: connect failed (${err instanceof Error ? err.name : 'error'})`)
@@ -103,21 +92,27 @@ async function connectAnswer(
   return { account_id, capabilities: [...new Set(capabilities as string[])] }
 }
 
-const EXISTING = 'connect:existing'
-const PURGE = 'connect:purge'
-const OWNER = 'connect:owner'
-const sub = (key: string): string => `connect:a:${key}`
-const bare = (s: Step): Step => ({ query: s.query, ...(s.expect ? { expect: s.expect } : {}) })
-const eventExists = (id: string) => sql<SqlBool>`exists (select 1 from "events" where "events"."id" = ${id})`
+/** [[CHN1124]] D8: a committed connection the connector is still to be told about, carried from the unit's decode to the `after` stage. */
+const TOLD = Symbol('connected connection to tell')
+interface Told {
+  readonly [TOLD]: true
+  inner: ConnectionRecord
+  connector: InstalledConnector
+  connected: { id: string; account_id: string; address: string; capabilities: string[] }
+}
+const isTold = (v: unknown): v is Told => typeof v === 'object' && v !== null && TOLD in v
 
-export function connectionCreateOperation(connectors: readonly InstalledConnector[]): TenantOperation {
+export function connectionCreateOperation(
+  connectors: readonly InstalledConnector[],
+  hostFor?: (connector: InstalledConnector) => ConnectorHostApi,
+): TenantOperation {
   return {
     kind: 'tenant',
     surface: 'meta',
     name: 'connections.create',
     summary: 'Connect an address to an installed connector',
     description:
-      "Human only. Names an installed connector and an address; Vibase asks the connector to connect it and records the connection, its own address (an own email identity), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.",
+      "Human only. Names an installed connector and an address (an email address, or a phone number for a messaging connector: schema.get lists each connector's address_kind); Vibase asks the connector to connect it and records the connection, its own address (an own identity of that kind), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed (checked before the address); 400 validation_error for an address that is not valid for the connector's kind; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.",
     tags: ['connections'],
     method: 'post',
     path: '/connections',
@@ -129,20 +124,48 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
     replanOnDrift: true,
     request: { body },
     response: { status: 201, schema: connections.record },
+    // [[CHN1124]] D8: the connector is told once the unit has committed, and before the 201 (as `disconnected` is in `connections.delete`); a throw is logged by its class and never undoes the connection.
+    after: async (value) => {
+      if (!isTold(value)) return value
+      try {
+        await (value.connector.connected as (c: unknown, h?: unknown) => unknown)(
+          value.connected,
+          hostFor?.(value.connector),
+        )
+      } catch (err) {
+        console.error(
+          `[connector] ${value.connector.id}: connected failed (${err instanceof Error ? err.name : 'error'})`,
+        )
+      }
+      return value.inner
+    },
     prepare: async (env, input) => {
-      // Refusal order: the scope and `d1Only` first (before `prepare`); then who (before the connector is called), the address, the connector, its capabilities, then its answer.
+      // Refusal order: the scope and `d1Only` first (before `prepare`); then who (before the connector is called), the connector, the address, its capabilities, then its answer.
       if (env.actor.kind !== 'user')
         throw new ApiError(403, 'user_required', 'connecting an account needs a signed-in person')
       const asked = input.body as z.infer<typeof body>
-      let address: string
-      try {
-        address = normalizeIdentityValue('email', asked.address)
-      } catch {
-        throw new ApiError(400, 'validation_error', 'address is not a valid email address')
-      }
+      // [[CHN213]] D5 (213.24): the connector first, because the kind of address is the connector's; an unknown connector answers 404 whatever the address.
       const installed = connectors.find((c) => c.id === asked.connector)
       if (!installed)
         throw new ApiError(404, 'connector_not_installed', `no connector "${asked.connector}" is installed`)
+      // [[CHN211]] D4: a connector that connects through the browser is connected with `connections.authorize`, whatever the address.
+      if (typeof installed.authorize === 'function')
+        throw new ApiError(
+          422,
+          'authorize_required',
+          `connector "${installed.id}" connects through the person's browser: use connections.authorize with this connector`,
+        )
+      const kind = addressKindOf(installed)
+      let address: string
+      try {
+        address = normalizeIdentityValue(kind, asked.address)
+      } catch {
+        throw new ApiError(
+          400,
+          'validation_error',
+          `address is not a valid ${kind === 'phone' ? 'phone number' : 'email address'}`,
+        )
+      }
       // [[API1093]] D33: a connector that only contributes inbound presets has no connection to make.
       if (typeof installed.connect !== 'function' || installed.capabilities === undefined)
         throw new ApiError(
@@ -159,137 +182,36 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
           'capability_not_offered',
           `connector "${installed.id}" does not offer ${missing.join(', ')} (it offers ${offered.join(', ')})`,
         )
-      const answer = await connectAnswer(installed, address, requested)
+      const answer = await connectAnswer(installed, address, requested, hostFor?.(installed))
 
-      const actor = env.actor.id
-      const at = codecs.timestamp.write(env.now)
-      const provider = installed.provider.id
-      const capture = answer.capabilities.includes('capture')
       const connectionId = env.newId()
-      const eventId = env.newId()
-      const ownProgram = ensureOwnProgram(env, { kind: 'email', value: address })
-      return defineOperation<ConnectionRecord>({
-        name: 'connections.create',
-        mutates: true,
-        reads: (qc) => ({
-          [EXISTING]: readMaybe(
-            qc.db
-              .selectFrom('connections')
-              .select('connections.id')
-              .where('connections.provider', '=', provider)
-              .where('connections.account_id', '=', answer.account_id)
-              .where('connections.deleted_at', 'is', null),
-          ),
-          [PURGE]: readMaybe(unfinishedPurge(qc, answer.account_id, provider).limit(1)),
-          ...(capture ? { [OWNER]: readMaybe(captureOwners(qc, address, 'any').limit(1)) } : {}),
-          ...Object.fromEntries(Object.entries(ownProgram.reads(qc)).map(([k, v]) => [sub(k), v])),
-        }),
-        build: (found, qc) => {
-          const existing = found.maybe(EXISTING)
-          if (existing)
-            throw new ApiError(
-              409,
-              'already_connected',
-              `this account is already connected (connection ${String(existing.id)})`,
-            )
-          if (found.maybe(PURGE))
-            throw new ApiError(
-              409,
-              'purge_in_progress',
-              'a purge of this account is not finished; connect it again once it has',
-            )
-          const owner = capture ? found.maybe(OWNER) : null
-          if (owner) {
-            const by =
-              owner.connector === null
-                ? 'a google connection'
-                : `a ${String(owner.provider)} connection (connector ${String(owner.connector)})`
-            throw new ApiError(
-              409,
-              'capture_owned',
-              `${address} is already captured by ${by} (${String(owner.id)}); connect again without capture, or disconnect it first`,
-            )
-          }
-          const events: EventReceipt[] = []
-          const steps: Step[] = [
-            // Asserted at commit: a purge queued, or the account connected, since the plan aborts the whole unit as drift.
-            assertStep(qc, sql<SqlBool>`not exists ${unfinishedPurge(qc, answer.account_id, provider)}`),
-          ]
-          // 1. The own identity: the program's statements and its event; its result select is not ours.
-          const built = ownProgram.build(
-            Found.ofRows(Object.fromEntries(Object.keys(ownProgram.reads(qc)).map((k) => [k, found.all(sub(k))]))),
-            qc,
-          )
-          steps.push(...built.steps.filter((s) => s.label !== 'result').map(bare))
-          for (const e of built.events) {
-            events.push(e)
-            // A stale plan (the identity changed since the read) skips its event: abort as drift rather than connect without it.
-            steps.push(assertStep(qc, eventExists(e.id)))
-          }
-          steps.push(
-            assertStep(
-              qc,
-              sql<SqlBool>`not exists (select 1 from "connections" where "connections"."provider" = ${provider} and "connections"."account_id" = ${answer.account_id} and "connections"."deleted_at" is null)`,
-            ),
-          )
-          if (capture) steps.push(assertStep(qc, noCaptureOwner(qc, address, 'any')))
-          // 2. The provider's row (the one runtime writer of a reference table, D11) and the connection; neither provider row nor identity emits an event of its own.
-          steps.push(
-            bare(
-              step(
-                qc.db
-                  .insertInto('connection_providers')
-                  .values({ provider })
-                  .onConflict((oc) => oc.column('provider').doNothing()),
-              ),
-            ),
-            step(
-              qc.db.insertInto('connections').values({
-                id: connectionId,
-                created_at: at,
-                updated_at: at,
-                created_by: actor,
-                provider,
-                connector: installed.id,
-                capabilities: answer.capabilities,
-                account_id: answer.account_id,
-                identity_id: identityOfAddress(address) as never,
-                owner_id: actor,
-                status: 'active',
-                granted_scopes: [],
-                connected_at: at,
-                exclude_group_addresses: true,
-                exclude_personal_domains: true,
-                contact_creation: 'sent',
-              }),
-              'first-mutation',
-            ),
-            step(
-              eventStatement(qc, {
-                id: eventId,
-                at,
-                actorId: actor,
-                type: 'connection.created',
-                resourceType: 'connection',
-                resourceId: connectionId,
-                before: null,
-                after: afterOf(connections),
-              }),
-              'first-event',
-            ),
-            resultStep(connections, qc, env, connectionId, eventId),
-          )
-          events.push(receipt(connections, eventId, 'created', connectionId))
-          return unit({
-            steps,
-            events,
-            decode: (rows) => {
-              if (rows.length === 0) throw new UnitDriftError('connections.create')
-              return toRecord(connections, rows[0]!)
-            },
-          })
+      return connectorUnit(
+        env,
+        {
+          installed,
+          kind,
+          address,
+          account_id: answer.account_id,
+          capabilities: answer.capabilities,
+          connection_id: connectionId,
+          mode: 'create',
         },
-      })
+        ({ record }) => {
+          if (typeof installed.connected !== 'function') return record
+          // The unit's value is the record, or the record with what `after` tells the connector: `after` returns the record either way.
+          return {
+            [TOLD]: true,
+            inner: record,
+            connector: installed,
+            connected: {
+              id: connectionId,
+              account_id: answer.account_id,
+              address,
+              capabilities: answer.capabilities,
+            },
+          } satisfies Told as unknown as ConnectionRecord
+        },
+      )
     },
   }
 }

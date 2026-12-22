@@ -17,7 +17,7 @@ import {
   type StorageBinding,
   type StorageIdentity,
 } from '@vibase/storage'
-import type { ChannelMessage, ChannelPort, ConnectionRef } from '../channels/port.js'
+import type { ChannelMessage, ChannelName, ChannelPort, ConnectionRef } from '../channels/port.js'
 import { operationOf, type Program } from '../identity/program.js'
 import type { ObjectStore } from '../objects/store.js'
 import { stringifyMarkdown } from '../channels/markdown.js'
@@ -237,7 +237,7 @@ export async function captureMessages(
           makeEnv(),
           {
             source: { kind: 'connection', id: conn.id },
-            channel: 'email',
+            channel: port.channel,
             messages: [],
           },
           ctx.builtIns?.contacts,
@@ -271,7 +271,7 @@ export async function captureMessages(
     }
     const reaction = facts.kind === 'reaction'
     const base: CaptureMessage = {
-      channel: facts.channel,
+      channel: port.channel, // [[CHN213]] D4 (#142): the port's channel, not the message's own fact
       kind: facts.kind,
       external_id: facts.external_id,
       in_reply_to: facts.in_reply_to,
@@ -313,6 +313,7 @@ export async function captureMessages(
   const { known, mark: batchMark } = await existingFingerprints(
     ctx,
     identity,
+    port.channel,
     [...new Set(entries.flatMap((e) => [e.base.external_id, ...(e.fallback === null ? [] : [e.fallback])]))],
     cap,
   )
@@ -376,6 +377,7 @@ export async function captureMessages(
         const fresh = await existingFingerprints(
           ctx,
           identity,
+          port.channel,
           [...new Set(chunk.flatMap((e) => [e.base.external_id, ...(e.fallback === null ? [] : [e.fallback])]))],
           cap,
         )
@@ -445,7 +447,7 @@ export async function captureMessages(
     const { out, messages } = await record(chunk, (env, messages, purgeMark) => {
       const input: CaptureInput = {
         source: { kind: 'connection', id: conn.id },
-        channel: 'email',
+        channel: port.channel,
         messages,
         purge_mark: purgeMark,
         ...(opts.contactCreation ? { contact_creation: opts.contactCreation } : {}),
@@ -532,6 +534,7 @@ async function writesPending(
 async function existingFingerprints(
   ctx: PipelineContext,
   identity: StorageIdentity,
+  channel: ChannelName,
   externalIds: readonly string[],
   cap: number,
 ): Promise<{ known: Map<string, string | null>; mark: number; pending: Set<string> }> {
@@ -540,7 +543,7 @@ async function existingFingerprints(
   let mark: number | null = null
   for (let at = 0; at < externalIds.length; at += cap) {
     const ids = externalIds.slice(at, at + cap)
-    const prefixes = await Promise.all(ids.map((id) => messageContentPrefix(ctx.organizationId, 'email', id)))
+    const prefixes = await Promise.all(ids.map((id) => messageContentPrefix(ctx.organizationId, channel, id)))
     const op = defineOperation<{
       existing: Array<readonly [string, string | null]>
       mark: number
@@ -552,7 +555,7 @@ async function existingFingerprints(
         boundIds(qc, ids)
         const existing = readSet(
           sql`select "messages"."external_id" as "external_id", "messages"."content_sha256" as "content_sha256" from "messages"
-            where "messages"."channel" = ${sql.lit('email')} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
+            where "messages"."channel" = ${sql.lit(channel)} and ${memberOf(qc, 'messages', 'external_id', ids)}`.compile(
             qc.db,
           ),
         )

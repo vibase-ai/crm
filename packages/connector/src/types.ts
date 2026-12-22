@@ -9,8 +9,16 @@ export const CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] 
 export type Capability = (typeof CAPABILITIES)[number]
 
 /** Core's channel names a connector may carry (`calendar` is a connector channel, not a message channel: [[CHN1101]] D3). `@vibase/api` exports the same list (`CONNECTOR_CHANNELS`); a type-level test there holds the two equal (1066.37). */
-export const CONNECTOR_CHANNELS = ['email', 'calendar'] as const
+export const CONNECTOR_CHANNELS = ['email', 'calendar', 'whatsapp'] as const
 export type ConnectorChannel = (typeof CONNECTOR_CHANNELS)[number]
+/** The channels a captured message may name: every connector channel but `calendar` ([[CHN213]] D4). */
+export type MessageChannel = Exclude<ConnectorChannel, 'calendar'>
+/** What a connector's connections are addressed by ([[CHN213]] D5): a mailbox's email address or a phone number. The connection's own identity is of this kind. */
+export const ADDRESS_KINDS = ['email', 'phone'] as const
+export type AddressKind = (typeof ADDRESS_KINDS)[number]
+/** Which addresses of captured messages may get a contact ([[CHN213]] D6): the values of a connection's `contact_creation`. */
+export const CONTACT_CREATIONS = ['none', 'sent', 'sent_and_received'] as const
+export type ContactCreation = (typeof CONTACT_CREATIONS)[number]
 
 /** A provider event as the provider's `ingress` turns a request into one: plain data. */
 export interface ProviderEvent {
@@ -79,6 +87,11 @@ export interface CapturedAttachment {
  * original as bytes with its `ext` and `content_type`. Plain data: core stores the body, the original and the attachments in R2 through the pipeline.
  */
 export interface CapturedMessage {
+  /**
+   * The channel the message belongs to ([[CHN213]] D4): optional when the connector carries one message channel (it is that channel), required when it carries more. A channel the connector does not carry, and `calendar`, is
+   * refused `invalid_message`.
+   */
+  channel?: MessageChannel
   /** The provider's own id of the message; a second capture of it on the same connection is `existing`. */
   provider_message_id: string
   provider_thread_id: string
@@ -151,8 +164,12 @@ export type ConnectionStatus = 'active' | 'reauth_required' | 'suspended'
 /** One of the calling connector's live connections, as `host.connections()` lists it. */
 export interface HostConnection {
   id: string
+  /** [[CHN1124]] D7: the provider's id for the account, as `connect` answered it. */
+  account_id: string
   capabilities: readonly Capability[]
   address?: string
+  /** [[CHN1126]] 1126.4: the connection's status now (additive in contract 1): a tick skips a `suspended` connection, and a sweep restores `active` only from `reauth_required`. */
+  status: ConnectionStatus
 }
 
 /** D15: the per-call host object core binds to the calling connector. Types only here. */
@@ -202,6 +219,44 @@ export type ConnectAnswer =
   | { account_id: string; display_name?: string; capabilities: readonly [Capability, ...Capability[]] }
   | { refused: { code: string; message: string } }
 
+/**
+ * [[CHN211]] D3: what core calls `authorize` with, to build the provider's consent URL: the redirect URI core serves (`/connectors/<provider>/oauth/callback`), the signed state to carry through the provider, the S256 challenge of the
+ * PKCE verifier core derives from the state's nonce, and the non-empty subset of the connector's capabilities the person is connecting.
+ */
+export interface AuthorizeInput {
+  redirect_uri: string
+  state: string
+  code_challenge: string
+  capabilities: readonly [Capability, ...Capability[]]
+}
+
+/** `authorize`'s answer ([[CHN211]] D3): the provider's consent URL, or a refusal core answers as `422` with its code. */
+export type AuthorizeAnswer = { url: string } | { refused: { code: string; message: string } }
+
+/**
+ * [[CHN211]] D3: what core calls `complete` with when the person is back from the provider: the authorization code, the same redirect URI, the PKCE verifier (the challenge's pre-image) and the capabilities asked at `authorize`.
+ */
+export interface CompleteInput {
+  code: string
+  redirect_uri: string
+  code_verifier: string
+  capabilities: readonly [Capability, ...Capability[]]
+}
+
+/**
+ * `complete`'s answer ([[CHN211]] D3): the account (the provider's stable id for it, its address, a name for people), a non-empty subset of the requested capabilities that the provider granted, and the credential core seals and stores for the
+ * connection (any structured-cloneable value; the connector reads it back with `host.credentials`). Or a refusal: core answers the person `connector_failed` and logs the code.
+ */
+export type CompleteAnswer =
+  | {
+      account_id: string
+      address: string
+      display_name?: string
+      capabilities: readonly [Capability, ...Capability[]]
+      credential: unknown
+    }
+  | { refused: { code: string; message: string } }
+
 /** CORE69's `OutboundPost`: the authorised content of one send. */
 export interface OutboundPost {
   from: string
@@ -221,6 +276,8 @@ export interface OutboundPost {
 /** D21: what `send` and `reconcile` are given. */
 export interface SendInput {
   connection_id: string
+  /** [[CHN1124]] D11: the channel of the send: `email` for an email connector, the thread's channel for a reply on a direct-message thread. */
+  channel: MessageChannel
   post: OutboundPost
   client_ref: string
 }
@@ -263,6 +320,15 @@ export type InjectCalendarEventInput = Omit<CapturedCalendarEvent, 'external_id'
   connection_id: string
   external_id?: string
   ical_uid?: string
+}
+
+/** [[CHN1124]] D8: the connection `connected` is told about: the one just committed. */
+export interface ConnectedConnection {
+  id: string
+  account_id: string
+  /** The connection's own address, normalised: a mailbox's email address or a phone number. */
+  address: string
+  capabilities: readonly Capability[]
 }
 
 /** D22: the connection `disconnected` is told about. */
@@ -391,26 +457,67 @@ interface ConnectorBase {
   tick?: ConnectorTick
 }
 
-/** A connector with a connection: `channels`, `capabilities` and `connect` together (D33), and optionally presets. */
-export interface ConnectableConfig extends ConnectorBase {
+/** The part of a connectable connector that does not depend on how it connects. */
+export interface ConnectableBase extends ConnectorBase {
   channels: readonly [ConnectorChannel, ...ConnectorChannel[]]
   capabilities: readonly [Capability, ...Capability[]]
-  connect: (input: ConnectInput) => Promise<ConnectAnswer> | ConnectAnswer
+  /**
+   * [[CHN1124]] D8: called once after a connection of this connector has committed, awaited before `connections.create` (or the OAuth callback) answers. Never on a refusal. A throw is logged by its class name and never undoes the connection (a start of
+   * background work belongs here, not in `connect`). [[CHN211]] D7: it also runs after a **reconnect** of a live connection (the person connected the same account again), with the same shape, so a connector can restart what stopped while its grant
+   * was invalid; make it idempotent.
+   */
+  connected?: (connection: ConnectedConnection, host: ConnectorHost) => Promise<void> | void
+  /** [[CHN213]] D5: the kind of address a connection of this connector has (default `email`); `connections.create` normalises the address by it and makes the own identity of that kind. */
+  address_kind?: AddressKind
+  /** [[CHN213]] D6: the default `contact_creation` of this connector's connections (default `sent`); the owner changes it with `connections.update`. */
+  contact_creation?: ContactCreation
   inbound?: Readonly<Record<string, InboundPreset>>
 }
+
+/** A connector that connects an address directly: `connections.create` calls `connect`. */
+export interface DirectConnect {
+  /** [[CHN1124]] D7: called with the host bound to this connector, as `send` is (its provider's `settings()`, its own `connections()`); a connector that ignores it declares one parameter, as before. */
+  connect: (input: ConnectInput, host: ConnectorHost) => Promise<ConnectAnswer> | ConnectAnswer
+  authorize?: undefined
+  complete?: undefined
+}
+
+/**
+ * [[CHN211]] D3: a connector that connects through the person's browser at the provider's consent screen: `connections.authorize` calls `authorize` to build the URL, and core's callback calls `complete` with the code. Both or neither;
+ * with no `connect`, `connections.create` answers `422 authorize_required`. Both handlers are given the host bound to this connector (its provider's `settings()`).
+ */
+export interface OAuthConnect {
+  connect?: undefined
+  authorize: (input: AuthorizeInput, host: ConnectorHost) => Promise<AuthorizeAnswer> | AuthorizeAnswer
+  complete: (input: CompleteInput, host: ConnectorHost) => Promise<CompleteAnswer> | CompleteAnswer
+}
+
+/** A connector with a connection: `channels` and `capabilities` with `connect` or with `authorize` and `complete` (D33, [[CHN211]] D3), and optionally presets. */
+export type ConnectableConfig = ConnectableBase & (DirectConnect | OAuthConnect)
 
 /** A connector that only contributes presets (D33): no channel, capability or `connect`; `connections.create` answers `400 connector_not_connectable` for it. */
 export interface PresetConfig extends ConnectorBase {
   channels?: undefined
   capabilities?: undefined
   connect?: undefined
+  authorize?: undefined
+  complete?: undefined
+  connected?: undefined
+  address_kind?: undefined
+  contact_creation?: undefined
   inbound: Readonly<Record<string, InboundPreset>>
 }
 
 /** D33: a connector declares `connect` (with `channels` and `capabilities`) or `inbound`, or both. */
 export type ConnectorConfig = ConnectableConfig | PresetConfig
 
-export type ConnectableDeclaration = ConnectableConfig & { readonly kind: 'vibase.connector'; readonly version: 1 }
+/** What `defineConnector` returns for a connector that connects directly: `connect` is a function. */
+export type DirectDeclaration = ConnectableBase &
+  DirectConnect & { readonly kind: 'vibase.connector'; readonly version: 1 }
+/** What `defineConnector` returns for a connector that connects through the browser: `authorize` and `complete` are functions. */
+export type OAuthDeclaration = ConnectableBase &
+  OAuthConnect & { readonly kind: 'vibase.connector'; readonly version: 1 }
+export type ConnectableDeclaration = DirectDeclaration | OAuthDeclaration
 export type PresetDeclaration = PresetConfig & { readonly kind: 'vibase.connector'; readonly version: 1 }
 export type ConnectorDeclaration = ConnectableDeclaration | PresetDeclaration
 

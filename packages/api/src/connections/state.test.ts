@@ -42,6 +42,26 @@ describe('state', () => {
   })
 })
 
+// [[CHN211]] D5: the state of a connector's connect carries the connector and the capabilities asked; Google's carries neither.
+describe('state of a connector', () => {
+  const withConnector = { ...claims, connector: 'outlook', capabilities: ['capture', 'send'] }
+  it('round-trips the connector and its capabilities, and Google’s claims come back without either key', async () => {
+    expect(await verifyState(SECRET, await signState(SECRET, withConnector), NOW)).toEqual(withConnector)
+    const google = await verifyState(SECRET, await signState(SECRET, claims), NOW)
+    expect(Object.keys(google!)).toEqual(['user_id', 'nonce', 'expires_at'])
+  })
+  it.each([
+    ['a connector that is not text', { connector: 5, capabilities: ['capture'] }],
+    ['an empty connector', { connector: '', capabilities: ['capture'] }],
+    ['capabilities that are not a list of text', { connector: 'o', capabilities: [1] }],
+    ['capabilities with no connector', { capabilities: ['capture'] }],
+    ['a connector with no capabilities', { connector: 'o' }],
+    ['an empty list of capabilities', { connector: 'o', capabilities: [] }],
+  ])('refuses a correctly signed state with %s', async (_name, extra) => {
+    expect(await verifyState(SECRET, await signState(SECRET, { ...claims, ...extra } as never), NOW)).toBeNull()
+  })
+})
+
 describe('PKCE (derived, nothing stored)', () => {
   it('the verifier is deterministic per nonce and secret, and differs across both', async () => {
     const v = await pkceVerifier(SECRET, 'n1')

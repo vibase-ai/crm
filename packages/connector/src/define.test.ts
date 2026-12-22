@@ -78,4 +78,91 @@ describe('API1093 D33 inbound declarations', () => {
   it('accepts the longest name the pattern allows', () => {
     expect(() => defineConnector({ id: 'k', provider, inbound: { ['a'.repeat(40)]: { verify } } })).not.toThrow()
   })
+
+  // [[CHN213]] D5, D6: a connector may declare the kind of its address and its connections' default contact policy.
+  it('keeps address_kind and contact_creation as declared', () => {
+    const c = defineConnector({
+      id: 'dm',
+      provider,
+      channels: ['whatsapp'],
+      capabilities: ['capture'],
+      address_kind: 'phone',
+      contact_creation: 'none',
+      connect,
+    })
+    expect(c).toMatchObject({ address_kind: 'phone', contact_creation: 'none', channels: ['whatsapp'] })
+  })
+  it.each(['sms', '', 'PHONE'])('throws for the address_kind %j', (kind) => {
+    expect(() =>
+      defineConnector({
+        id: 'dm',
+        provider,
+        channels: ['whatsapp'],
+        capabilities: ['capture'],
+        address_kind: kind,
+        connect,
+      } as never),
+    ).toThrow('address_kind')
+  })
+  it.each(['always', '', 'Sent'])('throws for the contact_creation %j', (policy) => {
+    expect(() =>
+      defineConnector({
+        id: 'dm',
+        provider,
+        channels: ['email'],
+        capabilities: ['capture'],
+        contact_creation: policy,
+        connect,
+      } as never),
+    ).toThrow('contact_creation')
+  })
+})
+
+// CHN211 D3: the run-time half of the declaration's union for the OAuth form.
+describe('CHN211 D3 authorize and complete', () => {
+  const authorize = async (input: { state: string }) => ({ url: input.state })
+  const complete = async (input: { code: string; capabilities: readonly string[] }) => ({
+    account_id: input.code,
+    address: 'a@example.test',
+    capabilities: input.capabilities,
+    credential: {},
+  })
+  it('a connector with authorize and complete is a frozen declaration that carries both by reference', () => {
+    const c = defineConnector({
+      id: 'o',
+      provider,
+      channels: ['email'],
+      capabilities: ['capture'],
+      authorize,
+      complete,
+    } as never) as unknown as { authorize: unknown; complete: unknown; connect?: unknown }
+    expect(Object.isFrozen(c)).toBe(true)
+    expect(c.authorize).toBe(authorize)
+    expect(c.complete).toBe(complete)
+    expect(c.connect).toBeUndefined()
+  })
+  it('throws for authorize without complete and for complete without authorize', () => {
+    expect(() =>
+      defineConnector({ id: 'o', provider, channels: ['email'], capabilities: ['capture'], authorize } as never),
+    ).toThrow('authorize needs complete')
+    expect(() =>
+      defineConnector({ id: 'o', provider, channels: ['email'], capabilities: ['capture'], complete } as never),
+    ).toThrow('complete needs authorize')
+  })
+  it('throws for channels and capabilities with neither connect nor authorize', () => {
+    expect(() =>
+      defineConnector({
+        id: 'o',
+        provider,
+        channels: ['email'],
+        capabilities: ['capture'],
+        inbound: { a: { verify: async () => true } },
+      } as never),
+    ).toThrow('channels and capabilities need connect')
+  })
+  it('throws for authorize with complete and no channels or capabilities', () => {
+    expect(() => defineConnector({ id: 'o', provider, authorize, complete } as never)).toThrow(
+      'authorize needs channels and capabilities',
+    )
+  })
 })

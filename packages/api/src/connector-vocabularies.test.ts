@@ -11,9 +11,10 @@ import {
 
 // CHN1066 group 6 (1066.37): what the connectors reader checks names against.
 describe('CHN1066 connector vocabularies', () => {
-  it('the connector channels are email and calendar: email is a core message channel, calendar is not, and form is not a connector channel', () => {
-    expect([...CONNECTOR_CHANNELS]).toEqual(['email', 'calendar'])
+  it('the connector channels are email, calendar and whatsapp: email and whatsapp are core message channels, calendar is not, and form is not a connector channel', () => {
+    expect([...CONNECTOR_CHANNELS]).toEqual(['email', 'calendar', 'whatsapp'])
     expect(CHANNELS as readonly string[]).toContain('email')
+    expect(CHANNELS as readonly string[]).toContain('whatsapp')
     expect(CHANNELS as readonly string[]).not.toContain('calendar')
     expect(CONNECTOR_CHANNELS as readonly string[]).not.toContain('form')
   })

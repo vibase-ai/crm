@@ -171,6 +171,8 @@ describe('API1099 group 7: connector-tally in the real bundle', () => {
       expect(schema.body.connectors).toEqual([
         {
           id: 'tally',
+          address_kind: 'email',
+          connect: 'direct',
           provider: 'tally',
           channels: [],
           capabilities: [],

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineConnector, defineProvider } from '@vibase/connector'
+import { nodeStreams } from '@vibase/api/test/streams'
 import { uuidv7 } from '@vibase/storage'
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
@@ -39,7 +40,10 @@ const fixture = defineConnector({
 })
 
 const call = async (connectors: readonly (typeof fixture)[] | undefined, path: string, body?: unknown) =>
-  composeD1Worker({ DB: w.d1, ...owner.env }, connectors === undefined ? {} : { connectors }).fetch(
+  composeD1Worker(
+    { DB: w.d1, ...owner.env },
+    connectors === undefined ? {} : ({ connectors, streams: nodeStreams() } as never),
+  ).fetch(
     new Request(`https://w.test${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { authorization: `Bearer ${await owner.token()}`, 'content-type': 'application/json' },
@@ -69,6 +73,8 @@ describe('the production composition and the installed list (1069.2)', () => {
         channels: ['email'],
         capabilities: ['capture', 'send'],
         injects: [],
+        address_kind: 'email',
+        connect: 'direct',
       },
     ])
     const created = await call([fixture], '/meta/v1/connections', { connector: 'fixture', address: 'ann@x.test' })
@@ -78,6 +84,6 @@ describe('the production composition and the installed list (1069.2)', () => {
       connector: 'fixture',
       account_id: 'ann@x.test',
     })
-    expect(connect).toHaveBeenCalledWith({ address: 'ann@x.test', capabilities: ['capture', 'send'] })
+    expect(connect.mock.calls[0]?.[0]).toMatchObject({ address: 'ann@x.test', capabilities: ['capture', 'send'] })
   })
 })

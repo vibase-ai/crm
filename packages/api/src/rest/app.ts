@@ -21,9 +21,19 @@ import {
   gmailSettingsHandler,
   type ConnectorSettingsRuntime,
 } from '../connections/settings-endpoint.js'
+import {
+  PROVIDER_SETTINGS_INDEX_PATH,
+  PROVIDER_SETTINGS_PATH,
+  providerSettingsHandlers,
+} from '../connections/provider-settings-endpoint.js'
 import { createGoogleKeyCache, type GoogleKeyCache } from '../connections/google-keys.js'
 import { CLERK_WEBHOOK_PATH, clerkWebhookHandler } from '../directory/webhook.js'
 import { CALLBACK_PATH } from '../connections/operations.js'
+import {
+  CONNECTOR_CALLBACK_ROUTE,
+  connectorCallbackHandler,
+  type ConnectorOAuthConfig,
+} from '../connections/connector-oauth.js'
 import { GOOGLE_ENDPOINTS, type GoogleEndpoints } from '../connections/google.js'
 import { ApiError, mapStorageError } from '../errors.js'
 import { acceptsList } from '../storage/column-filters.js'
@@ -86,6 +96,17 @@ export interface GmailAppOptions extends GmailLoader {
    */
   instances?: GmailSyncInstances
 }
+/** [[CHN211]] D4-D6: a connector's OAuth connect. `config` is the instance's values (`parseConnectorOAuthConfig`), asked on each use; null: `connections.authorize { connector }` answers 501 and the callback is no route. The credential store is `AppOptions.credentials`. */
+export interface ConnectorOAuthAppOptions {
+  config: () => ConnectorOAuthConfig | null
+  /** [[CORE572]] P2: how the callback binds the browser to the person who started the connect; named by the composition from the auth provider. */
+  session: CallbackSession
+  /** The role source of the callback's re-check; default the workspace adapter's cached profile read; none without a provider. */
+  roleOf?: (authSubject: string) => Promise<Role | null>
+  policy?: ScopePolicy
+  /** [[UI469]] D5: the page of this instance the callback returns to when `CONNECT_RETURN_URL` is unset. */
+  defaultReturnPath?: string
+}
 export type AppEnv = { Variables: { principal: Principal; storage: StorageBinding } }
 export interface AppOptions {
   /**
@@ -118,6 +139,8 @@ export interface AppOptions {
   version?: string
   /** The Gmail connect surface ([[CHN5]] D9, D58). Absent: unconfigured. D1 only; the routes answer `501` on another engine. */
   gmail?: GmailAppOptions
+  /** [[CHN211]] D4-D6: the OAuth connect of installed connectors that connect through the browser. Absent: `connections.authorize { connector }` answers `501` and `GET /connectors/<provider>/oauth/callback` is no route. */
+  connectorOAuth?: ConnectorOAuthAppOptions
   /** [[CORE762]] P1: the credential store of the registry's `connections.delete`, with or without a Gmail surface. Absent or null: no control store, and the delete leaves credentials alone. Ignored when `registry` is given. */
   credentials?: CredentialStore | null
   /** [[CHN737]] D7: the owner's connector settings endpoint, mounted only when the composition hands this (D1). Absent or null: no such route. */
@@ -403,6 +426,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       ...(options.connectors ? { connectors: options.connectors } : {}),
       ...(options.connectorHost ? { connectorHost: options.connectorHost } : {}),
       ...(options.credentials ? { credentials: options.credentials } : {}),
+      ...(options.connectorOAuth ? { connectorOAuth: { config: options.connectorOAuth.config } } : {}),
       ...(options.invitations ? { invitations: options.invitations } : {}),
       ...(options.oauthClients ? { oauthClients: options.oauthClients } : {}),
       ...(options.members ? { members: options.members } : {}),
@@ -455,7 +479,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
           'POST',
           'PATCH',
           'DELETE',
-          ...(options.connectorSettings && c.req.path === GMAIL_SETTINGS_PATH ? ['PUT'] : []),
+          ...(options.connectorSettings && c.req.path.startsWith(`${PROVIDER_SETTINGS_INDEX_PATH}/`) ? ['PUT'] : []),
         ],
         allowHeaders: ['Authorization', 'X-Organization-Id', 'Content-Type', 'MCP-Protocol-Version'],
         exposeHeaders: ['WWW-Authenticate'],
@@ -537,6 +561,19 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       }),
     )
 
+  // [[CHN1125]] D12: the same for an installed kit provider's settings, after Gmail's route so `/connector-settings/gmail` stays Gmail's. The index lists them; a provider that is not installed or has no settings is no route.
+  if (options.connectorSettings) {
+    const providerSettings = providerSettingsHandlers({
+      runtime: options.connectorSettings,
+      installed: options.connectors ?? [],
+      clock: options.clock ?? (() => new Date()),
+      newId: options.newId ?? (() => uuidv7(options.clock?.() ?? new Date())),
+      randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
+    })
+    app.get(PROVIDER_SETTINGS_INDEX_PATH, auth, providerSettings.index)
+    app.on(['GET', 'PUT', 'DELETE'], PROVIDER_SETTINGS_PATH, auth, providerSettings.one)
+  }
+
   // [[API106]] D1, D12: root machinery, not an operation. GET and DELETE answer 405 without a credential (there is no stream or session).
   app.post(
     MCP_PATH,
@@ -587,6 +624,33 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
         randomBytes: options.randomBytes,
       })
   app.get(CALLBACK_PATH, callback)
+  // [[CHN211]] D6: the connector OAuth callback, core's. A plain route at the root like Google's: the signed state is the browser's only credential. The composition routes exactly this path here before the provider's ingress.
+  const oauth = options.connectorOAuth
+  app.get(
+    CONNECTOR_CALLBACK_ROUTE,
+    connectorCallbackHandler({
+      config: oauth?.config ?? (() => null),
+      session: oauth?.session ?? { mode: 'state-only' },
+      credentials: options.credentials ?? null,
+      connectors: options.connectors ?? [],
+      hostFor: options.connectorHost,
+      roleOf:
+        oauth?.roleOf ??
+        (profiles
+          ? async (subject) => {
+              const profile = await profiles.profileOf(subject, (options.clock ?? (() => new Date()))().getTime())
+              return profile ? workspaceRole(profile.role) : null
+            }
+          : null),
+      policy: oauth?.policy ?? SCOPE_POLICY,
+      declaredScopes: registry.declaredScopes(),
+      ...(oauth?.defaultReturnPath ? { defaultReturnPath: oauth.defaultReturnPath } : {}),
+      storage: options.storage,
+      clock: options.clock,
+      newId: options.newId,
+      randomBytes: options.randomBytes,
+    }),
+  )
 
   // [[CHN5]] D15, D87: Pub/Sub's push. A plain route at the root: its credential is the OIDC bearer token, checked first.
   app.post(

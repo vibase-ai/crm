@@ -320,9 +320,9 @@ export const ALLOW: AllowList = {
         'the connection and replied-to message reads of messages.inject and the captured message lookup, typed sql templates (CHN1071 D19)',
     },
     'api/src/messaging/send.ts': {
-      count: 3,
+      count: 5,
       reason:
-        'the send connection lookups (Gmail and connector, which also use json_each, see sqlite-only) and the thread messages-with-sources read, all typed sql templates',
+        "the send connection lookups (Gmail and connector, which also use json_each, see sqlite-only), the thread messages-with-sources read, and a direct-message reply's thread channel and counterpart reads (CHN1124), all typed sql templates",
     },
     'api/src/outbox.ts': {
       count: 1,

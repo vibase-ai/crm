@@ -48,6 +48,9 @@
       },
       {
         "name": "0016_forms_intake.sql"
+      },
+      {
+        "name": "0017_whatsapp_channel.sql"
       }
     ],
     "success": true,

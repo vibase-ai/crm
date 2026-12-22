@@ -22,11 +22,17 @@ export interface ConnectorKit extends ActionKit {
 }
 
 export async function openConnectorKit(
-  opts: { connectors: InstalledConnector[]; now?: Date; extraTransports?: TransportRegistry } = { connectors: [] },
+  opts: {
+    connectors: InstalledConnector[]
+    now?: Date
+    extraTransports?: TransportRegistry
+    /** The provider settings the host's port answers, by provider id ([[CHN1124]]); none for a provider not named. */
+    settings?: Record<string, Record<string, string>>
+  } = { connectors: [] },
 ): Promise<ConnectorKit> {
   const objects = memoryObjectStore() as ConnectorKit['objects']
   const ports = {
-    settings: async () => ({}),
+    settings: async (provider: string) => ({ ...(opts.settings?.[provider] ?? {}) }),
     credential: async () => null,
     storeCredential: async () => undefined,
   }

@@ -13,7 +13,7 @@ import {
   previousReleaseTag,
   publishedChanges,
 } from './carry.js'
-import { INSTALLABLE_CONNECTORS, SANDBOX, TALLY } from './connector-packages.js'
+import { INSTALLABLE_CONNECTORS, SANDBOX, TALLY, ZERNIO_DMS } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 
 describe('the previous release tag (D8)', () => {
@@ -40,15 +40,20 @@ const fake = (o: { tags: string[]; at?: Record<string, Record<string, string>>; 
   changedSince: (_tag, paths) => (o.changed ?? []).filter((f) => paths.some((p) => f === p || f.startsWith(`${p}/`))),
 })
 const manifest = (v: string) => JSON.stringify({ version: v })
-const at = (sandbox: string | null, tally: string | null): Record<string, string> => ({
+const at = (
+  sandbox: string | null,
+  tally: string | null,
+  zernio: string | null = '0.10.0',
+): Record<string, string> => ({
   ...(sandbox === null ? {} : { 'packages/connector-sandbox/package.json': manifest(sandbox) }),
   ...(tally === null ? {} : { 'packages/connector-tally/package.json': manifest(tally) }),
+  ...(zernio === null ? {} : { 'packages/connector-zernio-dms/package.json': manifest(zernio) }),
 })
-const carriedNames = (g: GitView, v: string, now: { sandbox: string; tally: string }) =>
+const carriedNames = (g: GitView, v: string, now: Record<'sandbox' | 'tally' | 'zernio-dms', string>) =>
   carriedOf(planCarry(g, v, now)).map((k) => k.connector.key)
 
 describe('what a release carries (D8), matrix', () => {
-  const NOW = { sandbox: '0.10.0', tally: '0.10.0' }
+  const NOW = { sandbox: '0.10.0', tally: '0.10.0', 'zernio-dms': '0.10.0' }
   it('a connector whose version changed since the previous tag is carried', () => {
     const g = fake({ tags: ['v0.9.0'], at: { 'v0.9.0': at('0.9.0', '0.10.0') } })
     expect(carriedNames(g, '0.11.0', NOW)).toEqual(['sandbox'])
@@ -58,15 +63,23 @@ describe('what a release carries (D8), matrix', () => {
     const plan = planCarry(g, '0.11.0', NOW)
     expect(carriedOf(plan)).toEqual([])
     expect(plan.previousTag).toBe('v0.10.0')
-    expect(plan.connectors.map((k) => k.previousVersion)).toEqual(['0.10.0', '0.10.0'])
+    expect(plan.connectors.map((k) => k.previousVersion)).toEqual(['0.10.0', '0.10.0', '0.10.0'])
   })
   it('a package absent at the previous tag is carried', () => {
     const g = fake({ tags: ['v0.9.0'], at: { 'v0.9.0': at('0.10.0', null) } })
     expect(carriedNames(g, '0.10.0', NOW)).toEqual(['tally'])
   })
+  it('the Zernio DM connector absent at the previous tag is carried, alone', () => {
+    const g = fake({ tags: ['v0.9.0'], at: { 'v0.9.0': at('0.10.0', '0.10.0', null) } })
+    expect(carriedNames(g, '0.10.0', NOW)).toEqual(['zernio-dms'])
+  })
   it('with no previous tag every connector is carried (the empty state)', () => {
-    expect(carriedNames(fake({ tags: [] }), '0.10.0', NOW)).toEqual(['sandbox', 'tally'])
-    expect(carriedNames(fake({ tags: ['v0.10.0', 'v0.11.0'] }), '0.10.0', NOW)).toEqual(['sandbox', 'tally'])
+    expect(carriedNames(fake({ tags: [] }), '0.10.0', NOW)).toEqual(['sandbox', 'tally', 'zernio-dms'])
+    expect(carriedNames(fake({ tags: ['v0.10.0', 'v0.11.0'] }), '0.10.0', NOW)).toEqual([
+      'sandbox',
+      'tally',
+      'zernio-dms',
+    ])
   })
   it('a tag above or equal to the version is never read as the previous one', () => {
     const g = fake({
@@ -74,7 +87,7 @@ describe('what a release carries (D8), matrix', () => {
       at: { 'v0.10.0': at('0.10.0', '0.10.0'), 'v0.12.0': at('0.10.0', '0.10.0') },
     })
     // against 0.10.0: no tag below it, so both carried, although the tags at or above hold the same versions
-    expect(carriedNames(g, '0.10.0', NOW)).toEqual(['sandbox', 'tally'])
+    expect(carriedNames(g, '0.10.0', NOW)).toEqual(['sandbox', 'tally', 'zernio-dms'])
   })
   it('the carried connectors keep the publish order of the list', () => {
     expect(carriedNames(fake({ tags: [] }), '0.10.0', NOW)).toEqual(INSTALLABLE_CONNECTORS.map((c) => c.key))
@@ -103,7 +116,7 @@ describe('what a connector publishes (D9)', () => {
 
 describe('same version, same code (D9), matrix', () => {
   const SAME = at('0.10.0', '0.10.0')
-  const NOW = { sandbox: '0.10.0', tally: '0.10.0' }
+  const NOW = { sandbox: '0.10.0', tally: '0.10.0', 'zernio-dms': '0.10.0' }
   const check = (
     changed: string[],
     opts: { tags?: string[]; now?: typeof NOW; before?: Record<string, string> } = {},
@@ -117,6 +130,11 @@ describe('same version, same code (D9), matrix', () => {
     expect(() => check(['packages/connector-tally/src/index.ts'])).toThrow(/packages\/connector-tally\/src\/index\.ts/)
     expect(() => check(['packages/connector-tally/src/index.ts'])).toThrow(
       /add a changeset for @vibase\/connector-tally/,
+    )
+  })
+  it('refuses an unchanged Zernio DM version with a changed src file, naming the package', () => {
+    expect(() => check(['packages/connector-zernio-dms/src/handle.ts'])).toThrow(
+      /add a changeset for @vibase\/connector-zernio-dms/,
     )
   })
   it('refuses an unchanged version with a changed README', () => {
@@ -195,9 +213,10 @@ describe('the real git', () => {
       'packages/connector-tally/src/index.ts',
     ])
     // the whole rule over the real git: Tally is unchanged in version, its src changed
-    const plan = planCarry(g, '0.11.0', { sandbox: '0.11.0', tally: '0.10.0' })
+    const plan = planCarry(g, '0.11.0', { sandbox: '0.11.0', tally: '0.10.0', 'zernio-dms': '0.10.0' })
     expect(plan.previousTag).toBe('v0.10.0')
-    expect(carriedOf(plan).map((k) => k.connector)).toEqual([SANDBOX])
+    // the Zernio DM manifest is not in this repo's tag: absent at the tag, so carried
+    expect(carriedOf(plan).map((k) => k.connector)).toEqual([SANDBOX, ZERNIO_DMS])
     expect(() => assertSameVersionSameCode(g, plan)).toThrow(/@vibase\/connector-tally/)
   })
   it('sees an uncommitted change to a tracked file (what a build packs)', () => {

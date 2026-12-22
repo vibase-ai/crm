@@ -5,7 +5,7 @@ import type { Message } from 'chat'
 /** The contract with the SDK: a renamed or retyped field upstream fails typecheck here. Plain data, hand-constructible. */
 export type VibaseMessage = Pick<Message, 'id' | 'threadId' | 'text' | 'formatted' | 'metadata' | 'attachments'>
 
-export type ChannelName = 'email' | 'form'
+export type ChannelName = 'email' | 'form' | 'whatsapp'
 /** The address kinds a channel captures. Narrower than `IdentityKind`: capture and form mapping never resolve or match a public profile ([[CORE721]] D10). */
 export type AddressKind = 'email' | 'phone'
 export type ParticipantRole = 'from' | 'to' | 'cc' | 'bcc'

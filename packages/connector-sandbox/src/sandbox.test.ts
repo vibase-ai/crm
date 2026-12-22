@@ -29,11 +29,13 @@ describe('the sandbox declaration', () => {
     expect(sandbox.reconcile).toBeUndefined()
   })
   it('connects any address, lower-cased as the account, with the requested capabilities and no credential', async () => {
-    expect(await sandbox.connect({ address: 'Ann@Example.TEST', capabilities: ['capture', 'send'] })).toEqual({
+    expect(
+      await sandbox.connect({ address: 'Ann@Example.TEST', capabilities: ['capture', 'send'] }, createFakeHost()),
+    ).toEqual({
       account_id: 'ann@example.test',
       capabilities: ['capture', 'send'],
     })
-    expect(await sandbox.connect({ address: 'a@b.test', capabilities: ['capture'] })).toEqual({
+    expect(await sandbox.connect({ address: 'a@b.test', capabilities: ['capture'] }, createFakeHost())).toEqual({
       account_id: 'a@b.test',
       capabilities: ['capture'],
     })
@@ -122,7 +124,7 @@ describe('send', () => {
   }
   it('answers sent at once with a fresh provider id and captures its outbound copy with the client_ref as external id', async () => {
     const { host, captured } = fakeHost()
-    const out = await sandbox.send!({ connection_id: 'c1', post, client_ref: post.client_ref }, host)
+    const out = await sandbox.send!({ connection_id: 'c1', channel: 'email', post, client_ref: post.client_ref }, host)
     expect(out).toMatchObject({ kind: 'sent', result: { provider_message_id: expect.any(String) } })
     const m = captured[0]!.messages[0]!
     expect(captured[0]!.connection_id).toBe('c1')
@@ -142,8 +144,8 @@ describe('send', () => {
   })
   it('keeps no state: a second send of the same client_ref is captured again as the host decides (existing)', async () => {
     const { host, captured } = fakeHost()
-    await sandbox.send!({ connection_id: 'c1', post, client_ref: post.client_ref }, host)
-    await sandbox.send!({ connection_id: 'c1', post, client_ref: post.client_ref }, host)
+    await sandbox.send!({ connection_id: 'c1', channel: 'email', post, client_ref: post.client_ref }, host)
+    await sandbox.send!({ connection_id: 'c1', channel: 'email', post, client_ref: post.client_ref }, host)
     expect(captured).toHaveLength(2)
     expect(captured[0]!.messages[0]!.provider_message_id).toBe(captured[1]!.messages[0]!.provider_message_id)
   })

@@ -32,6 +32,7 @@ export type ConnectError =
   | 'temporarily_unavailable'
   | 'purge_in_progress'
   | 'capture_owned'
+  | 'connector_failed'
 
 /** The fixed text of each code, shown on the built-in page. Never provider text. Exported as a value so the workspace app's copy of the table ([[UI467]] P2) is checked against it, codes and sentences. */
 export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
@@ -46,8 +47,27 @@ export const CONNECT_ERROR_TEXT: Record<ConnectError, string> = {
   purge_in_progress: 'This mailbox is being removed from the workspace. Connect it again once that has finished.',
   capture_owned:
     'Another connection in this workspace already captures this mailbox. Disconnect it first, or connect it without capture.',
+  connector_failed:
+    'The connection could not be completed. Start again, and ask the workspace owner if it keeps failing.',
 }
-const STATUS: Record<ConnectError, number> = {
+
+/**
+ * [[CHN211]] D6, planner decision 1: the sentences of a connector's callback (`GET /connectors/<provider>/oauth/callback`). Google's texts stay as they are, and no text shown for a connector names Google or any provider: the codes a connector's
+ * callback can answer, each with a sentence of its own where Google's names Google (`scope_missing` is Google's alone: a connector's refusal reaches the person as `connector_failed`). The workspace app holds a checked copy.
+ */
+export const CONNECTOR_CONNECT_ERROR_TEXT: Record<Exclude<ConnectError, 'scope_missing'>, string> = {
+  state_invalid: CONNECT_ERROR_TEXT.state_invalid,
+  consent_denied: 'The connection was cancelled at the provider. Nothing was connected.',
+  not_a_member: CONNECT_ERROR_TEXT.not_a_member,
+  session_mismatch: CONNECT_ERROR_TEXT.session_mismatch,
+  exchange_failed: 'The provider did not complete the connection. Start again.',
+  temporarily_unavailable: CONNECT_ERROR_TEXT.temporarily_unavailable,
+  purge_in_progress: CONNECT_ERROR_TEXT.purge_in_progress,
+  capture_owned: CONNECT_ERROR_TEXT.capture_owned,
+  connector_failed: CONNECT_ERROR_TEXT.connector_failed,
+}
+/** The status of the built-in page for each code. */
+export const CONNECT_ERROR_STATUS: Record<ConnectError, number> = {
   state_invalid: 400,
   consent_denied: 400,
   scope_missing: 400,
@@ -57,6 +77,7 @@ const STATUS: Record<ConnectError, number> = {
   temporarily_unavailable: 503,
   purge_in_progress: 409,
   capture_owned: 409,
+  connector_failed: 502,
 }
 /** Own addresses of one connection: the profile address plus verified aliases, bounded so the connect unit stays one small batch. */
 export const MAX_OWN_ADDRESSES = 25
@@ -115,6 +136,17 @@ const page = (title: string, bodyHtml: string, status: number): Response =>
     { status, headers: HEADERS },
   )
 
+/** The built-in page of a refused connect: the fixed text of `code` from `texts`, and the code. Never provider text. */
+export const notConnectedPage = (code: ConnectError, texts: Partial<Record<ConnectError, string>>): Response =>
+  page(
+    'Not connected',
+    `<p>${escapeHtml(texts[code] ?? '')}</p><p><code>${code}</code></p>`,
+    CONNECT_ERROR_STATUS[code],
+  )
+/** The built-in page of a connect that went through. */
+export const connectedPage = (address: string): Response =>
+  page('Connected', `<p>Connected <code>${escapeHtml(address)}</code>. You can close this tab.</p>`, 200)
+
 /** The user's sign-in subject: a read unit, because the role source is keyed by it. */
 export function userSubjectOperation(userId: string): PreparedOperation<string | null> {
   return defineOperation<string | null>({
@@ -138,6 +170,54 @@ export function userSubjectOperation(userId: string): PreparedOperation<string |
 /** The callback's answer where there is no Gmail surface: unconfigured, so no route ([[CHN5]] D58). */
 export const noCallbackRoute = (c: Context): Response =>
   c.json({ error: { code: 'not_found', message: 'no such route' } }, 404)
+
+/**
+ * [[CORE572]] D8, P1, [[CHN211]] D6: the browser must be the person who started the connect. On Better Auth it carries a live session of the state's user; `state-only` (Clerk, `none`) trusts the signed state alone, the accepted gap of D9. Both
+ * callbacks (Google's and a connector's) ask it, before the provider's error is read and before any call to the provider, so an unbound browser never spends the code.
+ */
+export async function sessionBinding(
+  session: CallbackSession,
+  headers: Headers,
+  stateSubject: () => Promise<string | null>,
+): Promise<'ok' | 'session_mismatch' | 'temporarily_unavailable'> {
+  if (session.mode !== 'better-auth') return 'ok'
+  let sessionSubject: string | null
+  let userSubject: string | null
+  try {
+    sessionSubject = await session.read(headers)
+    userSubject = sessionSubject === null ? null : await stateSubject()
+  } catch {
+    return 'temporarily_unavailable'
+  }
+  if (sessionSubject === null || userSubject === null || sessionSubject !== userSubject) return 'session_mismatch'
+  return 'ok'
+}
+
+/** [[CHN5]] D33, [[CHN211]] D6: the person must still hold a role that grants `connections:write`. A lookup that fails is retryable and changes nothing. */
+export async function stillAdmitted(
+  deps: Pick<CallbackDeps, 'roleOf' | 'policy' | 'declaredScopes'>,
+  stateSubject: () => Promise<string | null>,
+): Promise<'ok' | 'not_a_member' | 'temporarily_unavailable'> {
+  let subjectNow: string | null
+  try {
+    subjectNow = await stateSubject()
+  } catch {
+    return 'temporarily_unavailable'
+  }
+  if (subjectNow === null || deps.roleOf === null) return 'not_a_member'
+  let role: Role | null
+  try {
+    role = await deps.roleOf(subjectNow)
+  } catch {
+    return 'temporarily_unavailable'
+  }
+  if (
+    role === null ||
+    !scopesForRole(role, deps.declaredScopes, deps.policy).has({ resource: 'connections', action: 'write' })
+  )
+    return 'not_a_member'
+  return 'ok'
+}
 
 export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promise<Response> {
   return async (c) => {
@@ -163,18 +243,19 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
     const refuse = (code: ConnectError): Response => {
       console.warn(`[gmail] connect refused: ${code}`)
       const target = returnTarget()
-      if (target) return redirectTo(target, { error: code })
+      if (target) return connectRedirect(target, { error: code })
       return page(
         'Not connected',
         `<p>${escapeHtml(CONNECT_ERROR_TEXT[code])}</p><p><code>${code}</code></p>`,
-        STATUS[code],
+        CONNECT_ERROR_STATUS[code],
       )
     }
 
     const q = url.searchParams
     const state = q.get('state')
     const claims = state ? await verifyState(config.stateSecret, state, now.getTime()) : null
-    if (!claims) return refuse('state_invalid')
+    // [[CHN211]] D5: a connector's state is for the connector callback alone.
+    if (!claims || claims.connector !== undefined) return refuse('state_invalid')
 
     // [[CORE572]] D8, P1: the state only proves who started the connect, not who is in this browser: a forwarded authorize link would otherwise connect the mailbox of whoever opens it under the sender.
     // On Better Auth the browser must carry a live session of the state's user; refused before `consent_denied` and before any call to Google, so an unbound browser never spends the code.
@@ -190,18 +271,8 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
           userSubjectOperation(claims.user_id),
         )
       ).value)
-    if (deps.session.mode === 'better-auth') {
-      let sessionSubject: string | null
-      let userSubject: string | null
-      try {
-        sessionSubject = await deps.session.read(c.req.raw.headers)
-        userSubject = sessionSubject === null ? null : await stateSubject()
-      } catch {
-        return refuse('temporarily_unavailable')
-      }
-      if (sessionSubject === null || userSubject === null || sessionSubject !== userSubject)
-        return refuse('session_mismatch')
-    }
+    const bound = await sessionBinding(deps.session, c.req.raw.headers, stateSubject)
+    if (bound !== 'ok') return refuse(bound)
     if (q.get('error')) return refuse('consent_denied')
     const code = q.get('code')
     const redirectUri = redirectUriOf(config, url.origin)
@@ -263,26 +334,9 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       if (own.size >= MAX_OWN_ADDRESSES) break
     }
 
-    // D33: the person must still hold a role that grants connections:write. A lookup that fails is retryable and changes nothing.
-    let subjectNow: string | null
-    try {
-      subjectNow = await stateSubject()
-    } catch {
-      return refuse('temporarily_unavailable')
-    }
-    if (subjectNow === null || deps.roleOf === null) return refuse('not_a_member')
-    const subjectForRole: string = subjectNow
-    let role: Role | null
-    try {
-      role = await deps.roleOf(subjectForRole)
-    } catch {
-      return refuse('temporarily_unavailable')
-    }
-    if (
-      role === null ||
-      !scopesForRole(role, deps.declaredScopes, deps.policy).has({ resource: 'connections', action: 'write' })
-    )
-      return refuse('not_a_member')
+    // D33: the person must still hold a role that grants connections:write.
+    const admitted = await stillAdmitted(deps, stateSubject)
+    if (admitted !== 'ok') return refuse(admitted)
 
     // [[CHN868]] ([[CHN857]] D21, P4): an account being purged is not connected. Asked before the first write (the watch at Google, the credential);
     // the tokens are dropped with this request. The connect unit asserts it again at commit.
@@ -348,7 +402,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
         console.warn('[gmail] connected, but no sync was requested: the GMAIL_SYNC Workflow binding is missing')
       }
       const target = returnTarget()
-      if (target) return redirectTo(target, { connection_id: result.connection_id })
+      if (target) return connectRedirect(target, { connection_id: result.connection_id })
       return page('Connected', `<p>Connected <code>${escapeHtml(mailbox)}</code>. You can close this tab.</p>`, 200)
     } catch (err) {
       if (err instanceof PurgeInProgress) return refuse('purge_in_progress')
@@ -359,7 +413,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
   }
 }
 
-function redirectTo(base: string, params: Record<string, string>): Response {
+export function connectRedirect(base: string, params: Record<string, string>): Response {
   const target = new URL(base)
   for (const [k, v] of Object.entries(params)) target.searchParams.set(k, v)
   return new Response(null, {

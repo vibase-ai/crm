@@ -17,7 +17,7 @@ const VOCABULARIES = [
   {
     table: 'channels',
     column: 'channel',
-    rows: ['discord', 'email', 'form', 'github', 'in_person', 'linkedin', 'phone', 'video', 'x'],
+    rows: ['discord', 'email', 'form', 'github', 'in_person', 'linkedin', 'phone', 'video', 'whatsapp', 'x'],
     used: 'email',
     references: [
       { table: 'threads', column: 'channel', key: 'threads_channel_fk', dropped: 'threads_channel' },
@@ -218,7 +218,7 @@ describe.each(VOCABULARIES)('D7: $table is a vocabulary shaped like identity_kin
       // SQLite's foreign key refusal names no constraint; the same row with a seeded value inserting shows only `column` is at fault, and the
       // test above pins that the one key on it is `r.key`.
       const row = rowFor[r.table]!()
-      expect(await insert(r.table, { ...row, [r.column]: 'whatsapp' })).toMatch(/FOREIGN KEY constraint failed/)
+      expect(await insert(r.table, { ...row, [r.column]: 'telegram' })).toMatch(/FOREIGN KEY constraint failed/)
       for (const value of v.rows) {
         // one interaction per message, and no interaction is ever deleted: each value starts from a fresh database
         if (r.table === 'interactions') await seed()
