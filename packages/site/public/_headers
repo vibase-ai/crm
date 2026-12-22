@@ -1,3 +1,0 @@
-# The Pages address (and its branch previews) serves the same site: keep it out of search so vibase.ai is the indexed copy.
-https://:project.pages.dev/*
-  X-Robots-Tag: noindex
