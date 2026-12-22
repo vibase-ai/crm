@@ -156,6 +156,7 @@ describe('group 2: connect is given its host (D7)', () => {
         account_id: `acct-${OWN}-capture+send`,
         capabilities: ['capture', 'send'],
         address: OWN,
+        status: 'active',
       },
     ])
   })
