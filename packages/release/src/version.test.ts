@@ -122,7 +122,7 @@ export function configProblems(root: string): string[] {
     if (group.includes(n)) out.push(`${n} is an installable connector and must not be in the fixed group`)
     if ((c.ignore ?? []).includes(n)) out.push(`${n} must be versioned, not ignored`)
   }
-  // Everything ignored is a workspace package outside the group (the pin "ignore is exactly the others" went red when `@vibase/site` joined the workspace unignored, which is harmless: only a changeset naming a package versions it).
+  // Everything ignored is a workspace package outside the group (not "ignore is exactly the others": a private package left unignored is harmless, since only a changeset naming a package versions it).
   const names = workspaceNames(root)
   for (const n of c.ignore ?? [])
     if (!names.includes(n)) out.push(`ignore names ${n}, which is not a workspace package`)

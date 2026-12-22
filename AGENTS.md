@@ -31,6 +31,7 @@ Read these first (they live in the separate knowledge repo, cloned at `knowledge
 |---|---|---|
 | `vibase-ai/crm` | this repo | code, issues, the project board |
 | `benocodes/crm-knowledge` (private) | `knowledge/` (gitignored here, its own `.git`) | contributor skills, vision, architecture, milestones, specs, plans, retros, discussions, `project-state.md` |
+| `vibase-ai/site` (private) | its own clone | the marketing site, https://vibase.ai (Astro, the blog); deploys from its own `main`. The docs (`packages/docs`) stay here |
 
 The delivery board is the GitHub project **crm** (project 3): https://github.com/users/benocodes/projects/3 (IDs and
 queries in the `board` skill, `knowledge/agent-skills/board/SKILL.md`).
