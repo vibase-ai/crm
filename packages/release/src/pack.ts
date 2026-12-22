@@ -39,6 +39,7 @@ export function packRelease(o: {
   connectorDir: string
   sandboxDir: string
   tallyDir: string
+  zernioDmsDir: string
   dist: string
   version: string
   connectorVersions: Record<InstallableConnector['key'], string>
@@ -52,13 +53,23 @@ export function packRelease(o: {
   connector: string
   sandbox: string
   tally: string
+  zernioDms: string
   template?: string
   sums: string
 } {
   mkdirSync(o.dist, { recursive: true })
   for (const f of readdirSync(o.dist)) if (f.endsWith('.tgz') || f === 'SHA256SUMS') rmSync(join(o.dist, f))
   rmSync(join(o.dist, UNCARRIED_DIR), { recursive: true, force: true })
-  for (const dir of [o.clientDir, o.serverDir, o.sdkDir, o.automationDir, o.connectorDir, o.sandboxDir, o.tallyDir])
+  for (const dir of [
+    o.clientDir,
+    o.serverDir,
+    o.sdkDir,
+    o.automationDir,
+    o.connectorDir,
+    o.sandboxDir,
+    o.tallyDir,
+    o.zernioDmsDir,
+  ])
     execFileSync('npm', ['pack', '--pack-destination', o.dist, '--ignore-scripts', '--silent'], {
       cwd: dir,
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -70,7 +81,7 @@ export function packRelease(o: {
   const connector = join(o.dist, `vibase-connector-${o.version}.tgz`)
   for (const t of [client, server, sdk, automation, connector])
     if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
-  const connectorPaths: Record<InstallableConnector['key'], string> = { sandbox: '', tally: '' }
+  const connectorPaths: Record<InstallableConnector['key'], string> = { sandbox: '', tally: '', 'zernio-dms': '' }
   for (const c of INSTALLABLE_CONNECTORS) {
     const packed = join(o.dist, tarballName(c, o.connectorVersions[c.key]))
     if (!existsSync(packed)) throw new Error(`npm pack did not produce ${packed}`)
@@ -100,6 +111,7 @@ export function packRelease(o: {
     connector,
     sandbox: connectorPaths.sandbox,
     tally: connectorPaths.tally,
+    zernioDms: connectorPaths['zernio-dms'],
     ...(template ? { template } : {}),
     sums,
   }

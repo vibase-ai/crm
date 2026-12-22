@@ -2,7 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
-import { SANDBOX, TALLY, type InstallableConnector } from './connector-packages.js'
+import { SANDBOX, TALLY, ZERNIO_DMS, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { buildReleaseManifest, listFiles, type ReleaseManifest } from './manifest.js'
 
@@ -361,6 +361,8 @@ export const sandboxPackageJson = (version: string, kitVersion: string): Record<
   installableConnectorJson(SANDBOX, version, kitVersion)
 export const tallyPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
   installableConnectorJson(TALLY, version, kitVersion)
+export const zernioDmsPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
+  installableConnectorJson(ZERNIO_DMS, version, kitVersion)
 
 export interface SandboxStageInput {
   outDir: string
@@ -403,6 +405,20 @@ export const stageSandbox = (i: SandboxStageInput): void =>
   stageInstallableConnector(SANDBOX, { ...i, readme: i.sandboxReadme, distDir: i.sandboxDistDir })
 export const stageTally = (i: TallyStageInput): void =>
   stageInstallableConnector(TALLY, { ...i, readme: i.tallyReadme, distDir: i.tallyDistDir })
+
+export interface ZernioDmsStageInput {
+  outDir: string
+  /** The Zernio DM connector's own version. */
+  version: string
+  /** The kit's version in this release: the floor of the peer range. */
+  kitVersion: string
+  license: string
+  zernioDmsReadme: string
+  /** The built `dist/` directory (`buildZernioDms`'s `<outDir>/dist`), copied to `dist/`. */
+  zernioDmsDistDir: string
+}
+export const stageZernioDms = (i: ZernioDmsStageInput): void =>
+  stageInstallableConnector(ZERNIO_DMS, { ...i, readme: i.zernioDmsReadme, distDir: i.zernioDmsDistDir })
 
 export interface SdkStageInput {
   outDir: string
