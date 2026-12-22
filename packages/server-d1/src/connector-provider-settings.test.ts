@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineConnector, defineProvider } from '@vibase/connector'
 import { uuidv7 } from '@vibase/storage'
+import { nodeStreams } from '@vibase/api/test/streams'
 import { connectorHostPortsFor } from './compose.js'
 import { INSTANCE, SETTINGS_URL, openSettingsKit, request, type SettingsKit } from './test/connector-settings-kit.js'
 
@@ -369,5 +370,47 @@ describe('CORS on the kit provider route (decision 1125.19)', () => {
     const index = await preflight(wk as never, '/connector-settings', 'PUT')
     expect(route.headers.get('access-control-allow-methods')?.split(',')).toContain('PUT')
     expect(index.headers.get('access-control-allow-methods')?.split(',') ?? []).not.toContain('PUT')
+  })
+})
+
+// [[CHN1131]] group 5 ([[CHN211]] D12): the provider settings answer carries the redirect URI to register at the provider, for a provider whose installed connector declares `authorize`.
+describe('CHN1131 group 5: the redirect URI line', () => {
+  const asked: string[] = []
+  const oauthProvider = defineProvider({ id: 'oidc', settings: [{ name: 'client_id', required: true }] })
+  const oidcMail = defineConnector({
+    id: 'oidc-mail',
+    provider: oauthProvider,
+    channels: ['email'],
+    capabilities: ['capture'],
+    authorize: (async (input: { redirect_uri: string }) => {
+      asked.push(input.redirect_uri)
+      return { url: 'https://login.oidc.test/authorize' }
+    }) as never,
+    complete: (async () => ({ refused: { code: 'exchange_failed', message: 'no' } })) as never,
+  })
+  const w = () => k.compose({}, { connectors: [acmeMail, oidcMail], streams: nodeStreams() } as never)
+
+  it('answers the exact callback URI for the provider with authorize, equal to what authorize is given for the same instance, in the view and in the index', async () => {
+    const via = w()
+    const token = await owner()
+    const view = await get(via, token, 'oidc')
+    expect(view.status).toBe(200)
+    expect(view.body.redirect_uri).toBe(`${INSTANCE.PUBLIC_BASE_URL}/connectors/oidc/oauth/callback`)
+    const index = await request(via, 'GET', '/connector-settings', { token })
+    expect(index.body.providers.find((p: any) => p.provider === 'oidc').redirect_uri).toBe(view.body.redirect_uri)
+    const authorized = await request(via, 'POST', '/meta/v1/connections/authorize', {
+      token,
+      body: { connector: 'oidc-mail' },
+    })
+    expect(authorized.status, authorized.text).toBe(200)
+    expect(asked).toEqual([view.body.redirect_uri])
+  })
+
+  it('a provider whose connectors declare no authorize (acme) has no redirect_uri in its answer or in the index', async () => {
+    const via = w()
+    const token = await owner()
+    expect('redirect_uri' in (await get(via, token, 'acme')).body).toBe(false)
+    const index = await request(via, 'GET', '/connector-settings', { token })
+    expect(index.body.providers.find((p: any) => p.provider === 'acme')).not.toHaveProperty('redirect_uri')
   })
 })

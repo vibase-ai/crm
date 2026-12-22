@@ -50,6 +50,8 @@ export async function handleConnectorIngress(
   if (!ingress) return json(404, { error: { code: 'not_found', message: 'no such route' } })
   const names = ofProvider.map((c) => c.id).join(', ')
   let events: Array<Record<string, unknown>>
+  /** [[CHN211]] D9: the provider's own answer to the request, sent after the events are routed. */
+  let respond: Response | null = null
   try {
     const result = await ingress(req, await deps.settings(providerId!))
     if (isObject(result) && 'refused' in result) {
@@ -74,6 +76,29 @@ export async function handleConnectorIngress(
       return failed()
     }
     events = result.events as Array<Record<string, unknown>>
+    if (result.respond !== undefined) {
+      const r = result.respond
+      if (
+        !isObject(r) ||
+        typeof r.status !== 'number' ||
+        !Number.isInteger(r.status) ||
+        r.status < 200 ||
+        r.status > 599 ||
+        typeof r.content_type !== 'string' ||
+        r.content_type === '' ||
+        typeof r.body !== 'string'
+      ) {
+        log(
+          `${providerId} ingress (connectors ${names}) answered a respond that is not { status 200-599, content_type, body }`,
+        )
+        return failed()
+      }
+      // A null-body status (204, 205, 304) cannot carry one: the Response constructor refuses it.
+      respond = new Response([204, 205, 304].includes(r.status) ? null : r.body, {
+        status: r.status,
+        headers: { 'content-type': r.content_type },
+      })
+    }
   } catch (err) {
     log(`${providerId} ingress (connectors ${names}) threw`, err)
     return failed()
@@ -90,5 +115,5 @@ export async function handleConnectorIngress(
       return failed()
     }
   }
-  return json(200, handled === 0 ? { ignored: true } : { handled })
+  return respond ?? json(200, handled === 0 ? { ignored: true } : { handled })
 }

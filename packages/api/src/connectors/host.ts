@@ -107,6 +107,11 @@ export interface ConnectorHostApi {
   settings(): Promise<Record<string, string>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
+  /** [[CHN211]] D10: the subset of the ids (at most 100) already in `message_sources` for this connection. */
+  known(connectionId: string, providerMessageIds: readonly string[]): Promise<string[]>
+  /** [[CHN211]] D11: a connector's resume point on the stream `connector:<connector id>:<name>`. */
+  cursor(connectionId: string, name: string): Promise<string | null>
+  setCursor(connectionId: string, name: string, value: string | null): Promise<void>
   workflow(name: string): {
     create(options?: { id?: string; params?: unknown }): Promise<unknown>
     get(id: string): Promise<unknown>
@@ -115,6 +120,10 @@ export interface ConnectorHostApi {
 
 /** D16: at most this many messages per call. */
 export const CAPTURE_MAX_MESSAGES = 25
+/** [[CHN211]] D10, D11: at most this many ids per `known` call; the bounds of a cursor value and the shape of its name (the kit's `INTEGRATION_NAME_PATTERN`, which this package does not import at run time). */
+export const KNOWN_MAX_IDS = 100
+const CURSOR_MAX_LENGTH = 8192
+const CURSOR_NAME = /^[a-z][a-z0-9-]{0,39}$/
 const STATUSES = ['active', 'reauth_required', 'suspended'] as const
 
 interface ConnectionRow {
@@ -518,6 +527,98 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
     )
   }
 
+  /** [[CHN211]] D10: the subset of the ids already in `message_sources` for this connection, in the order asked, each once. Read-only. */
+  async function known(connectionId: string, ids: readonly string[]): Promise<string[]> {
+    if (!Array.isArray(ids)) throw new ConnectorHostError('invalid_message', 'ids must be a list')
+    if (ids.length > KNOWN_MAX_IDS)
+      throw new ConnectorHostError('too_many_ids', `at most ${KNOWN_MAX_IDS} ids per call`)
+    await own(connectionId)
+    const unique = [...new Set(ids)]
+    if (unique.length === 0) return []
+    const held = await sourced(deps, connectionId, unique)
+    return unique.filter((id) => held.has(id))
+  }
+
+  /** [[CHN211]] D11: the stream a connector's cursor `name` lives on; the `connector:` prefix is reserved for this. */
+  const streamOf = (name: unknown): string => {
+    if (typeof name !== 'string' || !CURSOR_NAME.test(name))
+      throw new ConnectorHostError(
+        'invalid_cursor',
+        'a cursor name is a lower-case letter, then lower-case letters, digits and hyphens (at most 40)',
+      )
+    return `connector:${connector.id}:${name}`
+  }
+
+  async function cursor(connectionId: string, name: string): Promise<string | null> {
+    const stream = streamOf(name)
+    await own(connectionId)
+    const op = defineOperation<string | null>({
+      name: 'connectors.host_cursor',
+      mutates: false,
+      reads: (qc) => ({
+        row: readMaybe(
+          qc.db
+            .selectFrom('connection_sync_streams')
+            .select('connection_sync_streams.cursor')
+            .where('connection_sync_streams.connection_id', '=', connectionId)
+            .where('connection_sync_streams.stream', '=', stream),
+        ),
+      }),
+      build: (found) =>
+        unit({
+          steps: [],
+          events: [],
+          decode: () => {
+            const r = found.maybe('row')
+            return r && r.cursor !== null && r.cursor !== undefined ? String(r.cursor) : null
+          },
+        }),
+    })
+    return (await execute(deps.binding, internal, op)).value
+  }
+
+  /** Machinery, no event, no lease (the table is on `api-routes`' list of writes that emit none): a value upserts the stream's row, `null` clears the cursor of a row that exists and creates nothing. */
+  async function setCursor(connectionId: string, name: string, value: string | null): Promise<void> {
+    const stream = streamOf(name)
+    if (value !== null && (typeof value !== 'string' || value.length < 1 || value.length > CURSOR_MAX_LENGTH))
+      throw new ConnectorHostError('invalid_cursor', `a cursor is null or 1 to ${CURSOR_MAX_LENGTH} characters`)
+    const { row } = await own(connectionId)
+    const at = deps.clock().toISOString()
+    const op = defineOperation<void>({
+      name: 'connectors.host_set_cursor',
+      mutates: true,
+      reads: () => ({}),
+      build: (_found, qc) =>
+        unit({
+          steps: [
+            value === null
+              ? step(
+                  qc.db
+                    .updateTable('connection_sync_streams')
+                    .set({ cursor: null })
+                    .where('connection_id', '=', connectionId)
+                    .where('stream', '=', stream),
+                )
+              : step(
+                  qc.db
+                    .insertInto('connection_sync_streams')
+                    .values({
+                      connection_id: connectionId,
+                      stream,
+                      cursor: value,
+                      created_by: row.owner_id,
+                      created_at: at,
+                    })
+                    .onConflict((oc) => oc.columns(['connection_id', 'stream']).doUpdateSet({ cursor: value })),
+                ),
+          ],
+          events: [],
+          decode: () => undefined,
+        }),
+    })
+    await execute(deps.binding, internal, op)
+  }
+
   return {
     capture,
     captureEvents,
@@ -556,6 +657,9 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         throw new ConnectorHostError('invalid_credential', 'a credential is a value, not nothing')
       await deps.ports.storeCredential(connectionId, row.owner_id, credential)
     },
+    known,
+    cursor,
+    setCursor,
     workflow(name: string) {
       if (typeof name !== 'string' || !connector.workflows || !Object.hasOwn(connector.workflows, name))
         throw new ConnectorHostError('workflow_unknown', `${connector.id} declares no Workflow named ${String(name)}`)

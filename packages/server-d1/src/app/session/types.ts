@@ -66,6 +66,8 @@ export interface ProviderSettingsView {
   connectors: string[]
   settings: { name: string; secret: boolean; required: boolean; set: boolean; value: string | null }[]
   configured: boolean
+  /** [[CHN211]] D12: the redirect URI to register at the provider, present only for a provider whose connector connects through the browser. */
+  redirect_uri?: string
   updated_at: string | null
   updated_by: string | null
 }

@@ -5,6 +5,7 @@ import type { Context } from 'hono'
 import { ApiError } from '../errors.js'
 import type { AppEnv } from '../rest/app.js'
 import { credentialsKeyOf } from './config.js'
+import { connectorRedirectUri, publicBaseUrlOf } from './connector-oauth.js'
 import { sealSetting } from './connector-settings.js'
 import type { InstalledConnector } from './installed.js'
 import {
@@ -26,6 +27,8 @@ interface KitProvider {
   id: string
   settings: readonly Definition[]
   connectors: string[]
+  /** Whether an installed connector of the provider connects through the browser: the owner then registers the redirect URI at the provider ([[CHN211]] D12). */
+  oauth: boolean
 }
 
 /** The installed kit providers that declare settings, with the connectors that use each, sorted by id. Gmail's id is never one: its route and view are Gmail's own (planner decision 4). */
@@ -34,8 +37,9 @@ export function providersWithSettings(installed: readonly InstalledConnector[]):
   for (const c of installed) {
     const { id, settings } = c.provider
     if (id === GMAIL_ID || !settings || settings.length === 0) continue
-    const found = byId.get(id) ?? { id, settings, connectors: [] }
+    const found = byId.get(id) ?? { id, settings, connectors: [], oauth: false }
     found.connectors.push(c.id)
+    if (typeof c.authorize === 'function') found.oauth = true
     byId.set(id, found)
   }
   return [...byId.values()]
@@ -71,7 +75,7 @@ export function providerSettingsHandlers(deps: ProviderSettingsHandlerDeps) {
   const { port, env } = deps.runtime
 
   /** One provider's view: its definitions, with a secret only as set and a plain value as stored. */
-  const viewOf = (provider: KitProvider, rows: readonly ConnectorSettingRow[]) => {
+  const viewOf = (provider: KitProvider, rows: readonly ConnectorSettingRow[], origin: string) => {
     const latest = rows.reduce<ConnectorSettingRow | undefined>(
       (a, r) => (a === undefined || r.updatedAt > a.updatedAt ? r : a),
       undefined,
@@ -91,6 +95,7 @@ export function providerSettingsHandlers(deps: ProviderSettingsHandlerDeps) {
       connectors: provider.connectors,
       settings,
       configured: settings.every((s) => !s.required || s.set),
+      ...(provider.oauth ? { redirect_uri: connectorRedirectUri(publicBaseUrlOf(env) ?? origin, provider.id) } : {}),
       updated_at: latest?.updatedAt ?? null,
       updated_by: latest?.updatedBy ?? null,
     }
@@ -164,11 +169,12 @@ export function providerSettingsHandlers(deps: ProviderSettingsHandlerDeps) {
   }
 
   const authorOf = (c: Context<AppEnv>) => c.var.principal.actor.id
+  const originOf = (c: Context<AppEnv>) => new URL(c.req.url).origin
 
   const index = async (c: Context<AppEnv>): Promise<Response> => {
     requireOwnerSession(c.var.principal)
     const providers = []
-    for (const p of providersWithSettings(deps.installed)) providers.push(viewOf(p, await port.read(p.id)))
+    for (const p of providersWithSettings(deps.installed)) providers.push(viewOf(p, await port.read(p.id), originOf(c)))
     return c.json({ providers })
   }
 
@@ -183,7 +189,7 @@ export function providerSettingsHandlers(deps: ProviderSettingsHandlerDeps) {
         auditId: deps.newId(),
         now: deps.clock().toISOString(),
       })
-    return c.json(viewOf(provider, await port.read(provider.id)))
+    return c.json(viewOf(provider, await port.read(provider.id), originOf(c)))
   }
 
   return { index, one }

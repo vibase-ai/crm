@@ -34,6 +34,9 @@ import { pkceChallenge, pkceVerifier, signState, verifyState } from './state.js'
 /** The path of a provider's connector callback ([[CHN1066]] D18's prefix): what the redirect URI names and the composition routes to core. */
 export const connectorCallbackPath = (provider: string): string =>
   `/connectors/${encodeURIComponent(provider)}/oauth/callback`
+/** The redirect URI of a provider's connector callback under `base`: what `authorize` and `complete` are given and what the owner registers at the provider ([[CHN211]] D6, D12). One derivation for all three. */
+export const connectorRedirectUri = (base: string, provider: string): string =>
+  `${base}${connectorCallbackPath(provider)}`
 export const CONNECTOR_CALLBACK_ROUTE = '/connectors/:provider/oauth/callback'
 const CALLBACK_PATH_PATTERN = /^\/connectors\/[^/]+\/oauth\/callback$/
 /** Whether a request path is exactly a connector's OAuth callback: the one path of `/connectors/<provider>/*` that is core's. */
@@ -59,6 +62,10 @@ export interface ConnectorOAuthConfig {
 
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== ''
 
+/** `PUBLIC_BASE_URL` without a trailing slash; null when unset. */
+export const publicBaseUrlOf = (env: Record<string, string | undefined>): string | null =>
+  present(env.PUBLIC_BASE_URL) ? env.PUBLIC_BASE_URL.trim().replace(/\/+$/, '') : null
+
 /** Reads the connector OAuth configuration from the Worker's variables: null unless `OAUTH_STATE_SECRET` is set and `CREDENTIALS_KEY` is a usable key. */
 export function parseConnectorOAuthConfig(env: Record<string, string | undefined>): ConnectorOAuthConfig | null {
   const { key, keyVersion } = credentialsKeyOf(env)
@@ -67,7 +74,7 @@ export function parseConnectorOAuthConfig(env: Record<string, string | undefined
     stateSecret: env.OAUTH_STATE_SECRET,
     credentialsKey: key,
     keyVersion,
-    publicBaseUrl: present(env.PUBLIC_BASE_URL) ? env.PUBLIC_BASE_URL.trim().replace(/\/+$/, '') : null,
+    publicBaseUrl: publicBaseUrlOf(env),
     returnUrl: present(env.CONNECT_RETURN_URL) ? env.CONNECT_RETURN_URL.trim() : null,
   }
 }
@@ -155,7 +162,7 @@ export async function authorizeConnector(
   try {
     raw = await (installed.authorize as (input: unknown, host?: unknown) => unknown)(
       {
-        redirect_uri: `${base}${connectorCallbackPath(installed.provider.id)}`,
+        redirect_uri: connectorRedirectUri(base, installed.provider.id),
         state,
         code_challenge: challenge,
         capabilities: requested,
@@ -270,7 +277,7 @@ export function connectorCallbackHandler(deps: ConnectorCallbackDeps): (c: Conte
       raw = await (installed.complete as (input: unknown, host?: unknown) => unknown)(
         {
           code,
-          redirect_uri: `${base}${connectorCallbackPath(providerId)}`,
+          redirect_uri: connectorRedirectUri(base, providerId),
           code_verifier: await pkceVerifier(config.stateSecret, claims.nonce),
           capabilities: requested,
         },

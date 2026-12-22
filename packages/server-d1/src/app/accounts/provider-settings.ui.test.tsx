@@ -175,3 +175,37 @@ describe('the provider settings form (D12)', () => {
     expect(api.gmailSettings).toHaveBeenCalled()
   })
 })
+
+// [[CHN1131]] group 5 ([[CHN211]] D12): a provider whose connector connects through the browser shows the redirect URI to register, with a copy button as Gmail's panel does; a provider without one shows none.
+describe('the redirect URI line (CHN211 D12)', () => {
+  const URI = 'https://crm.example.test/connectors/microsoft/oauth/callback'
+  const oauthView = () => ({
+    provider: 'microsoft',
+    connectors: ['outlook'],
+    configured: false,
+    updated_at: null,
+    updated_by: null,
+    redirect_uri: URI,
+    settings: [
+      { name: 'client_id', secret: false, required: true, set: false, value: null },
+      { name: 'client_secret', secret: true, required: true, set: false, value: null },
+    ],
+  })
+  it('shows the URI and a copy button for a provider that carries one', async () => {
+    show(fakeApi({ index: async () => ok({ providers: [oauthView()] }) }))
+    const form = await screen.findByRole('group', { name: 'microsoft settings' })
+    expect(within(form).getByText(URI)).not.toBeNull()
+    expect(within(form).getByRole('button', { name: 'Copy redirect URI' })).not.toBeNull()
+  })
+  it('shows neither for a provider with no redirect_uri, even beside one that has it', async () => {
+    show(fakeApi({ index: async () => ok({ providers: [view({ region: 'eu' }), oauthView()] }) }))
+    const acme = await screen.findByRole('group', { name: 'acme settings' })
+    expect(within(acme).queryByRole('button', { name: 'Copy redirect URI' })).toBeNull()
+    expect(within(acme).queryByText(/connectors\/.*oauth\/callback/)).toBeNull()
+    expect(
+      within(await screen.findByRole('group', { name: 'microsoft settings' })).getAllByRole('button', {
+        name: 'Copy redirect URI',
+      }),
+    ).toHaveLength(1)
+  })
+})

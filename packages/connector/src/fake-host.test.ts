@@ -193,3 +193,88 @@ describe('the fake host takes the message channel as core does', () => {
     expect(await code(host.capture('c1', [dm('a', named)]))).toBe(expected === 'ok' ? 'no refusal' : expected)
   })
 })
+
+// [[CHN1131]] groups 2 and 3 ([[CHN211]] D10, D11): `known`, `cursor` and `setCursor`. The case table below is the one core's host runs too (`packages/api/src/connectors/host-sync.integration.d1.test.ts`), so the fake refuses what core refuses with the same codes.
+describe('CHN1131 group 2: host.known (D10)', () => {
+  const two = () =>
+    createFakeHost({
+      connections: [
+        { id: 'a', capabilities: ['capture'] },
+        { id: 'b', capabilities: ['capture'] },
+      ],
+    })
+  it('answers only the ids captured on that connection, in the order asked, each once', async () => {
+    const host = two()
+    await host.capture('a', [msg('m1'), msg('m2')])
+    await host.capture('b', [msg('m3')])
+    expect(await host.known('a', ['m2', 'm3', 'zz', 'm1', 'm2'])).toEqual(['m2', 'm1'])
+    expect(await host.known('b', ['m1', 'm2', 'm3'])).toEqual(['m3'])
+  })
+  it('empty input and a connection with nothing captured answer []', async () => {
+    const host = two()
+    expect(await host.known('a', [])).toEqual([])
+    expect(await host.known('a', ['m1'])).toEqual([])
+  })
+  it('100 ids are fine, 101 are too_many_ids; an unknown connection is connection_not_found', async () => {
+    const host = two()
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`)
+    expect(await host.known('a', ids(100))).toEqual([])
+    expect(await code(host.known('a', ids(101)))).toBe('too_many_ids')
+    expect(await code(host.known('nope', ['m1']))).toBe('connection_not_found')
+    expect(await code(host.known('a', 'm1' as never))).toBe('invalid_message')
+  })
+})
+
+describe('CHN1131 group 3: host.cursor and host.setCursor (D11)', () => {
+  const two = () =>
+    createFakeHost({
+      connections: [
+        { id: 'a', capabilities: ['capture'] },
+        { id: 'b', capabilities: ['capture'] },
+      ],
+    })
+  it('round-trips, null clears, and an unknown name reads null', async () => {
+    const host = two()
+    expect(await host.cursor('a', 'inbox')).toBeNull()
+    await host.setCursor('a', 'inbox', 'https://graph.test/delta?token=1')
+    expect(await host.cursor('a', 'inbox')).toBe('https://graph.test/delta?token=1')
+    await host.setCursor('a', 'inbox', 'next')
+    expect(await host.cursor('a', 'inbox')).toBe('next')
+    await host.setCursor('a', 'inbox', null)
+    expect(await host.cursor('a', 'inbox')).toBeNull()
+    expect(await host.cursor('a', 'sent')).toBeNull()
+  })
+  it('two connections and two names never see each other', async () => {
+    const host = two()
+    await host.setCursor('a', 'inbox', 'a-inbox')
+    await host.setCursor('b', 'inbox', 'b-inbox')
+    await host.setCursor('a', 'sent', 'a-sent')
+    expect(await host.cursor('a', 'inbox')).toBe('a-inbox')
+    expect(await host.cursor('b', 'inbox')).toBe('b-inbox')
+    expect(await host.cursor('b', 'sent')).toBeNull()
+  })
+  const refusals: Array<[string, () => Promise<unknown>, string]> = [
+    ['an unknown connection', () => two().cursor('nope', 'inbox'), 'connection_not_found'],
+    ['setCursor on an unknown connection', () => two().setCursor('nope', 'inbox', 'x'), 'connection_not_found'],
+    ['a name with a capital', () => two().cursor('a', 'Inbox'), 'invalid_cursor'],
+    ['a name with a colon', () => two().setCursor('a', 'in:box', 'x'), 'invalid_cursor'],
+    ['an empty name', () => two().cursor('a', ''), 'invalid_cursor'],
+    ['a name of 41 characters', () => two().cursor('a', `a${'b'.repeat(40)}`), 'invalid_cursor'],
+    ['an empty value', () => two().setCursor('a', 'inbox', ''), 'invalid_cursor'],
+    ['a value over 8,192 characters', () => two().setCursor('a', 'inbox', 'x'.repeat(8193)), 'invalid_cursor'],
+    ['a value that is not a string', () => two().setCursor('a', 'inbox', 5 as never), 'invalid_cursor'],
+  ]
+  it.each(refusals)('refuses %s by name', async (_label, call, expected) => {
+    expect(await code(call())).toBe(expected)
+  })
+  it('a value of 8,192 characters and a name of 40 are accepted', async () => {
+    const host = two()
+    await host.setCursor('a', `a${'b'.repeat(39)}`, 'x'.repeat(8192))
+    expect((await host.cursor('a', `a${'b'.repeat(39)}`))?.length).toBe(8192)
+  })
+  it('writes no capture, status or credential record', async () => {
+    const host = two()
+    await host.setCursor('a', 'inbox', 'x')
+    expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [] })
+  })
+})
