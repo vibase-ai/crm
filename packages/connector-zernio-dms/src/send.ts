@@ -2,6 +2,7 @@
 // `reconcile` lists the conversation's newest messages and answers `found` or `unknown`: Zernio says an empty list is inconclusive, so it never answers `not_found`.
 import type { ConnectorHost, ReconcileOutcome, SendInput, SendOutcome } from '@vibase/connector'
 import { mapMessage } from './map.js'
+import { KEY_REJECTED, markStatus } from './read.js'
 import { callZernio, errorCodeOf, isRecord } from './zernio.js'
 
 const log = (what: string, err: unknown): void =>
@@ -32,8 +33,11 @@ export async function send(input: SendInput, host: ConnectorHost): Promise<SendO
     return { kind: 'sent', result: { provider_message_id: messageId, conversation_id: post.provider_thread_id } }
   }
   const code = errorCodeOf(body)
-  if (status === 401)
+  if (status === 401) {
+    // CHN1126 1126.6: besides the outcome the rail acts on, the connection shows the owner it needs the key fixed.
+    await markStatus(host, input.connection_id, 'reauth_required', KEY_REJECTED).catch(() => null)
     return { kind: 'not_sent', code: 'reauth_required', message: 'Zernio rejected the api_key setting' }
+  }
   if (status === 402) return { kind: 'not_sent', code: 'provider_rejected', message: 'Zernio needs billing to send' }
   if (status === 429 || status === 503)
     return {

@@ -8,7 +8,10 @@ const SRC = dirname(fileURLToPath(import.meta.url))
 const specifiers = (source: string): string[] =>
   [...source.matchAll(/(?<!['"])\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string)
 const shipped = readdirSync(SRC).filter(
-  (f) => /\.ts$/.test(f) && !/\.(test|typecheck)\.ts$/.test(f) && !/^(fake-zernio|fixtures)\.ts$/.test(f),
+  (f) =>
+    /\.ts$/.test(f) &&
+    !/\.(test|typecheck)\.ts$/.test(f) &&
+    !/^(fake-zernio|fake-step|fixtures|history|workflow-kit)\.ts$/.test(f),
 )
 
 describe('the boundary', () => {

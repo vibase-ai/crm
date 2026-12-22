@@ -140,14 +140,20 @@ describe('CHN1070 group 3: the host is scoped to its connector (1070.3, 1070.4)'
     }
   }
 
-  it('connections() lists only this connector’s live connections: id, account_id, capabilities and address; none gives []', async () => {
+  it('connections() lists only this connector’s live connections: id, account_id, capabilities, address and status; none gives []', async () => {
     expect(await hostFor().connections()).toEqual([])
     const mine = await seed({ address: 'mine@sandbox.test' })
     await seed({ connector: 'other', provider: 'other' })
     await seed({ connector: null })
     await seed({ deleted_at: '2026-11-01T00:00:00.000Z' })
     expect(await hostFor().connections()).toEqual([
-      { id: mine.id, account_id: mine.account_id, capabilities: ['capture', 'send'], address: 'mine@sandbox.test' },
+      {
+        id: mine.id,
+        account_id: mine.account_id,
+        capabilities: ['capture', 'send'],
+        address: 'mine@sandbox.test',
+        status: 'active',
+      },
     ])
   })
 

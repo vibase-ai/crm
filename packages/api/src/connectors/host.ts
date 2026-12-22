@@ -101,7 +101,9 @@ export interface ConnectorHostApi {
   /** [[CHN1101]] D4: the events of a calendar connector, through the capture Google Calendar's run uses. */
   captureEvents(connectionId: string, events: readonly unknown[]): Promise<CalendarCaptureResult>
   setStatus(connectionId: string, status: string, reason?: string): Promise<void>
-  connections(): Promise<Array<{ id: string; account_id: string; capabilities: string[]; address?: string }>>
+  connections(): Promise<
+    Array<{ id: string; account_id: string; capabilities: string[]; address?: string; status: string }>
+  >
   settings(): Promise<Record<string, string>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
@@ -540,6 +542,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         account_id: r.account_id,
         capabilities: r.capabilities ?? [],
         address: r.address,
+        status: r.status,
       }))
     },
     settings: () => deps.ports.settings(connector.provider.id),

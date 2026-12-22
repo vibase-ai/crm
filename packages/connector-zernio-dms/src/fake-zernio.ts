@@ -22,12 +22,26 @@ export interface FakeZernioOptions {
   media?: Record<string, [number, string, string] | [number, string, string, number]>
   /** `GET /v2/accounts` answers this status instead of the list. */
   accountsStatus?: number
+  /** CHN1126: a conversation's whole history, paged as Zernio pages it (`limit`, `cursor`, `sort` sent-asc/sent-desc), by conversation id; wins over `conversations` for its ids. */
+  history?: Record<string, readonly unknown[]>
+  /** CHN1126: `GET /v2/conversations` lists these (a conversation's `updatedAt` is its change instant), paged by `limit` and `cursor`, narrowed by `updatedSince` (oldest change first) and `accountId`. */
+  conversationList?: readonly Record<string, unknown>[]
+  /** CHN1126: what `GET /v2/accounts/<id>` answers (default: a connected, active account). */
+  account?: { status: number; body?: unknown }
+  /** CHN1126: asked before any route, with the call's `n`th occurrence of its path; an answer replaces the route's. For a `429` or `401` at the k-th call. */
+  intercept?: (call: {
+    method: string
+    path: string
+    query: URLSearchParams
+    nth: number
+  }) => { status: number; body?: unknown; headers?: Record<string, string> } | undefined
 }
 
 export function createFakeZernio(options: FakeZernioOptions = {}) {
   const requests: Recorded[] = []
   const original = globalThis.fetch
   let sends = 0
+  const seen = new Map<string, number>()
   const respond = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
     new Response(body === undefined ? null : JSON.stringify(body), {
       status,
@@ -58,6 +72,40 @@ export function createFakeZernio(options: FakeZernioOptions = {}) {
     })
     if (url.hostname === 'api.zernio.com' && url.pathname.startsWith('/v2/')) {
       const path = url.pathname.slice('/v2'.length)
+      const nth = (seen.get(`${method} ${path}`) ?? 0) + 1
+      seen.set(`${method} ${path}`, nth)
+      const forced = options.intercept?.({ method, path, query: url.searchParams, nth })
+      if (forced !== undefined) return respond(forced.status, forced.body, forced.headers)
+      if (path === '/conversations' && method === 'GET' && options.conversationList !== undefined) {
+        const q = url.searchParams
+        const since = q.get('updatedSince')
+        const rows = options.conversationList
+          .filter((c) => q.get('accountId') === null || c.accountId === q.get('accountId'))
+          .filter((c) => since === null || Date.parse(String(c.updatedAt)) >= Date.parse(since))
+          .sort((a, b) => Date.parse(String(a.updatedAt)) - Date.parse(String(b.updatedAt)))
+        const limit = Number(q.get('limit') ?? 50)
+        const from = Number(q.get('cursor')?.replace('c', '') ?? 0)
+        const more = from + limit < rows.length
+        return respond(200, {
+          data: rows.slice(from, from + limit),
+          pagination: { nextCursor: more ? `c${from + limit}` : null, hasMore: more },
+          meta: { accountsQueried: 1, accountsFailed: 0, failedAccounts: [] },
+        })
+      }
+      const one = /^\/accounts\/([^/]+)$/.exec(path)
+      if (one !== null && method === 'GET') {
+        const a = options.account ?? {
+          status: 200,
+          body: {
+            id: decodeURIComponent(one[1]!),
+            platform: 'whatsapp',
+            status: 'connected',
+            isActive: true,
+            needsReconnection: false,
+          },
+        }
+        return respond(a.status, a.body ?? { error: { code: 'not_found' } })
+      }
       if (path === '/accounts' && method === 'GET') {
         if (options.accountsStatus !== undefined)
           return respond(options.accountsStatus, { error: { code: 'invalid_credentials', message: 'no' } })
@@ -79,6 +127,20 @@ export function createFakeZernio(options: FakeZernioOptions = {}) {
         return respond(answer.status, answer.body, answer.headers)
       }
       const m = /^\/conversations\/([^/]+)\/messages$/.exec(path)
+      const whole = m === null ? undefined : options.history?.[decodeURIComponent(m[1]!)]
+      if (whole !== undefined) {
+        const q = url.searchParams
+        const at = (x: unknown) => Date.parse(String((x as { sentAt?: string }).sentAt))
+        const rows = [...whole].sort((a, b) => (q.get('sort') === 'sent-desc' ? at(b) - at(a) : at(a) - at(b)))
+        const limit = Number(q.get('limit') ?? 50)
+        const from = Number(q.get('cursor')?.replace('m', '') ?? 0)
+        const more = from + limit < rows.length
+        return respond(200, {
+          data: rows.slice(from, from + limit),
+          pagination: { nextCursor: more ? `m${from + limit}` : null, hasMore: more },
+          sortApplied: q.get('sort') ?? 'sent-asc',
+        })
+      }
       if (m !== null && method === 'GET') {
         if ((options.listStatus ?? 200) !== 200)
           return respond(options.listStatus!, { error: { code: 'internal_error' } })

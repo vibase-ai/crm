@@ -168,6 +168,8 @@ export interface HostConnection {
   account_id: string
   capabilities: readonly Capability[]
   address?: string
+  /** [[CHN1126]] 1126.4: the connection's status now (additive in contract 1): a tick skips a `suspended` connection, and a sweep restores `active` only from `reauth_required`. */
+  status: ConnectionStatus
 }
 
 /** D15: the per-call host object core binds to the calling connector. Types only here. */

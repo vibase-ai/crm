@@ -13,6 +13,14 @@ export type ZernioResult =
   | { kind: 'response'; status: number; body: unknown; retryAfterMs?: number }
   | { kind: 'network' }
 
+/** Zernio refused the workspace's key (a `401`): the connection needs the owner (CHN1126 1126.6). A name only: no message, no key. */
+export class KeyRejectedError extends Error {
+  override name = 'KeyRejectedError'
+  constructor() {
+    super('zernio_key_rejected')
+  }
+}
+
 /** `Retry-After` is seconds or an HTTP date; the wait in milliseconds, or undefined when there is none to read. */
 export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
   if (header === null || header.trim() === '') return undefined
@@ -74,7 +82,7 @@ export function e164Of(value: unknown): string | null {
 
 /**
  * Fetches an attachment's bytes (CHN212 E6). The key goes only to Zernio's own host: a relative URL is Zernio's, an absolute URL on `zernio.com` too, and any other absolute URL (a message we sent, a media link
- * as supplied) is fetched with no credential. `null` for a refusal that will not change (a `4xx`); throws for a failure a redelivery may fix (no answer, `5xx`, `429`).
+ * as supplied) is fetched with no credential. `null` for a refusal that will not change (a `4xx`); throws `KeyRejectedError` for a `401` from Zernio's own host; throws for a failure a redelivery may fix (no answer, `5xx`, `429`).
  */
 export async function fetchAttachment(
   key: string,
@@ -92,6 +100,7 @@ export async function fetchAttachment(
   } catch {
     throw new Error('attachment_fetch_failed')
   }
+  if (res.status === 401 && ours) throw new KeyRejectedError()
   if (res.status === 429 || res.status >= 500) throw new Error('attachment_fetch_failed')
   if (!res.ok) return null
   return { bytes: new Uint8Array(await res.arrayBuffer()), mimeType: res.headers.get('content-type') }

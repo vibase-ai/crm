@@ -1,14 +1,15 @@
 // `handle` (CHN213 D15, D16): an event from `ingress` is routed to the connection whose `account_id` is the event's, among this connector's own, and captured as one `whatsapp` message. It keeps to one message's capture: Zernio gives five seconds.
 import type { CapturedAttachment, ConnectorHost, ProviderEvent } from '@vibase/connector'
 import { attachmentRefs, mapMessage, type ZernioConversationRef } from './map.js'
-import { callZernio, fetchAttachment, isRecord, type ZernioJson } from './zernio.js'
+import { KEY_REJECTED, markStatus } from './read.js'
+import { callZernio, fetchAttachment, isRecord, KeyRejectedError, type ZernioJson } from './zernio.js'
 
 const log = (line: string): void => console.log(`[zernio-dms] ${line}`)
 
 /** CHN213 D15 (amended, 1134.15): all of a message's attachments are fetched together under one deadline, inside Zernio's five seconds. */
 export const ATTACHMENT_DEADLINE_MS = 3000
 
-type Settled = { got: Awaited<ReturnType<typeof fetchAttachment>> } | { failed: true }
+type Settled = { got: Awaited<ReturnType<typeof fetchAttachment>> } | { failed: true; rejected?: true }
 
 /**
  * Fetches the attachments concurrently. One that misses the deadline, or that Zernio refuses for good (a 4xx), is left out and counted in one log line; a network error, a 5xx or a 429 inside the deadline throws, so Zernio retries the delivery.
@@ -30,12 +31,14 @@ async function attachmentsOf(
         Promise.race([
           fetchAttachment(key, ref.url).then(
             (got): Settled => ({ got }),
-            (): Settled => ({ failed: true }),
+            (err): Settled => (err instanceof KeyRejectedError ? { failed: true, rejected: true } : { failed: true }),
           ),
           late,
         ]),
       ),
     )
+    // A key Zernio refuses (CHN1126 1126.6): not a delivery to retry, the connection needs the owner.
+    if (settled.some((r) => r !== 'late' && 'rejected' in r)) throw new KeyRejectedError()
     const out: CapturedAttachment[] = []
     let left = 0
     refs.forEach((ref, i) => {
@@ -67,6 +70,7 @@ async function refetch(key: string, event: ProviderEvent): Promise<ZernioJson | 
       query: { sort: 'sent-desc', limit: '100' },
     },
   )
+  if (res.kind === 'response' && res.status === 401) throw new KeyRejectedError()
   if (res.kind !== 'response' || res.status !== 200 || !isRecord(res.body) || !Array.isArray(res.body.data)) return null
   return res.body.data.find((m): m is ZernioJson => isRecord(m) && m.id === message.id) ?? null
 }
@@ -75,6 +79,22 @@ export async function handle(event: ProviderEvent, host: ConnectorHost): Promise
   const connection = (await host.connections()).find((c) => c.account_id === event.account_id)
   // An event of another number in the workspace, or of a connection that does not capture: not ours to keep.
   if (connection === undefined || !connection.capabilities.includes('capture') || !connection.address) return
+  try {
+    await capture(event, host, connection.id, connection.address)
+  } catch (err) {
+    if (!(err instanceof KeyRejectedError)) throw err
+    // The delivery is dropped as for an inactive connection: Zernio's retries would meet the same 401.
+    await markStatus(host, connection.id, 'reauth_required', KEY_REJECTED)
+    log('Zernio rejected the api_key setting: the connection needs the owner and the delivery was dropped')
+  }
+}
+
+async function capture(
+  event: ProviderEvent,
+  host: ConnectorHost,
+  connectionId: string,
+  ownNumber: string,
+): Promise<void> {
   const key = (await host.settings()).api_key ?? ''
   let message = event.message as ZernioJson
   if (event.truncated === true) {
@@ -88,7 +108,7 @@ export async function handle(event: ProviderEvent, host: ConnectorHost): Promise
   const conversation = (isRecord(event.conversation) ? event.conversation : undefined) as
     | ZernioConversationRef
     | undefined
-  const input = { message, conversation, metadata: event.metadata, ownNumber: connection.address }
+  const input = { message, conversation, metadata: event.metadata, ownNumber }
   // Map first: a message that is skipped makes no media request.
   const first = mapMessage(input)
   if (first.kind === 'skipped') {
@@ -97,7 +117,7 @@ export async function handle(event: ProviderEvent, host: ConnectorHost): Promise
   }
   const mapped = mapMessage({ ...input, attachments: await attachmentsOf(key, message) }) as typeof first
   try {
-    await host.capture(connection.id, [mapped.message])
+    await host.capture(connectionId, [mapped.message])
   } catch (err) {
     // A connection that is not active any more: dropped, as an event for no connection is.
     if (isRecord(err) || err instanceof Error) {

@@ -422,9 +422,13 @@ export const connectedReadsUnknown = defineConnector({
     void connection.status
   },
 })
-export const hostConnection: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'] }
+export const hostConnection: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'], status: 'active' }
 // @ts-expect-error a host connection names its account
-export const hostConnectionWithoutAccount: HostConnection = { id: 'c', capabilities: ['capture'] }
+export const hostConnectionWithoutAccount: HostConnection = { id: 'c', capabilities: ['capture'], status: 'active' }
+// @ts-expect-error a host connection names its status (CHN1126 1126.4)
+export const hostConnectionWithoutStatus: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'] }
+// @ts-expect-error a status is one of the three
+export const hostConnectionBadStatus: HostConnection = { id: 'c', account_id: 'a', capabilities: [], status: 'closed' }
 export const sendInput: SendInput = {
   connection_id: 'c',
   channel: 'whatsapp',

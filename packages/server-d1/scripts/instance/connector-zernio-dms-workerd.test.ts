@@ -13,6 +13,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sealSetting } from '@vibase/api'
 import { openControlDb, type D1Like } from '@vibase/storage-d1'
 import { applyControlMigrations, applyMigrations } from '@vibase/storage-d1/test'
+import { generateConfig } from './config.js'
+import { parseSettings } from './settings.js'
+import { validSettings } from './test-kit.js'
 import zernioDms from '../../../connector-zernio-dms/src/index.js'
 import { createFakeZernio } from '../../../connector-zernio-dms/src/fake-zernio.js'
 import {
@@ -27,6 +30,7 @@ import {
   outgoing,
 } from '../../../connector-zernio-dms/src/fixtures.js'
 import { bootstrapD1 } from '../../src/bootstrap-d1.js'
+import { conv, messagesOf } from '../../../connector-zernio-dms/src/history.js'
 import { buildRealCorePackage, REAL_VERSION, realCoreDeps } from './real-core-kit.js'
 import { EMPTY_SCHEMA_FILE } from './schema-file.js'
 import { addConnector } from './test-kit.js'
@@ -348,6 +352,169 @@ describe('CHN213 D6, D13, D15: connector-zernio-dms in the real bundle', () => {
       await mf.dispose().catch(() => {})
     }
     expect(logs.join('')).not.toMatch(/connector_failed|\[connector\].*failed/)
+    expect(logs.join('')).not.toContain(API_KEY)
+  }, 240_000)
+})
+
+describe('CHN1126 group 9: the backfill and the hourly sweep in the real bundle', () => {
+  it('binds both Workflows, the scheduled hour starts the sweep through core’s host, and a backfill started through its binding captures the history', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'chn1126-folder-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, 'package.json'), '{"name":"folder","private":true,"type":"module"}\n')
+    addZernio(dir)
+    const prepared = prepareWorker(realCoreDeps(pkg, dir), dir)
+    const config = (
+      generateConfig as (...a: unknown[]) => { workflows: Array<{ binding: string; name: string; class_name: string }> }
+    )(
+      { compatibility_date: '2026-07-30' },
+      parseSettings(JSON.stringify(validSettings()), '/s.json'),
+      { worker: 'w.js', assets: 'a', migrations: 'm', controlMigrations: 'c' },
+      {},
+      (prepared as unknown as { workflows: unknown[] }).workflows,
+    )
+    const mine = config.workflows.filter((w) => w.binding.startsWith('CONNECTOR_ZERNIO_DMS_'))
+    expect(mine.map((w) => w.name.replace(/-[^-]+$/, '')).sort()).toEqual([
+      'vb-zernio-dms-backfill',
+      'vb-zernio-dms-sweep',
+    ])
+    const bindings = Object.fromEntries(
+      config.workflows.map((w) => [w.binding, { name: `chn1126-${w.binding.toLowerCase()}`, className: w.class_name }]),
+    )
+
+    // Everything the fake Zernio holds is recent, so the sweep's window (the instance's own start minus 48 hours) holds it.
+    const hour = Date.now() - 3_600_000
+    const zernio = createFakeZernio({
+      conversationList: [conv(0, new Date(hour).toISOString())],
+      history: { 'conv-0': messagesOf(0, 2, hour) },
+    })
+    const root = mkdtempSync(join(tmpdir(), 'chn1126-mf-'))
+    dirs.push(root)
+    const logs: string[] = []
+    const mf = new Miniflare({
+      port: 0,
+      modules: [
+        { type: 'ESModule', path: join(root, 'worker.js'), contents: readFileSync(prepared.bundle, 'utf8') },
+        { type: 'Text', path: join(root, 'vibase.schema.json'), contents: EMPTY_SCHEMA_FILE },
+      ],
+      modulesRoot: root,
+      compatibilityDate: '2026-07-30',
+      compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+      d1Databases: { DB: 'chn1126-db', CONTROL_DB: 'chn1126-control' },
+      d1Persist: join(root, 'd1'),
+      r2Buckets: ['BODIES'],
+      r2Persist: false,
+      workflows: bindings,
+      workflowsPersist: false,
+      bindings: {
+        AUTH_PROVIDER: '',
+        PUBLIC_BASE_URL: 'https://api.example.test',
+        VERSION: '0.0.0',
+        COMMIT: 'abc',
+        CREDENTIALS_KEY: Buffer.from(KEY_BYTES).toString('base64'),
+      },
+      handleRuntimeStdio: (stdout: Readable, stderr: Readable) => {
+        stdout.on('data', (d: Buffer) => logs.push(String(d)))
+        stderr.on('data', (d: Buffer) => logs.push(String(d)))
+      },
+      outboundService: (request: Request) => zernio.fetch(request),
+    })
+    try {
+      await mf.ready
+      const d1 = (await mf.getD1Database('DB')) as unknown as D1Like
+      const control = (await mf.getD1Database('CONTROL_DB')) as unknown as D1Like
+      await applyMigrations(d1)
+      await applyControlMigrations(control)
+      const boot = await bootstrapD1(
+        d1,
+        {
+          organizationName: 'Acme',
+          email: 'boot@x.test',
+          agentName: 'bot',
+          authProvider: 'none',
+          authOrgId: 'org_acme',
+          scopes: AGENT_SCOPES,
+        },
+        { control: openControlDb(control) },
+      )
+      const at = '2026-12-01T08:00:00.000Z'
+      for (const [name, value] of [
+        ['api_key', API_KEY],
+        ['webhook_secret', WEBHOOK_SECRET],
+      ] as const) {
+        const sealed = await sealSetting(KEY_BYTES, 1, value, crypto.getRandomValues(new Uint8Array(12)))
+        await control
+          .prepare(
+            'insert into connector_settings (connector, name, value, secret, key_version, updated_at, updated_by) values (?, ?, ?, 1, ?, ?, ?)',
+          )
+          .bind('zernio', name, sealed.value, sealed.keyVersion, at, boot.userId)
+          .run()
+      }
+      const [identityId, connectionId] = [
+        '0190b2c4-0000-7000-8000-00000000d001',
+        '0190b2c4-0000-7000-8000-00000000d002',
+      ]
+      await d1.batch([
+        d1.prepare("insert or ignore into connection_providers (provider) values ('zernio')"),
+        d1
+          .prepare(
+            "insert into identities (id, kind, value, own, created_by, created_at, updated_at) values (?, 'phone', ?, 1, ?, ?, ?)",
+          )
+          .bind(identityId, OWN_NUMBER, boot.userId, at, at),
+        d1
+          .prepare(
+            "insert into connections (id, provider, connector, capabilities, identity_id, owner_id, account_id, status, granted_scopes, connected_at, created_by, created_at, updated_at, exclude_group_addresses, exclude_personal_domains, contact_creation) values (?, 'zernio', 'zernio-dms', '[\"capture\",\"send\"]', ?, ?, ?, 'active', '[]', ?, ?, ?, ?, 1, 1, ?)",
+          )
+          .bind(connectionId, identityId, boot.userId, ACCOUNT_ID, at, boot.userId, at, at, 'none'),
+      ])
+      const messages = async () =>
+        (
+          (await (
+            await mf.dispatchFetch('http://localhost/api/v1/messages', {
+              headers: { authorization: `Bearer ${boot.key}` },
+            })
+          ).json()) as { data: Array<{ id: string; channel: string; external_id: string }> }
+        ).data
+      const until = async (n: number) => {
+        let got = await messages()
+        for (let i = 0; i < 60 && got.length < n; i++) {
+          await new Promise((r) => setTimeout(r, 500))
+          got = await messages()
+        }
+        return got
+      }
+
+      // The scheduled event at a minute divisible by 60: the tick starts the sweep through core's real host, which lists the connection with its status.
+      const worker = await mf.getWorker()
+      await worker.scheduled({ cron: '* * * * *', scheduledTime: new Date(Date.UTC(2026, 11, 18, 10, 0, 0)) })
+      const swept = await until(2)
+      expect(
+        swept.map((m) => m.channel),
+        logs.join(''),
+      ).toEqual(['whatsapp', 'whatsapp'])
+      expect(swept.map((m) => m.external_id).sort()).toEqual(['wamid.c0m0', 'wamid.c0m1'])
+
+      // A backfill started through its binding: the same history again, captured once (the connection is already holding it).
+      const env = await mf.getBindings<Record<string, { create(o: unknown): Promise<unknown> }>>()
+      const older = createFakeZernio({ conversationList: [conv(1)], history: { 'conv-1': messagesOf(1, 3) } })
+      zernio.fetch = older.fetch
+      await env.CONNECTOR_ZERNIO_DMS_BACKFILL!.create({ id: connectionId, params: { connection_id: connectionId } })
+      const all = await until(5)
+      expect(all.map((m) => m.external_id).sort(), logs.join('')).toEqual([
+        'wamid.c0m0',
+        'wamid.c0m1',
+        'wamid.c1m0',
+        'wamid.c1m1',
+        'wamid.c1m2',
+      ])
+      // The seeded connection's contact_creation is none and this test makes no contact: history capture created none (213.4).
+      const contacts = (await (
+        await mf.dispatchFetch('http://localhost/api/v1/contacts', { headers: { authorization: `Bearer ${boot.key}` } })
+      ).json()) as { data: unknown[] }
+      expect(contacts.data).toEqual([])
+    } finally {
+      await mf.dispose().catch(() => {})
+    }
+    expect(logs.join('')).not.toMatch(/\[connector\].*failed/)
     expect(logs.join('')).not.toContain(API_KEY)
   }, 240_000)
 })

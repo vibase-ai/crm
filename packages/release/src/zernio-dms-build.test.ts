@@ -28,7 +28,26 @@ afterAll(() => rmSync(built.root, { recursive: true, force: true }))
 
 describe('buildZernioDms', () => {
   it("emits a .js and a .d.ts for each module of the connector's closure, only under dist/, with no tests, no fake Zernio and no source maps", () => {
-    const modules = ['connect', 'handle', 'index', 'ingress', 'map', 'send', 'signature', 'zernio']
+    const modules = [
+      'account',
+      'backfill',
+      'connect',
+      'connected',
+      'handle',
+      'index',
+      'ingress',
+      'map',
+      'read',
+      'run',
+      'send',
+      'signature',
+      'step',
+      'sweep',
+      'tick',
+      'walk',
+      'workflows',
+      'zernio',
+    ]
     expect(built.files).toEqual(modules.flatMap((m) => [`dist/${m}.d.ts`, `dist/${m}.js`]).sort())
   })
   it('every import in the output is a relative file or @vibase/connector', () => {

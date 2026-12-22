@@ -85,12 +85,12 @@ describe('CHN1124 group 1: the fake host lists the account of each connection', 
     const host = createFakeHost({
       connections: [
         { id: 'c1', account_id: 'acct-1', capabilities: ['capture'] },
-        { id: 'c2', capabilities: ['capture'] },
+        { id: 'c2', capabilities: ['capture'], status: 'suspended' },
       ],
     })
-    expect((await host.connections()).map((c) => [c.id, c.account_id])).toEqual([
-      ['c1', 'acct-1'],
-      ['c2', 'c2'],
+    expect((await host.connections()).map((c) => [c.id, c.account_id, c.status])).toEqual([
+      ['c1', 'acct-1', 'active'],
+      ['c2', 'c2', 'suspended'],
     ])
   })
 })

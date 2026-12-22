@@ -212,6 +212,7 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
         id: c.id,
         account_id: c.account_id ?? c.id,
         capabilities: c.capabilities,
+        status: c.status,
         ...(c.address === undefined ? {} : { address: c.address }),
       }))
     },

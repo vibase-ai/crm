@@ -58,10 +58,15 @@ Vibase looks the number up among your Zernio workspace's accounts. It refuses wi
 
 ## What is captured
 
-- **Only messages from the moment the connection is on.** Earlier history is not brought in yet: a connection starts empty and fills as messages arrive.
+- **History, then new messages.** When you connect the number, a background job copies every WhatsApp conversation Zernio holds for it, oldest message first, and then the live webhook keeps it current. History arrives over minutes to hours (Zernio limits requests and the job waits when asked), and running it twice captures nothing twice. Attachments are fetched for live messages only: history brings the text.
+- **A sweep every hour.** Once an hour Vibase also re-reads the conversations Zernio changed in the last 48 hours, so a message whose webhook failed is found within the hour and nothing is captured twice.
 - **No contacts are made by default.** A customer whose number Vibase does not know stays an unattached phone identity on the conversation; one whose number is already on a contact is linked to it. To create contacts from the people you write to or who write to you, change the connection's setting: `connections.update` with `contact_creation` of `sent` or `sent_and_received`.
 - **Skipped, not guessed.** A message whose other side has no phone number (a WhatsApp username) and a message from a group conversation are skipped.
 - **Attachments** are fetched from Zernio at capture, because the links Zernio sends expire. They are fetched together within three seconds; one that is not ready in time, or that Zernio refuses, is left out and the message is still captured.
+
+## When the connection needs you
+
+Each hourly sweep first reads the account in Zernio. If Zernio says the account needs reconnecting, or it is no longer connected, or Zernio refuses your API key, the connection becomes `reauth_required` and nothing more is captured until you fix it: reconnect the account in Zernio or save a working `api_key`. The next hourly sweep finds it healthy and brings the connection back to `active` on its own. A connection you suspended yourself is never changed. A history copy that meets the same problem waits an hour at a time and carries on from where it stopped, and ends after seven days.
 
 ## Reply
 
