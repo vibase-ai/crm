@@ -9,8 +9,16 @@ export const CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] 
 export type Capability = (typeof CAPABILITIES)[number]
 
 /** Core's channel names a connector may carry (`calendar` is a connector channel, not a message channel: [[CHN1101]] D3). `@vibase/api` exports the same list (`CONNECTOR_CHANNELS`); a type-level test there holds the two equal (1066.37). */
-export const CONNECTOR_CHANNELS = ['email', 'calendar'] as const
+export const CONNECTOR_CHANNELS = ['email', 'calendar', 'whatsapp'] as const
 export type ConnectorChannel = (typeof CONNECTOR_CHANNELS)[number]
+/** The channels a captured message may name: every connector channel but `calendar` ([[CHN213]] D4). */
+export type MessageChannel = Exclude<ConnectorChannel, 'calendar'>
+/** What a connector's connections are addressed by ([[CHN213]] D5): a mailbox's email address or a phone number. The connection's own identity is of this kind. */
+export const ADDRESS_KINDS = ['email', 'phone'] as const
+export type AddressKind = (typeof ADDRESS_KINDS)[number]
+/** Which addresses of captured messages may get a contact ([[CHN213]] D6): the values of a connection's `contact_creation`. */
+export const CONTACT_CREATIONS = ['none', 'sent', 'sent_and_received'] as const
+export type ContactCreation = (typeof CONTACT_CREATIONS)[number]
 
 /** A provider event as the provider's `ingress` turns a request into one: plain data. */
 export interface ProviderEvent {
@@ -79,6 +87,11 @@ export interface CapturedAttachment {
  * original as bytes with its `ext` and `content_type`. Plain data: core stores the body, the original and the attachments in R2 through the pipeline.
  */
 export interface CapturedMessage {
+  /**
+   * The channel the message belongs to ([[CHN213]] D4): optional when the connector carries one message channel (it is that channel), required when it carries more. A channel the connector does not carry, and `calendar`, is
+   * refused `invalid_message`.
+   */
+  channel?: MessageChannel
   /** The provider's own id of the message; a second capture of it on the same connection is `existing`. */
   provider_message_id: string
   provider_thread_id: string
@@ -396,6 +409,10 @@ export interface ConnectableConfig extends ConnectorBase {
   channels: readonly [ConnectorChannel, ...ConnectorChannel[]]
   capabilities: readonly [Capability, ...Capability[]]
   connect: (input: ConnectInput) => Promise<ConnectAnswer> | ConnectAnswer
+  /** [[CHN213]] D5: the kind of address a connection of this connector has (default `email`); `connections.create` normalises the address by it and makes the own identity of that kind. */
+  address_kind?: AddressKind
+  /** [[CHN213]] D6: the default `contact_creation` of this connector's connections (default `sent`); the owner changes it with `connections.update`. */
+  contact_creation?: ContactCreation
   inbound?: Readonly<Record<string, InboundPreset>>
 }
 
@@ -404,6 +421,8 @@ export interface PresetConfig extends ConnectorBase {
   channels?: undefined
   capabilities?: undefined
   connect?: undefined
+  address_kind?: undefined
+  contact_creation?: undefined
   inbound: Readonly<Record<string, InboundPreset>>
 }
 

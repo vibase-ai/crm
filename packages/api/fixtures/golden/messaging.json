@@ -303,7 +303,7 @@
           "response": {
             "error": {
               "code": "validation_error",
-              "message": "filter channel: Invalid option: expected one of \"email\"|\"form\"|\"linkedin\"|\"x\"|\"github\"|\"discord\"|\"phone\"|\"video\"|\"in_person\""
+              "message": "filter channel: Invalid option: expected one of \"email\"|\"form\"|\"linkedin\"|\"x\"|\"github\"|\"discord\"|\"phone\"|\"video\"|\"in_person\"|\"whatsapp\""
             }
           },
           "events": []

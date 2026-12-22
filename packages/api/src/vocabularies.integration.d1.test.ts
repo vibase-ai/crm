@@ -36,7 +36,18 @@ const associationRelationBody = () => {
   return options((op.request!.body as any).shape.relation.unwrap())
 }
 
-const CHANNEL_VALUES = ['email', 'form', 'linkedin', 'x', 'github', 'discord', 'phone', 'video', 'in_person']
+const CHANNEL_VALUES = [
+  'email',
+  'form',
+  'linkedin',
+  'x',
+  'github',
+  'discord',
+  'phone',
+  'video',
+  'in_person',
+  'whatsapp',
+]
 const INTERACTION_KIND_VALUES = [
   'message',
   'reaction',

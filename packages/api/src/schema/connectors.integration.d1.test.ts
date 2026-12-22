@@ -58,6 +58,7 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'sandbox',
         channels: ['email', 'calendar'],
         capabilities: ['capture', 'send'],
+        address_kind: 'email',
         injects: ['email', 'calendar'],
       },
       {
@@ -65,6 +66,7 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'mailonly',
         channels: ['email'],
         capabilities: ['capture'],
+        address_kind: 'email',
         injects: ['email'],
       },
       {
@@ -72,6 +74,7 @@ describe('schema.get lists the installed connectors', () => {
         provider: 'zernio',
         channels: ['email'],
         capabilities: ['send', 'delivery_events'],
+        address_kind: 'email',
         injects: [],
       },
     ])
@@ -127,6 +130,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'forms',
         channels: [],
         capabilities: [],
+        address_kind: 'email',
         injects: [],
         integrations: [
           { name: 'forms-cb', verify: 'callback', unsigned: true, normalizes: true },
@@ -140,6 +144,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'mail',
         channels: ['email'],
         capabilities: ['capture'],
+        address_kind: 'email',
         injects: [],
         integrations: [{ name: 'mail-hook', verify: 'callback', unsigned: false, normalizes: false }],
       },
@@ -148,6 +153,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         provider: 'sandbox',
         channels: ['email', 'calendar'],
         capabilities: ['capture', 'send'],
+        address_kind: 'email',
         injects: ['email', 'calendar'],
       },
     ])

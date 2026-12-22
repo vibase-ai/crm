@@ -10,6 +10,10 @@ export interface InstalledConnector {
   /** Absent on a connector that only contributes inbound presets ([[API1093]] D33): it has no connection, so no channel, capability or `connect`. Every consumer tolerates the absence. */
   readonly channels?: readonly string[] | undefined
   readonly capabilities?: readonly string[] | undefined
+  /** [[CHN213]] D5: the kind of address a connection of this connector has; `email` when undeclared. */
+  readonly address_kind?: 'email' | 'phone' | undefined
+  /** [[CHN213]] D6: the default `contact_creation` of this connector's connections; `sent` when undeclared. */
+  readonly contact_creation?: 'none' | 'sent' | 'sent_and_received' | undefined
   /** Called as `connect({ address, capabilities })`; its answer is parsed by `connections.create`. Absent: the connector is not connectable (`400 connector_not_connectable`). */
   readonly connect?: ((...args: never[]) => unknown) | undefined
   /** [[API1093]] D33: the integrations the connector contributes to inbound endpoints, by name, parsed at runtime by `inbound/presets.ts` (the kit's `InboundPreset`). */
@@ -33,3 +37,11 @@ export interface InstalledConnector {
   /** CHN1072 D9 (1072.4): the connector's schedule; `run` is called as `run(host)` by core's per-minute tick when the scheduled minute divides by `every_minutes`. */
   readonly tick?: { readonly every_minutes: number; readonly run: (...args: never[]) => unknown }
 }
+
+/** [[CHN213]] D5: the kind of address of a connector's connections. A declaration built by hand, past the kit's `defineConnector`, with a value outside the two kinds reads as the default. */
+export const addressKindOf = (c: InstalledConnector): 'email' | 'phone' =>
+  c.address_kind === 'phone' ? 'phone' : 'email'
+
+/** [[CHN213]] D6: the default `contact_creation` of a connector's connections; `sent` unless it declares one of the three. */
+export const contactCreationOf = (c: InstalledConnector): 'none' | 'sent' | 'sent_and_received' =>
+  c.contact_creation === 'none' || c.contact_creation === 'sent_and_received' ? c.contact_creation : 'sent'

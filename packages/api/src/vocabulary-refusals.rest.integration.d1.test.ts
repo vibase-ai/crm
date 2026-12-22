@@ -21,19 +21,19 @@ const call = async (method: string, path: string, body?: unknown) => {
 const refused = (message: string) => [400, { error: { code: 'validation_error', message } }]
 // [[CORE841]] widened the channels and the interaction kinds, so these two messages list the new values; the message kinds are unchanged.
 const CHANNEL =
-  'filter channel: Invalid option: expected one of "email"|"form"|"linkedin"|"x"|"github"|"discord"|"phone"|"video"|"in_person"'
+  'filter channel: Invalid option: expected one of "email"|"form"|"linkedin"|"x"|"github"|"discord"|"phone"|"video"|"in_person"|"whatsapp"'
 const KIND = 'filter kind: Invalid option: expected one of "message"|"reaction"'
 const INTERACTION_KIND =
   'filter kind: Invalid option: expected one of "message"|"reaction"|"meeting"|"call"|"dm"|"follow"|"connection_request"|"connection_accepted"|"comment"|"form_submission"'
 
 describe('an unknown value in a list filter', () => {
   it.each([
-    ['/api/v1/threads?channel=whatsapp', CHANNEL],
-    ['/api/v1/threads?channel=in.(email,whatsapp)', CHANNEL],
-    ['/api/v1/threads?channel=not.eq.whatsapp', CHANNEL],
-    ['/api/v1/messages?channel=whatsapp', CHANNEL],
+    ['/api/v1/threads?channel=telegram', CHANNEL],
+    ['/api/v1/threads?channel=in.(email,telegram)', CHANNEL],
+    ['/api/v1/threads?channel=not.eq.telegram', CHANNEL],
+    ['/api/v1/messages?channel=telegram', CHANNEL],
     ['/api/v1/messages?kind=call', KIND],
-    ['/api/v1/interactions?channel=whatsapp', CHANNEL],
+    ['/api/v1/interactions?channel=telegram', CHANNEL],
     ['/api/v1/interactions?kind=sms', INTERACTION_KIND],
   ])('%s is a 400', async (path, message) => {
     expect(await call('GET', path)).toEqual(refused(message))
@@ -46,6 +46,8 @@ describe('an unknown value in a list filter', () => {
 
   it.each([
     '/api/v1/threads?channel=form',
+    '/api/v1/threads?channel=whatsapp',
+    '/api/v1/interactions?channel=whatsapp',
     '/api/v1/messages?channel=email&kind=reaction',
     '/api/v1/interactions?channel=form&kind=message',
     '/meta/v1/connections?provider=google',

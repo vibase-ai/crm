@@ -26,7 +26,7 @@ import { afterOf, receipt, resultStep, toRecord } from '../storage/crud.js'
 import { CONNECTOR_CAPABILITIES } from '../vocabularies.js'
 import { captureOwners, identityOfAddress, noCaptureOwner } from './capture-owner.js'
 import { unfinishedPurge } from './connect.js'
-import type { InstalledConnector } from './installed.js'
+import { addressKindOf, contactCreationOf, type InstalledConnector } from './installed.js'
 
 const body = z.strictObject({
   connector: z
@@ -117,7 +117,7 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
     name: 'connections.create',
     summary: 'Connect an address to an installed connector',
     description:
-      "Human only. Names an installed connector and an address; Vibase asks the connector to connect it and records the connection, its own address (an own email identity), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.",
+      "Human only. Names an installed connector and an address (an email address, or a phone number for a messaging connector: schema.get lists each connector's address_kind); Vibase asks the connector to connect it and records the connection, its own address (an own identity of that kind), what the connection can do (capabilities: capture, send, and so on; default everything the connector offers) and the connector. Answers 201 with the connection. 404 connector_not_installed (checked before the address); 400 validation_error for an address that is not valid for the connector's kind; 422 capability_not_offered for a capability the connector does not offer, or with the connector's own code when it refuses the address; 409 already_connected for an account that is connected; 409 capture_owned when another live connection on the address already captures (connect again without capture, or disconnect it first); 409 purge_in_progress while a purge of the account has not finished; 502 connector_failed when the connector gave no valid answer. 403 user_required for an agent.",
     tags: ['connections'],
     method: 'post',
     path: '/connections',
@@ -130,19 +130,25 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
     request: { body },
     response: { status: 201, schema: connections.record },
     prepare: async (env, input) => {
-      // Refusal order: the scope and `d1Only` first (before `prepare`); then who (before the connector is called), the address, the connector, its capabilities, then its answer.
+      // Refusal order: the scope and `d1Only` first (before `prepare`); then who (before the connector is called), the connector, the address, its capabilities, then its answer.
       if (env.actor.kind !== 'user')
         throw new ApiError(403, 'user_required', 'connecting an account needs a signed-in person')
       const asked = input.body as z.infer<typeof body>
-      let address: string
-      try {
-        address = normalizeIdentityValue('email', asked.address)
-      } catch {
-        throw new ApiError(400, 'validation_error', 'address is not a valid email address')
-      }
+      // [[CHN213]] D5 (213.24): the connector first, because the kind of address is the connector's; an unknown connector answers 404 whatever the address.
       const installed = connectors.find((c) => c.id === asked.connector)
       if (!installed)
         throw new ApiError(404, 'connector_not_installed', `no connector "${asked.connector}" is installed`)
+      const kind = addressKindOf(installed)
+      let address: string
+      try {
+        address = normalizeIdentityValue(kind, asked.address)
+      } catch {
+        throw new ApiError(
+          400,
+          'validation_error',
+          `address is not a valid ${kind === 'phone' ? 'phone number' : 'email address'}`,
+        )
+      }
       // [[API1093]] D33: a connector that only contributes inbound presets has no connection to make.
       if (typeof installed.connect !== 'function' || installed.capabilities === undefined)
         throw new ApiError(
@@ -167,7 +173,7 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
       const capture = answer.capabilities.includes('capture')
       const connectionId = env.newId()
       const eventId = env.newId()
-      const ownProgram = ensureOwnProgram(env, { kind: 'email', value: address })
+      const ownProgram = ensureOwnProgram(env, { kind, value: address })
       return defineOperation<ConnectionRecord>({
         name: 'connections.create',
         mutates: true,
@@ -181,7 +187,7 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
               .where('connections.deleted_at', 'is', null),
           ),
           [PURGE]: readMaybe(unfinishedPurge(qc, answer.account_id, provider).limit(1)),
-          ...(capture ? { [OWNER]: readMaybe(captureOwners(qc, address, 'any').limit(1)) } : {}),
+          ...(capture ? { [OWNER]: readMaybe(captureOwners(qc, address, 'any', kind).limit(1)) } : {}),
           ...Object.fromEntries(Object.entries(ownProgram.reads(qc)).map(([k, v]) => [sub(k), v])),
         }),
         build: (found, qc) => {
@@ -232,7 +238,7 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
               sql<SqlBool>`not exists (select 1 from "connections" where "connections"."provider" = ${provider} and "connections"."account_id" = ${answer.account_id} and "connections"."deleted_at" is null)`,
             ),
           )
-          if (capture) steps.push(assertStep(qc, noCaptureOwner(qc, address, 'any')))
+          if (capture) steps.push(assertStep(qc, noCaptureOwner(qc, address, 'any', kind)))
           // 2. The provider's row (the one runtime writer of a reference table, D11) and the connection; neither provider row nor identity emits an event of its own.
           steps.push(
             bare(
@@ -253,14 +259,14 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
                 connector: installed.id,
                 capabilities: answer.capabilities,
                 account_id: answer.account_id,
-                identity_id: identityOfAddress(address) as never,
+                identity_id: identityOfAddress(address, kind) as never,
                 owner_id: actor,
                 status: 'active',
                 granted_scopes: [],
                 connected_at: at,
                 exclude_group_addresses: true,
                 exclude_personal_domains: true,
-                contact_creation: 'sent',
+                contact_creation: contactCreationOf(installed),
               }),
               'first-mutation',
             ),

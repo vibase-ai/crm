@@ -7,6 +7,7 @@ export type { FakeConnection, FakeHost, FakeHostOptions, FakeHostRecord } from '
 export { ConnectorHostError } from './host-error.js'
 export { CAPABILITIES, CONNECTOR_CHANNELS, CONTRACT_VERSION, INTEGRATION_NAME_PATTERN } from './types.js'
 export type {
+  AddressKind,
   CalendarCaptureResult,
   Capability,
   CapturedAttachment,
@@ -27,6 +28,7 @@ export type {
   ConnectorHost,
   ConnectorHostErrorCode,
   ConnectorTick,
+  ContactCreation,
   FormAnswer,
   DisconnectedConnection,
   HostConnection,
@@ -43,6 +45,7 @@ export type {
   IngressResult,
   InjectCalendarEventInput,
   InjectInput,
+  MessageChannel,
   OutboundPost,
   PresetConfig,
   PresetDeclaration,

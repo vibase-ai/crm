@@ -23,7 +23,7 @@ import {
 } from '@vibase/storage'
 import { captureCalendarEntries } from '../channels/gcal/capture.js'
 import { mapCapturedEvent, type MappedEvent } from '../channels/gcal/mapper.js'
-import type { ChannelMessage, ChannelPort } from '../channels/port.js'
+import type { ChannelMessage, ChannelName, ChannelPort } from '../channels/port.js'
 import { sourced } from '../channels/gmail/sync.js'
 import { htmlToMdast, textToMdast } from '../channels/gmail/mapper.js'
 import { toPlainText } from '../channels/markdown.js'
@@ -124,6 +124,7 @@ interface ConnectionRow {
   deleted_at: string | null
   owner_id: string
   address: string
+  address_kind: string
 }
 
 const bytes = z.instanceof(Uint8Array)
@@ -136,6 +137,8 @@ const participant = z.strictObject({
   role: z.enum(['from', 'to', 'cc', 'bcc']),
 })
 const captured = z.strictObject({
+  // [[CHN213]] D4: checked against the connector's message channels below, with the invalid_message code
+  channel: z.string().optional(),
   provider_message_id: z.string().min(1).max(1024),
   provider_thread_id: z.string().min(1).max(1024),
   external_id: z.string().min(1).max(1024),
@@ -204,7 +207,7 @@ const attachmentType = (mime: string): 'image' | 'video' | 'audio' | 'file' => {
 }
 
 /** The in-memory port over the messages of one call (D16): `readMessage` answers the passed message, `fetchAttachment` its passed bytes. */
-function memoryPort(connectionId: string, messages: readonly Captured[]): ChannelPort {
+function memoryPort(connectionId: string, channel: ChannelName, messages: readonly Captured[]): ChannelPort {
   const byId = new Map(messages.map((m) => [m.provider_message_id, m]))
   const channelMessage = (m: Captured): ChannelMessage => {
     const formatted = { type: 'root' as const, children: (m.html ? htmlToMdast(m.html) : textToMdast(m.text)) as never }
@@ -225,7 +228,7 @@ function memoryPort(connectionId: string, messages: readonly Captured[]): Channe
         })),
       },
       facts: {
-        channel: 'email',
+        channel,
         kind: 'message',
         external_id: m.external_id,
         ...(m.fallback_external_id === undefined ? {} : { fallback_external_id: m.fallback_external_id }),
@@ -257,7 +260,7 @@ function memoryPort(connectionId: string, messages: readonly Captured[]): Channe
     }
   }
   return {
-    channel: 'email',
+    channel,
     readMessage: async (_conn, id) => {
       const m = byId.get(id)
       return m ? channelMessage(m) : { skip: 'unknown_message' }
@@ -287,7 +290,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
       mutates: false,
       reads: (qc) => ({
         row: readMaybe(
-          sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address
+          sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
             from connections c join identities i on i.id = c.identity_id where c.id = ${id}`.compile(qc.db),
         ),
         settings: captureSettingsRead(qc, id).read,
@@ -339,10 +342,21 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         )
       messages.push(parsed.data)
     })
+    // [[CHN213]] D4: a message's channel is the one it names, or the connector's one message channel; a channel the connector does not carry, calendar included, and a missing one among several are `invalid_message`.
+    const carried = connector.channels === undefined ? ['email'] : connector.channels.filter((c) => c !== 'calendar')
+    const channelOf = new Map<Captured, ChannelName>()
+    messages.forEach((m, i) => {
+      const named = m.channel ?? (carried.length === 1 ? carried[0] : undefined)
+      if (named === undefined || !carried.includes(named))
+        throw new ConnectorHostError(
+          'invalid_message',
+          `message ${i} names no channel ${connector.id} carries (channel)`,
+        )
+      channelOf.set(m, named as ChannelName)
+    })
     if (messages.length === 0 || settings === null) return { captured: 0, existing: 0, skipped: 0 }
     const unique = [...new Set(messages.map((m) => m.provider_message_id))]
     const held = await sourced(deps, connectionId, unique)
-    const fresh = unique.filter((id) => !held.has(id))
     const ctx: PipelineContext = {
       binding: deps.binding,
       organizationId: deps.organizationId,
@@ -355,15 +369,21 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
       ...(deps.attachmentMaxBytes ? { attachmentMaxBytes: deps.attachmentMaxBytes } : {}),
       ...(deps.builtIns ? { builtIns: deps.builtIns } : {}),
     }
-    const result = await captureMessages(ctx, memoryPort(connectionId, messages), { id: connectionId }, fresh, {
-      exclude: captureFilter(settings, row.address),
-      contactCreation: settings.contact_creation,
-    })
-    return {
-      captured: result.captured,
-      existing: held.size + result.existing,
-      skipped: Object.values(result.skipped).reduce((a, b) => a + b, 0),
+    // [[CHN213]] D4: one pipeline run per channel, each over a port of its own channel (the usual case is one).
+    const total = { captured: 0, existing: held.size, skipped: 0 }
+    const exclude = captureFilter(settings, row.address_kind === 'email' ? row.address : null)
+    for (const channel of new Set(channelOf.values())) {
+      const own = messages.filter((m) => channelOf.get(m) === channel)
+      const fresh = [...new Set(own.map((m) => m.provider_message_id))].filter((id) => !held.has(id))
+      const result = await captureMessages(ctx, memoryPort(connectionId, channel, own), { id: connectionId }, fresh, {
+        exclude,
+        contactCreation: settings.contact_creation,
+      })
+      total.captured += result.captured
+      total.existing += result.existing
+      total.skipped += Object.values(result.skipped).reduce((a, b) => a + b, 0)
     }
+    return total
   }
 
   /** [[CHN1101]] D4: the shared calendar capture over the passed events, as the connection's owner, no horizon. */
@@ -505,7 +525,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         mutates: false,
         reads: (qc) => ({
           rows: readSet(
-            sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address
+            sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
               from connections c join identities i on i.id = c.identity_id
               where c.connector = ${connector.id} and c.deleted_at is null order by c.connected_at, c.id`.compile(
               qc.db,
@@ -554,5 +574,6 @@ function rowOf(r: Row): ConnectionRow {
     deleted_at: r.deleted_at === null || r.deleted_at === undefined ? null : num(r.deleted_at),
     owner_id: String(r.owner_id),
     address: String(r.address),
+    address_kind: String(r.address_kind),
   }
 }

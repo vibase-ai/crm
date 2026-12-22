@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, INTEGRATION_NAME_PATTERN } from './types.js'
+import { ADDRESS_KINDS, CONTACT_CREATIONS, CONTRACT_VERSION, INTEGRATION_NAME_PATTERN } from './types.js'
 import type {
   ConnectableConfig,
   ConnectableDeclaration,
@@ -26,7 +26,15 @@ export function defineConnector<I extends InboundMap<I>>(
 ): PresetDeclaration
 export function defineConnector(config: ConnectableConfig | PresetConfig): ConnectableDeclaration | PresetDeclaration {
   // Read as one loose shape: the checks below are the run-time half of the type's union, for a declaration that got past it.
-  const c = config as { id: string; channels?: unknown; capabilities?: unknown; connect?: unknown; inbound?: object }
+  const c = config as {
+    id: string
+    channels?: unknown
+    capabilities?: unknown
+    connect?: unknown
+    address_kind?: unknown
+    contact_creation?: unknown
+    inbound?: object
+  }
   const connectable = c.connect !== undefined
   if (!connectable && c.inbound === undefined)
     throw new Error(`connector ${c.id}: declare connect (with channels and capabilities) or inbound`)
@@ -34,6 +42,11 @@ export function defineConnector(config: ConnectableConfig | PresetConfig): Conne
     throw new Error(`connector ${c.id}: connect needs channels and capabilities`)
   if (!connectable && (c.channels !== undefined || c.capabilities !== undefined))
     throw new Error(`connector ${c.id}: channels and capabilities need connect`)
+  // [[CHN213]] D5, D6: a declared address kind or contact policy outside the lists is a throw here, for a declaration that got past the types.
+  if (c.address_kind !== undefined && !(ADDRESS_KINDS as readonly unknown[]).includes(c.address_kind))
+    throw new Error(`connector ${c.id}: address_kind is one of ${ADDRESS_KINDS.join(', ')}`)
+  if (c.contact_creation !== undefined && !(CONTACT_CREATIONS as readonly unknown[]).includes(c.contact_creation))
+    throw new Error(`connector ${c.id}: contact_creation is one of ${CONTACT_CREATIONS.join(', ')}`)
   for (const name of Object.keys(c.inbound ?? {}))
     if (!INTEGRATION_NAME_PATTERN.test(name))
       throw new Error(

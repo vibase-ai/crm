@@ -78,4 +78,42 @@ describe('API1093 D33 inbound declarations', () => {
   it('accepts the longest name the pattern allows', () => {
     expect(() => defineConnector({ id: 'k', provider, inbound: { ['a'.repeat(40)]: { verify } } })).not.toThrow()
   })
+
+  // [[CHN213]] D5, D6: a connector may declare the kind of its address and its connections' default contact policy.
+  it('keeps address_kind and contact_creation as declared', () => {
+    const c = defineConnector({
+      id: 'dm',
+      provider,
+      channels: ['whatsapp'],
+      capabilities: ['capture'],
+      address_kind: 'phone',
+      contact_creation: 'none',
+      connect,
+    })
+    expect(c).toMatchObject({ address_kind: 'phone', contact_creation: 'none', channels: ['whatsapp'] })
+  })
+  it.each(['sms', '', 'PHONE'])('throws for the address_kind %j', (kind) => {
+    expect(() =>
+      defineConnector({
+        id: 'dm',
+        provider,
+        channels: ['whatsapp'],
+        capabilities: ['capture'],
+        address_kind: kind,
+        connect,
+      } as never),
+    ).toThrow('address_kind')
+  })
+  it.each(['always', '', 'Sent'])('throws for the contact_creation %j', (policy) => {
+    expect(() =>
+      defineConnector({
+        id: 'dm',
+        provider,
+        channels: ['email'],
+        capabilities: ['capture'],
+        contact_creation: policy,
+        connect,
+      } as never),
+    ).toThrow('contact_creation')
+  })
 })

@@ -242,7 +242,7 @@ describe('update of a logged row (D9, D10)', () => {
     await refused(made.id, { participants: [{ identity_id: them, role: 'to', name: 'Ada' }] })
     await refused(made.id, { kind: 'message' })
     await refused(made.id, { kind: 'reaction' })
-    await refused(made.id, { channel: 'whatsapp' })
+    await refused(made.id, { channel: 'telegram' })
     await refused(made.id, { direction: 'sideways' })
     await refused(made.id, { kind: null })
   })
@@ -307,6 +307,11 @@ describe('update of a logged row (D9, D10)', () => {
     const made = await log()
     await dropIdentity(them)
     expect((await patched(made.id, { summary: 'still' })).summary).toBe('still')
+  })
+
+  it('a logged interaction on the whatsapp channel is accepted ([[CHN213]] D3)', async () => {
+    const made = await log({ channel: 'whatsapp' })
+    expect(made.channel).toBe('whatsapp')
   })
 
   it('a channel change onto another live row with the same external_ref is 409 interaction_exists naming it', async () => {

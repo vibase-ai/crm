@@ -31,7 +31,7 @@ export default defineConnector({
 ```
 
 - **`defineProvider`** names the provider (`id`), its settings (a secret the owner sets once) and an optional `ingress`, which checks a webhook and turns its body into events. The connectors of one provider share one provider object: put it in a `_` folder and import it from both.
-- **`defineConnector`** names the connector (`id`, the same as its file name), the `channels` it carries (`email` and `calendar`) and its `capabilities` (`capture`, `send`, `bulk_send`, `delivery_events`), and holds the handlers. `connect` is required: `connections.create` asks it to connect an address and it answers the account, or `{ refused: { code, message } }`.
+- **`defineConnector`** names the connector (`id`, the same as its file name), the `channels` it carries (`email`, `calendar` and `whatsapp`) and its `capabilities` (`capture`, `send`, `bulk_send`, `delivery_events`), and holds the handlers. A connector addressed by a phone number declares `address_kind: 'phone'` (default `email`), and `contact_creation` sets its connections' default contact policy (`none`, `sent` or `sent_and_received`; default `sent`). A message it captures names its `channel` unless the connector carries only one message channel. `connect` is required: `connections.create` asks it to connect an address and it answers the account, or `{ refused: { code, message } }`.
 - A connector that can `send` needs a `send` handler. One that can `capture` needs `inject` or `handle`, or nothing could capture.
 
 ## Where it lives

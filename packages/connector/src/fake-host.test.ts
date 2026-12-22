@@ -153,3 +153,28 @@ describe('captureEvents on the fake host', () => {
     await expect(code(host.captureEvents('c1', [event('e1')]))).resolves.toBe('channel_missing')
   })
 })
+
+// [[CHN213]] D4: a captured message names its channel; the same case table runs against core's host (`packages/api/src/connectors/dm-capture.integration.d1.test.ts` runs the identical table).
+describe('the fake host takes the message channel as core does', () => {
+  const dm = (id: string, channel?: string): CapturedMessage =>
+    ({ ...msg(id), ...(channel ? { channel } : {}) }) as CapturedMessage
+  const table: Array<[string, readonly string[] | undefined, string | undefined, string]> = [
+    ['one message channel, none named', ['whatsapp'], undefined, 'ok'],
+    ['one message channel plus calendar, none named', ['whatsapp', 'calendar'], undefined, 'ok'],
+    ['two message channels, none named', ['email', 'whatsapp'], undefined, 'invalid_message'],
+    ['two message channels, one named', ['email', 'whatsapp'], 'whatsapp', 'ok'],
+    ['a channel the connector does not carry', ['whatsapp'], 'email', 'invalid_message'],
+    ['calendar', ['whatsapp', 'calendar'], 'calendar', 'invalid_message'],
+    ['form', ['whatsapp'], 'form', 'invalid_message'],
+    ['an unknown channel', ['whatsapp'], 'telegram', 'invalid_message'],
+    ['no channels declared: email by default', undefined, undefined, 'ok'],
+    ['no channels declared: whatsapp named', undefined, 'whatsapp', 'invalid_message'],
+  ]
+  it.each(table)('%s', async (_name, channels, named, expected) => {
+    const host = createFakeHost({
+      connections: [{ id: 'c1', capabilities: ['capture'] }],
+      ...(channels ? { channels: channels as never } : {}),
+    })
+    expect(await code(host.capture('c1', [dm('a', named)]))).toBe(expected === 'ok' ? 'no refusal' : expected)
+  })
+})

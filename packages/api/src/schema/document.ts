@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONNECTOR_ADDRESS_KINDS } from '../vocabularies.js'
 
 // API63 D10, D11: the response of `schema.get`. Field order here is the wire order.
 const reference = z.object({ table: z.string(), column: z.string() })
@@ -159,7 +160,12 @@ export const schemaTable = z.object({
 export const schemaConnector = z.object({
   id: z.string().describe("The connector's id: what `connections.create` takes as `connector`."),
   provider: z.string().describe("The connector's provider id: the `provider` of its connections."),
-  channels: z.array(z.string()).describe('The channels the connector carries (email, calendar).'),
+  channels: z.array(z.string()).describe('The channels the connector carries (email, calendar, whatsapp).'),
+  address_kind: z
+    .enum(CONNECTOR_ADDRESS_KINDS)
+    .describe(
+      "What an address of the connector is: an email address, or a phone number in E.164 (`connections.create` takes it as `address`, and the connection's own identity is of this kind).",
+    ),
   capabilities: z
     .array(z.string())
     .describe('What the connector offers; a connection holds the subset chosen at connect.'),

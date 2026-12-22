@@ -321,3 +321,37 @@ export const answersNotList = defineConnector({
     a: { verify: async () => true, normalize: () => ({ answers: 'x' }) },
   },
 })
+
+// [[CHN213]] D3 to D6: the whatsapp channel, the address kind, the default contact policy and a message's channel. Each negative has its positive sibling.
+export const dmConnector = defineConnector({
+  id: 'dm',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  address_kind: 'phone',
+  contact_creation: 'none',
+  connect,
+})
+export const badAddressKind = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  // @ts-expect-error an address is an email or a phone number
+  address_kind: 'handle',
+  connect,
+})
+export const badContactCreation = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture'],
+  // @ts-expect-error a contact policy is none, sent or sent_and_received
+  contact_creation: 'always',
+  connect,
+})
+export const namedChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'whatsapp' }
+// @ts-expect-error nor calendar, which is a connector channel but not a message channel
+export const calendarChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'calendar' }
+// @ts-expect-error a message's channel is a connector channel, never core's form channel
+export const formChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'form' }
