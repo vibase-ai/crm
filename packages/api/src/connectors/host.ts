@@ -101,7 +101,7 @@ export interface ConnectorHostApi {
   /** [[CHN1101]] D4: the events of a calendar connector, through the capture Google Calendar's run uses. */
   captureEvents(connectionId: string, events: readonly unknown[]): Promise<CalendarCaptureResult>
   setStatus(connectionId: string, status: string, reason?: string): Promise<void>
-  connections(): Promise<Array<{ id: string; capabilities: string[]; address?: string }>>
+  connections(): Promise<Array<{ id: string; account_id: string; capabilities: string[]; address?: string }>>
   settings(): Promise<Record<string, string>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
@@ -117,6 +117,7 @@ const STATUSES = ['active', 'reauth_required', 'suspended'] as const
 
 interface ConnectionRow {
   id: string
+  account_id: string
   provider: string
   connector: string | null
   capabilities: string[] | null
@@ -290,7 +291,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
       mutates: false,
       reads: (qc) => ({
         row: readMaybe(
-          sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
+          sql`select c.id as id, c.account_id as account_id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
             from connections c join identities i on i.id = c.identity_id where c.id = ${id}`.compile(qc.db),
         ),
         settings: captureSettingsRead(qc, id).read,
@@ -525,7 +526,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         mutates: false,
         reads: (qc) => ({
           rows: readSet(
-            sql`select c.id as id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
+            sql`select c.id as id, c.account_id as account_id, c.provider as provider, c.connector as connector, c.capabilities as capabilities, c.status as status, c.deleted_at as deleted_at, c.owner_id as owner_id, i.value as address, i.kind as address_kind
               from connections c join identities i on i.id = c.identity_id
               where c.connector = ${connector.id} and c.deleted_at is null order by c.connected_at, c.id`.compile(
               qc.db,
@@ -536,6 +537,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
       })
       return (await execute(deps.binding, internal, op)).value.map((r) => ({
         id: r.id,
+        account_id: r.account_id,
         capabilities: r.capabilities ?? [],
         address: r.address,
       }))
@@ -566,6 +568,7 @@ function rowOf(r: Row): ConnectionRow {
   const caps = r.capabilities
   return {
     id: String(r.id),
+    account_id: String(r.account_id),
     provider: String(r.provider),
     connector: r.connector === null || r.connector === undefined ? null : String(r.connector),
     capabilities:

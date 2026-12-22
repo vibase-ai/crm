@@ -871,8 +871,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send plain-text email
-         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * Send plain-text email, or reply on a direct-message thread
+         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
         delete?: never;

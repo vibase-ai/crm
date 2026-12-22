@@ -30,6 +30,8 @@ export interface InstalledConnector {
   readonly send?: (...args: never[]) => unknown
   /** CHN1071 D21: called as `reconcile({ connection_id, post, client_ref }, host)` after an `unknown` outcome; the rail's `ReconcileOutcome`. */
   readonly reconcile?: (...args: never[]) => unknown
+  /** [[CHN1124]] D8: called as `connected(connection, host)` once, after the unit that connected one of this connector's connections has committed. */
+  readonly connected?: (...args: never[]) => unknown
   /** CHN1071 D22: called as `disconnected(connection, host)` once, after the unit that disconnected one of this connector's connections has committed. */
   readonly disconnected?: (...args: never[]) => unknown
   /** CHN1072 D9: the Workflow classes the connector brings, by key; the host answers a key it holds, and core wraps each class into the Worker's exports. */

@@ -80,6 +80,21 @@ describe('the fake host refuses what the real host refuses, with its codes', () 
   })
 })
 
+describe('CHN1124 group 1: the fake host lists the account of each connection', () => {
+  it('lists account_id: the one given, else the connection id', async () => {
+    const host = createFakeHost({
+      connections: [
+        { id: 'c1', account_id: 'acct-1', capabilities: ['capture'] },
+        { id: 'c2', capabilities: ['capture'] },
+      ],
+    })
+    expect((await host.connections()).map((c) => [c.id, c.account_id])).toEqual([
+      ['c1', 'acct-1'],
+      ['c2', 'c2'],
+    ])
+  })
+})
+
 describe('the fake host answers and records what a connector did', () => {
   it('lists its seeded connections, its settings and a seeded credential', async () => {
     const host = seeded()

@@ -30,6 +30,7 @@ import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
 import { pkceChallenge, pkceVerifier, signState } from './state.js'
+import type { ConnectorHostApi } from '../connectors/host.js'
 import { instanceId, type GmailSyncInstances } from '../sync/request.js'
 import { MAIL_STREAM } from '../sync/streams.js'
 
@@ -91,9 +92,10 @@ const readOnly = <T>(name: string, value: T): PreparedOperation<T> =>
 export function connectionOperations(
   runtime: ConnectionsRuntime | null,
   connectors: readonly InstalledConnector[] = [],
+  hostFor?: (connector: InstalledConnector) => ConnectorHostApi,
 ): TenantOperation[] {
   return [
-    connectionCreateOperation(connectors),
+    connectionCreateOperation(connectors, hostFor),
     {
       kind: 'tenant',
       surface: 'meta',

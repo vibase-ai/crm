@@ -16,6 +16,7 @@ import {
   type EventReceipt,
   type Step,
 } from '@vibase/storage'
+import type { ConnectorHostApi } from '../connectors/host.js'
 import { eventStatement } from '../outbox.js'
 import { ensureOwnProgram } from '../identity/resolve.js'
 import { normalizeIdentityValue } from '../identity/normalize.js'
@@ -66,10 +67,15 @@ async function connectAnswer(
   installed: InstalledConnector,
   address: string,
   requested: readonly string[],
+  host: ConnectorHostApi | undefined,
 ): Promise<Connected> {
   let raw: unknown
   try {
-    raw = await (installed.connect as (input: unknown) => unknown)({ address, capabilities: [...requested] })
+    // [[CHN1124]] D7: the host bound to this connector, as `send` gets it.
+    raw = await (installed.connect as (input: unknown, host?: unknown) => unknown)(
+      { address, capabilities: [...requested] },
+      host,
+    )
   } catch (err) {
     // The class only: a connector's message may carry a provider's text or a secret.
     console.error(`[connector] ${installed.id}: connect failed (${err instanceof Error ? err.name : 'error'})`)
@@ -103,6 +109,16 @@ async function connectAnswer(
   return { account_id, capabilities: [...new Set(capabilities as string[])] }
 }
 
+/** [[CHN1124]] D8: a committed connection the connector is still to be told about, carried from the unit's decode to the `after` stage. */
+const TOLD = Symbol('connected connection to tell')
+interface Told {
+  readonly [TOLD]: true
+  inner: ConnectionRecord
+  connector: InstalledConnector
+  connected: { id: string; account_id: string; address: string; capabilities: string[] }
+}
+const isTold = (v: unknown): v is Told => typeof v === 'object' && v !== null && TOLD in v
+
 const EXISTING = 'connect:existing'
 const PURGE = 'connect:purge'
 const OWNER = 'connect:owner'
@@ -110,7 +126,10 @@ const sub = (key: string): string => `connect:a:${key}`
 const bare = (s: Step): Step => ({ query: s.query, ...(s.expect ? { expect: s.expect } : {}) })
 const eventExists = (id: string) => sql<SqlBool>`exists (select 1 from "events" where "events"."id" = ${id})`
 
-export function connectionCreateOperation(connectors: readonly InstalledConnector[]): TenantOperation {
+export function connectionCreateOperation(
+  connectors: readonly InstalledConnector[],
+  hostFor?: (connector: InstalledConnector) => ConnectorHostApi,
+): TenantOperation {
   return {
     kind: 'tenant',
     surface: 'meta',
@@ -129,6 +148,21 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
     replanOnDrift: true,
     request: { body },
     response: { status: 201, schema: connections.record },
+    // [[CHN1124]] D8: the connector is told once the unit has committed, and before the 201 (as `disconnected` is in `connections.delete`); a throw is logged by its class and never undoes the connection.
+    after: async (value) => {
+      if (!isTold(value)) return value
+      try {
+        await (value.connector.connected as (c: unknown, h?: unknown) => unknown)(
+          value.connected,
+          hostFor?.(value.connector),
+        )
+      } catch (err) {
+        console.error(
+          `[connector] ${value.connector.id}: connected failed (${err instanceof Error ? err.name : 'error'})`,
+        )
+      }
+      return value.inner
+    },
     prepare: async (env, input) => {
       // Refusal order: the scope and `d1Only` first (before `prepare`); then who (before the connector is called), the connector, the address, its capabilities, then its answer.
       if (env.actor.kind !== 'user')
@@ -165,7 +199,7 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
           'capability_not_offered',
           `connector "${installed.id}" does not offer ${missing.join(', ')} (it offers ${offered.join(', ')})`,
         )
-      const answer = await connectAnswer(installed, address, requested)
+      const answer = await connectAnswer(installed, address, requested, hostFor?.(installed))
 
       const actor = env.actor.id
       const at = codecs.timestamp.write(env.now)
@@ -291,7 +325,20 @@ export function connectionCreateOperation(connectors: readonly InstalledConnecto
             events,
             decode: (rows) => {
               if (rows.length === 0) throw new UnitDriftError('connections.create')
-              return toRecord(connections, rows[0]!)
+              const record = toRecord(connections, rows[0]!)
+              if (typeof installed.connected !== 'function') return record
+              // The unit's value is the record, or the record with what `after` tells the connector: `after` returns the record either way.
+              return {
+                [TOLD]: true,
+                inner: record,
+                connector: installed,
+                connected: {
+                  id: connectionId,
+                  account_id: answer.account_id,
+                  address,
+                  capabilities: answer.capabilities,
+                },
+              } satisfies Told as unknown as ConnectionRecord
             },
           })
         },

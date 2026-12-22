@@ -93,12 +93,20 @@ export function connectorTransport(d: ConnectorTransportDeps): Transport {
     const text = await readSendBody(d.objects, d.organizationId, call.arguments.body)
     const a = call.resolution.anchor as Record<string, unknown> | undefined
     const reply = a !== undefined
+    // [[CHN1124]] D11: the channel and the counterpart as authorised; an execution made before there was one is an email send.
+    const channel = typeof call.resolution.channel === 'string' ? call.resolution.channel : 'email'
+    const counterpart = typeof call.resolution.counterpart === 'string' ? call.resolution.counterpart : null
+    const direct = channel !== 'email' && counterpart !== null
     const post = {
       from: String(call.resolution.mailbox),
-      to: (call.arguments.to ?? []) as string[],
-      cc: (call.arguments.cc ?? []) as string[],
-      bcc: (call.arguments.bcc ?? []) as string[],
-      subject: reply ? await replySubject(String(call.arguments.thread_id)) : String(call.arguments.subject ?? ''),
+      to: direct ? [counterpart] : ((call.arguments.to ?? []) as string[]),
+      cc: direct ? [] : ((call.arguments.cc ?? []) as string[]),
+      bcc: direct ? [] : ((call.arguments.bcc ?? []) as string[]),
+      subject: direct
+        ? ''
+        : reply
+          ? await replySubject(String(call.arguments.thread_id))
+          : String(call.arguments.subject ?? ''),
       text,
       client_ref: call.clientRef,
       provider_thread_id: a ? String(a.provider_thread_id) : null,
@@ -106,12 +114,12 @@ export function connectorTransport(d: ConnectorTransportDeps): Transport {
       ...(a
         ? {
             anchor_external_id: String(a.external_id),
-            in_reply_to: String(a.external_id),
-            references: [String(a.external_id)],
+            // Decision 5: the email headers belong to email.
+            ...(direct ? {} : { in_reply_to: String(a.external_id), references: [String(a.external_id)] }),
           }
         : {}),
     }
-    return { connection_id: String(call.resolution.connection_id), post, client_ref: call.clientRef }
+    return { connection_id: String(call.resolution.connection_id), channel, post, client_ref: call.clientRef }
   }
 
   return {

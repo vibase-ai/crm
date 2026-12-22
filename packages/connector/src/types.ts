@@ -164,6 +164,8 @@ export type ConnectionStatus = 'active' | 'reauth_required' | 'suspended'
 /** One of the calling connector's live connections, as `host.connections()` lists it. */
 export interface HostConnection {
   id: string
+  /** [[CHN1124]] D7: the provider's id for the account, as `connect` answered it. */
+  account_id: string
   capabilities: readonly Capability[]
   address?: string
 }
@@ -234,6 +236,8 @@ export interface OutboundPost {
 /** D21: what `send` and `reconcile` are given. */
 export interface SendInput {
   connection_id: string
+  /** [[CHN1124]] D11: the channel of the send: `email` for an email connector, the thread's channel for a reply on a direct-message thread. */
+  channel: MessageChannel
   post: OutboundPost
   client_ref: string
 }
@@ -276,6 +280,15 @@ export type InjectCalendarEventInput = Omit<CapturedCalendarEvent, 'external_id'
   connection_id: string
   external_id?: string
   ical_uid?: string
+}
+
+/** [[CHN1124]] D8: the connection `connected` is told about: the one just committed. */
+export interface ConnectedConnection {
+  id: string
+  account_id: string
+  /** The connection's own address, normalised: a mailbox's email address or a phone number. */
+  address: string
+  capabilities: readonly Capability[]
 }
 
 /** D22: the connection `disconnected` is told about. */
@@ -408,7 +421,13 @@ interface ConnectorBase {
 export interface ConnectableConfig extends ConnectorBase {
   channels: readonly [ConnectorChannel, ...ConnectorChannel[]]
   capabilities: readonly [Capability, ...Capability[]]
-  connect: (input: ConnectInput) => Promise<ConnectAnswer> | ConnectAnswer
+  /** [[CHN1124]] D7: called with the host bound to this connector, as `send` is (its provider's `settings()`, its own `connections()`); a connector that ignores it declares one parameter, as before. */
+  connect: (input: ConnectInput, host: ConnectorHost) => Promise<ConnectAnswer> | ConnectAnswer
+  /**
+   * [[CHN1124]] D8: called once after a connection of this connector has committed, awaited before `connections.create` answers `201`. Never on a refusal. A throw is logged by its class name and never undoes the connection (a start of
+   * background work belongs here, not in `connect`).
+   */
+  connected?: (connection: ConnectedConnection, host: ConnectorHost) => Promise<void> | void
   /** [[CHN213]] D5: the kind of address a connection of this connector has (default `email`); `connections.create` normalises the address by it and makes the own identity of that kind. */
   address_kind?: AddressKind
   /** [[CHN213]] D6: the default `contact_creation` of this connector's connections (default `sent`); the owner changes it with `connections.update`. */
@@ -421,6 +440,7 @@ export interface PresetConfig extends ConnectorBase {
   channels?: undefined
   capabilities?: undefined
   connect?: undefined
+  connected?: undefined
   address_kind?: undefined
   contact_creation?: undefined
   inbound: Readonly<Record<string, InboundPreset>>

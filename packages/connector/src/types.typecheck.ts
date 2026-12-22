@@ -355,3 +355,93 @@ export const namedChannel: CapturedMessage = { ...base, provider_message_id: 'p1
 export const calendarChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'calendar' }
 // @ts-expect-error a message's channel is a connector channel, never core's form channel
 export const formChannel: CapturedMessage = { ...base, provider_message_id: 'p1', channel: 'form' }
+
+// CHN1124 group 1 (D7, D8, D11): `connect` is given the host, `connected` is a hook, `HostConnection` names the account and `SendInput` its channel. Each negative has a positive sibling.
+import type { ConnectedConnection, HostConnection, SendInput } from './index.js'
+
+export const connectWithHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['whatsapp'],
+  capabilities: ['capture', 'send'],
+  connect: async (input, host) => {
+    const settings = await host.settings()
+    void (await host.connections()).map((c) => c.account_id)
+    return { account_id: `${input.address}${settings.api_key ?? ''}`, capabilities: input.capabilities }
+  },
+  connected: async (connection, host) => {
+    void connection.id
+    void connection.account_id
+    void connection.address
+    void connection.capabilities
+    void (await host.connections())
+  },
+})
+export const connectOfOneArgument = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect: async (input) => ({ account_id: input.address, capabilities: input.capabilities }),
+})
+export const connectedWithoutHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  connected: (connection: ConnectedConnection) => {
+    void connection.id
+  },
+})
+export const connectWrongHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error connect's second argument is the connector host, not a string
+  connect: async (input: ConnectInput, host: string) => ({ account_id: host, capabilities: input.capabilities }),
+})
+export const connectedWrongShape = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  // @ts-expect-error connected is given the connection, not its id
+  connected: async (id: string) => void id,
+})
+export const connectedReadsUnknown = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect,
+  connected: async (connection) => {
+    // @ts-expect-error a connected connection carries no status
+    void connection.status
+  },
+})
+export const hostConnection: HostConnection = { id: 'c', account_id: 'a', capabilities: ['capture'] }
+// @ts-expect-error a host connection names its account
+export const hostConnectionWithoutAccount: HostConnection = { id: 'c', capabilities: ['capture'] }
+export const sendInput: SendInput = {
+  connection_id: 'c',
+  channel: 'whatsapp',
+  client_ref: 'r',
+  post: {
+    from: '+1',
+    to: ['+2'],
+    cc: [],
+    bcc: [],
+    subject: '',
+    text: 't',
+    client_ref: 'r',
+    provider_thread_id: null,
+    provider_anchor_id: null,
+  },
+}
+// @ts-expect-error a send names its channel
+export const sendInputWithoutChannel: SendInput = { ...sendInput, channel: undefined }
+// @ts-expect-error a send's channel is a message channel, never calendar
+export const sendInputCalendar: SendInput = { ...sendInput, channel: 'calendar' }

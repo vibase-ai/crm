@@ -30,6 +30,7 @@ export type {
   ConnectorTick,
   ContactCreation,
   FormAnswer,
+  ConnectedConnection,
   DisconnectedConnection,
   HostConnection,
   InboundBody,

@@ -104,7 +104,8 @@ export function createVibaseRegistry(
   )
   // [[CHN1071]] D22: outside the credential cleanup, so the connector is told after the cleanup's own `after` has run.
   registry.decorate('connections.delete', (op) => withDisconnected(op, options.connectors ?? [], options.connectorHost))
-  for (const op of connectionOperations(options.connections ?? null, options.connectors ?? [])) registry.register(op)
+  for (const op of connectionOperations(options.connections ?? null, options.connectors ?? [], options.connectorHost))
+    registry.register(op)
   // [[CHN857]] D20: the purge request disconnects by the registry's own `connections.delete`, its cleanup stage included.
   registry.register(purgeRequestOperation(() => registry.get('connections.delete') as TenantOperation))
   for (const op of dealOperations(b)) registry.register(op)

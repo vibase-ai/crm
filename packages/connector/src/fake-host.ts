@@ -67,6 +67,8 @@ const STATUSES: readonly ConnectionStatus[] = ['active', 'reauth_required', 'sus
 
 export interface FakeConnection {
   id: string
+  /** The account the connection is of ([[CHN1124]] D7); the connection's id when not given. */
+  account_id?: string
   capabilities: readonly Capability[]
   /** `active` unless given. */
   status?: ConnectionStatus
@@ -208,6 +210,7 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     async connections(): Promise<readonly HostConnection[]> {
       return [...connections.values()].map((c) => ({
         id: c.id,
+        account_id: c.account_id ?? c.id,
         capabilities: c.capabilities,
         ...(c.address === undefined ? {} : { address: c.address }),
       }))
