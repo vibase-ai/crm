@@ -5,14 +5,13 @@ author: Ori Ben
 image: /blog/build-your-own-crm-in-three-prompts.jpg
 imageAlt: "Build your own CRM in 3 prompts: the deal board an agent built for a small brand studio"
 description: "Three prompts to an agent: a deal board, a page per deal with its emails, a Today list and a revenue bar, on an open source CRM backend."
-draft: true
 ---
 
 CRMs are built to fit every business, so the thing you use all day is five clicks deep, and the thing you need is on the next plan up. Building your own used to mean building a database, email sync, contact merging, permissions and an API before you got to the part that's actually yours.
 
 So here's the experiment: build a CRM for a client in three prompts, with no code from me and no backend to build.
 
-<iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ID" title="Build your own CRM in three prompts" loading="lazy" style="width: 100%; aspect-ratio: 16 / 9; border: 0;" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+<iframe src="https://www.youtube-nocookie.com/embed/ww5Nj21e9fM" title="Build your own CRM in three prompts" loading="lazy" style="width: 100%; aspect-ratio: 16 / 9; border: 0;" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 
 ## The client
 
