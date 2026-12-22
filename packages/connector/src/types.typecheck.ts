@@ -445,3 +445,121 @@ export const sendInput: SendInput = {
 export const sendInputWithoutChannel: SendInput = { ...sendInput, channel: undefined }
 // @ts-expect-error a send's channel is a message channel, never calendar
 export const sendInputCalendar: SendInput = { ...sendInput, channel: 'calendar' }
+
+// CHN211 group 1 (D3): `authorize` and `complete` are the OAuth form of a connectable connector. A declaration has `connect`, or `authorize` with `complete`. Each negative has a positive sibling.
+import type { AuthorizeAnswer, AuthorizeInput, CompleteAnswer, CompleteInput } from './index.js'
+
+export const oauthConnector = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture', 'send'],
+  authorize: async (input, host) => {
+    void input.redirect_uri
+    void input.state
+    void input.code_challenge
+    void input.capabilities
+    void (await host.settings())
+    return { url: `https://login.example.test/?state=${input.state}` }
+  },
+  complete: async (input, host) => {
+    void input.code
+    void input.redirect_uri
+    void input.code_verifier
+    void input.capabilities
+    void (await host.settings())
+    return {
+      account_id: 'a',
+      address: 'ann@example.test',
+      display_name: 'Ann',
+      capabilities: input.capabilities,
+      credential: { refresh_token: 'r' },
+    }
+  },
+  connected: async (connection) => {
+    void connection.id
+  },
+})
+export const oauthRefusals = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async () => ({ refused: { code: 'settings_missing', message: 'set the client id' } }),
+  complete: async () => ({ refused: { code: 'exchange_failed', message: 'no' } }),
+})
+const authorizeOf = (input: AuthorizeInput): AuthorizeAnswer => ({ url: input.state })
+const completeOf = (input: CompleteInput): CompleteAnswer => ({
+  account_id: input.code,
+  address: 'a@example.test',
+  capabilities: input.capabilities,
+  credential: null,
+})
+export const oauthOneArgument = defineConnector({
+  id: 'oauth',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: authorizeOf,
+  complete: completeOf,
+})
+// @ts-expect-error authorize without complete is half a pair
+export const authorizeOnly = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async (input: AuthorizeInput) => ({ url: input.state }),
+})
+// @ts-expect-error complete without authorize is half a pair
+export const completeOnly = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  complete: async (input: CompleteInput) => ({
+    account_id: input.code,
+    address: 'a@example.test',
+    capabilities: input.capabilities,
+    credential: {},
+  }),
+})
+export const oauthBadAuthorize = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error authorize answers a url or a refusal, never a bare string
+  authorize: async () => 'https://login.example.test/',
+  complete: completeOf,
+})
+export const oauthBadComplete = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: authorizeOf,
+  // @ts-expect-error complete answers an account with its address and credential, or a refusal
+  complete: async () => ({ account_id: 'a' }),
+})
+export const oauthWrongHost = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  // @ts-expect-error authorize's second argument is the connector host, not a string
+  authorize: async (input: AuthorizeInput, host: string) => ({ url: `${input.state}${host}` }),
+  complete: completeOf,
+})
+export const oauthReadsUnknown = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  authorize: async (input) => {
+    // @ts-expect-error authorize is not given the code: the person has not been to the provider yet
+    void input.code
+    return { url: input.state }
+  },
+  complete: completeOf,
+})

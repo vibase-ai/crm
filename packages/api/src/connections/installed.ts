@@ -16,6 +16,10 @@ export interface InstalledConnector {
   readonly contact_creation?: 'none' | 'sent' | 'sent_and_received' | undefined
   /** Called as `connect({ address, capabilities })`; its answer is parsed by `connections.create`. Absent: the connector is not connectable (`400 connector_not_connectable`). */
   readonly connect?: ((...args: never[]) => unknown) | undefined
+  /** [[CHN211]] D3: called as `authorize({ redirect_uri, state, code_challenge, capabilities }, host)` by `connections.authorize` to build the provider's consent URL; its answer is parsed at runtime. Present with `complete` on a connector that connects through the browser. */
+  readonly authorize?: ((...args: never[]) => unknown) | undefined
+  /** [[CHN211]] D3: called as `complete({ code, redirect_uri, code_verifier, capabilities }, host)` by core's connector callback; its answer is parsed at runtime. */
+  readonly complete?: ((...args: never[]) => unknown) | undefined
   /** [[API1093]] D33: the integrations the connector contributes to inbound endpoints, by name, parsed at runtime by `inbound/presets.ts` (the kit's `InboundPreset`). */
   readonly inbound?: unknown
   /** Present when the connector declares `inject` (D19): `schema.get` lists `email` under `injects`; called as `inject(input, host)` by `messages.inject`. */
@@ -47,3 +51,7 @@ export const addressKindOf = (c: InstalledConnector): 'email' | 'phone' =>
 /** [[CHN213]] D6: the default `contact_creation` of a connector's connections; `sent` unless it declares one of the three. */
 export const contactCreationOf = (c: InstalledConnector): 'none' | 'sent' | 'sent_and_received' =>
   c.contact_creation === 'none' || c.contact_creation === 'sent_and_received' ? c.contact_creation : 'sent'
+
+/** [[CHN211]] D3: how the connector's connections are made: `oauth` when it declares `authorize` (the person consents in a browser), `direct` otherwise. */
+export const connectKindOf = (c: InstalledConnector): 'direct' | 'oauth' =>
+  typeof c.authorize === 'function' ? 'oauth' : 'direct'

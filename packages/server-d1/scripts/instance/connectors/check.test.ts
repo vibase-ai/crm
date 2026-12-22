@@ -375,3 +375,40 @@ describe('CHN1117 D5 the contract refusal', () => {
     expect(checkConnectors(twins, VERSION, [1, 2]).join('\n')).toMatch(/both declare the id "a"/)
   })
 })
+
+// CHN211 group 1 (D3): a connectable connector declares connect, or authorize with complete; the reader refuses the halves alone and a connectable connector with neither, naming the file.
+describe('CHN211 D3 refusals, the OAuth form', () => {
+  const oauth = (over: Record<string, unknown> = {}) =>
+    raw('a', { handlers: { authorize: true, complete: true, inject: true }, ...over })
+  it('passes a connector with authorize and complete and no connect', () => {
+    expect(checkConnectors([oauth()], VERSION)).toEqual([])
+  })
+  const CASES: [string, RawConnector, RegExp[]][] = [
+    [
+      'authorize without complete',
+      oauth({ handlers: { authorize: true, inject: true } }),
+      [/authorize needs a complete handler/],
+    ],
+    [
+      'complete without authorize',
+      oauth({ handlers: { complete: true, inject: true } }),
+      [/complete needs an authorize handler/],
+    ],
+    [
+      'neither connect nor authorize on a connectable connector',
+      oauth({ handlers: { inject: true } }),
+      [/needs a connect handler or an authorize and a complete handler/],
+    ],
+    ['authorize and complete, with no channels', oauth({ channels: [] }), [/at least one channel/]],
+  ]
+  it.each(CASES)('%s is refused naming the file', (_name, c, says) => {
+    const problems = checkConnectors([c], VERSION)
+    expect(problems.length).toBeGreaterThan(0)
+    for (const re of says) expect(problems.join('\n')).toMatch(re)
+    expect(problems.every((p) => p.includes(c.file))).toBe(true)
+  })
+  it('a capture connector with authorize and complete still needs an inject or a handle handler', () => {
+    const problems = checkConnectors([oauth({ handlers: { authorize: true, complete: true } })], VERSION)
+    expect(problems.join('\n')).toMatch(/capture needs an inject or a handle handler/)
+  })
+})

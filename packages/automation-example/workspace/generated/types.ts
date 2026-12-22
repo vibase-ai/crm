@@ -10496,8 +10496,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start connecting a Google account: returns the Google consent URL to open in a browser
-         * @description Human only: a person connects their own mailbox, because someone has to be at Google's consent screen. The URL is valid for ten minutes. When the person has consented, Google sends the browser back to Vibase, which records the connection, its encrypted credential and the mailbox addresses as own identities; nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no Google OAuth client.
+         * Start connecting an account: returns the provider's consent URL to open in a browser
+         * @description Human only: a person connects their own account, because someone has to be at the provider's consent screen. Body { provider: 'google' } connects a Gmail mailbox; body { connector, capabilities? } connects an installed connector whose connect is oauth in schema.get (capabilities default to all it offers). The URL is valid for ten minutes. When the person has consented, the provider sends the browser back to Vibase, which records the connection, its encrypted credential and the address as an own identity (a person who connects the same account again reconnects it: the credential is replaced and the connection becomes active); nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no OAuth client (Google) or no OAUTH_STATE_SECRET and CREDENTIALS_KEY (a connector); for a connector also 404 connector_not_installed, 422 authorize_unsupported for a connector that connects with connections.create, 422 capability_not_offered, 422 with the connector's own code when it refuses (for example settings_missing), and 502 connector_failed when it gives no valid answer. 403 user_required for an agent.
          */
         post: operations["connections.authorize"];
         delete?: never;
@@ -13388,8 +13388,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    provider: "google";
+                    /**
+                     * @description Connects a Gmail mailbox: `google`. Give this or `connector`, not both.
+                     * @enum {string}
+                     */
+                    provider?: "google";
+                    /** @description An installed connector that connects through the browser, as `schema.get` lists it under connectors (its `connect` is `oauth`). Give this or `provider`, not both. */
+                    connector?: string;
+                    /** @description With `connector`: what the connection should do, a non-empty subset of what the connector offers. Default: everything it offers. */
+                    capabilities?: ("capture" | "send" | "bulk_send" | "delivery_events")[];
                 };
             };
         };
@@ -13401,7 +13408,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Open this URL in a browser: Google's consent screen. Vibase records the connection when Google sends the person back. */
+                        /** @description Open this URL in a browser: the provider's consent screen. Vibase records the connection when the provider sends the person back. */
                         authorize_url: string;
                         /** @description When the link stops working (ten minutes). */
                         expires_at: string;
@@ -14887,6 +14894,11 @@ export interface operations {
                              * @enum {string}
                              */
                             address_kind: "email" | "phone";
+                            /**
+                             * @description How a connection of the connector is made: `direct` through `connections.create` with an address, `oauth` through `connections.authorize { connector }`, which returns the provider's consent URL for a person to open (`connections.create` answers 422 authorize_required).
+                             * @enum {string}
+                             */
+                            connect: "direct" | "oauth";
                             /** @description What the connector offers; a connection holds the subset chosen at connect. */
                             capabilities: string[];
                             /** @description The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider. */

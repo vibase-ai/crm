@@ -33,6 +33,11 @@ export interface ApiResult<T> {
   /** A `409 preview_changed` answer's `error.preview`: what the erasure would do now ([[CORE880]]). */
   preview?: ErasurePreview
 }
+/** One installed connector as the accounts page needs it. */
+export interface InstalledConnectorInfo {
+  id: string
+  connect: 'direct' | 'oauth'
+}
 export interface Api {
   me(): Promise<ApiResult<Me>>
   /** Every agent: pages followed until `next_cursor` is null. */
@@ -56,6 +61,10 @@ export interface Api {
   identityAddress(identityId: string): Promise<ApiResult<string>>
   /** [[UI467]] D3: `connections.authorize` for Google; the body is the consent URL to navigate to. */
   authorizeGmail(): Promise<ApiResult<{ authorize_url: string; expires_at: string }>>
+  /** [[CHN211]] D8: the installed connectors and how each connects (`schema.get`'s `connectors`): the page offers Connect for those whose `connect` is `oauth`. */
+  connectors(): Promise<ApiResult<InstalledConnectorInfo[]>>
+  /** [[CHN211]] D8: `connections.authorize { connector }`; the body is the provider's consent URL to navigate to. */
+  authorizeConnector(connector: string): Promise<ApiResult<{ authorize_url: string; expires_at: string }>>
   /** [[UI468]] D6: `connections.get`. */
   connection(id: string): Promise<ApiResult<ConnectionRecord>>
   /** [[UI468]] D7: `connections.update` (PATCH), the changed fields only; the body is the returned record. */
@@ -200,6 +209,20 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       call<{ authorize_url: string; expires_at: string }>('POST', '/meta/v1/connections/authorize', {
         provider: 'google',
       }),
+    async connectors() {
+      const r = await call<{ connectors?: InstalledConnectorInfo[] }>('GET', '/meta/v1/schema')
+      return {
+        ...r,
+        body: Array.isArray(r.body?.connectors)
+          ? r.body.connectors.map((c) => ({
+              id: c.id,
+              connect: c.connect === 'oauth' ? ('oauth' as const) : ('direct' as const),
+            }))
+          : null,
+      }
+    },
+    authorizeConnector: (connector) =>
+      call<{ authorize_url: string; expires_at: string }>('POST', '/meta/v1/connections/authorize', { connector }),
     connection: (id) => call<ConnectionRecord>('GET', `/meta/v1/connections/${encodeURIComponent(id)}`),
     updateConnection: (id, body) =>
       call<ConnectionRecord>('PATCH', `/meta/v1/connections/${encodeURIComponent(id)}`, body),

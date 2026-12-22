@@ -57,9 +57,16 @@ describe('an unknown value in a list filter', () => {
 })
 
 describe('an unknown value in an input field', () => {
-  it.each([{ provider: 'microsoft' }, {}])('connections.authorize with %o is a 400', async (body) => {
-    expect(await call('POST', '/meta/v1/connections/authorize', body)).toEqual(
+  it('connections.authorize with { provider: "microsoft" } is a 400', async () => {
+    expect(await call('POST', '/meta/v1/connections/authorize', { provider: 'microsoft' })).toEqual(
       refused('Invalid input: expected "google"'),
+    )
+  })
+
+  // [[CHN211]] D4: the body names a provider or a connector, so an empty one is refused by `prepare` with a sentence that names both.
+  it('connections.authorize with {} is a 400 that names both', async () => {
+    expect(await call('POST', '/meta/v1/connections/authorize', {})).toEqual(
+      refused('give provider (google) or connector, one of the two'),
     )
   })
 })

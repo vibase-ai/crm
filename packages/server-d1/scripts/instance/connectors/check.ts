@@ -125,12 +125,21 @@ function checkOne(r: RawConnector, serverVersion: string, contracts: readonly nu
       )
   const hasChannels = r.channels !== undefined && r.channels !== null
   const hasCapabilities = r.capabilities !== undefined && r.capabilities !== null
-  if (!handlers.connect) {
-    if (hasChannels || hasCapabilities)
-      say(
-        'it declares channels or capabilities and needs a connect handler: connections.create calls it (or remove them, to contribute inbound presets only)',
-      )
-    else if (r.inbound !== false && inbound.length === 0)
+  // [[CHN211]] D3: a connectable connector connects by `connect`, or by `authorize` with `complete` (the browser's consent); the halves of the pair are never alone.
+  if (handlers.authorize && !handlers.complete)
+    say(
+      'its authorize needs a complete handler: connections.authorize starts the connect and the callback calls complete to finish it',
+    )
+  if (handlers.complete && !handlers.authorize)
+    say('its complete needs an authorize handler: the callback finishes a connect that authorize started')
+  const connectable = handlers.connect || (handlers.authorize && handlers.complete)
+  if (!connectable) {
+    if (hasChannels || hasCapabilities) {
+      if (!handlers.authorize && !handlers.complete)
+        say(
+          'it declares channels or capabilities and needs a connect handler or an authorize and a complete handler: connections.create calls connect, and connections.authorize with the callback call the other two (or remove them, to contribute inbound presets only)',
+        )
+    } else if (!handlers.authorize && !handlers.complete && r.inbound !== false && inbound.length === 0)
       say(
         r.inbound === undefined
           ? 'it declares neither a connect handler nor any inbound integration: add connect (with channels and capabilities) or an inbound preset'

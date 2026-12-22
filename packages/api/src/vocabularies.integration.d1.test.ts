@@ -28,7 +28,8 @@ const shape = (record: unknown) => (record as { shape: Record<string, unknown> }
 const options = (schema: unknown) => (schema as { options: string[] }).options
 const authorizeProvider = () => {
   const op = createVibaseRegistry().get('connections.authorize') as TenantOperation
-  return (op.request!.body as any).shape.provider.def.values as string[]
+  // [[CHN211]] D4: `provider` is optional beside `connector`.
+  return (op.request!.body as any).shape.provider.unwrap().def.values as string[]
 }
 
 const associationRelationBody = () => {

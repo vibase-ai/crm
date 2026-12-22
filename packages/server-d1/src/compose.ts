@@ -82,7 +82,9 @@ import {
   ConnectorHostError,
   handleConnectorIngress,
   ingressProviderOf,
+  isConnectorOAuthCallback,
   isConnectorPath,
+  parseConnectorOAuthConfig,
   credentialsKeyOf,
   openToken,
   sealToken,
@@ -1054,6 +1056,15 @@ export function composeD1Worker(
             },
           }
         : {}),
+      // [[CHN211]] D4-D6: the OAuth connect of installed connectors, on the instance's own values (it needs no Google settings). The callback's session mode is Google's, named per auth provider.
+      connectorOAuth: {
+        config: () => parseConnectorOAuthConfig(vars),
+        session: builtIn
+          ? { mode: 'better-auth', read: (headers) => builtInAuth().sessionSubject(headers) }
+          : { mode: 'state-only' },
+        ...(builtIn ? { roleOf: membershipRoleReader(binding, 'better-auth') } : {}),
+        ...(env.ASSETS ? { defaultReturnPath: '/app/accounts' } : {}),
+      },
       webhooks,
       corsOrigins,
       version: vars.VERSION || 'dev',
@@ -1775,7 +1786,8 @@ export function composeD1Worker(
         }
         // [[CHN1070]] D18: a provider's webhook. After the migration, configuration, control and marker gates, before the app and its authentication (the provider's own signature check is its credential).
         // `/connectors` with no provider is no route.
-        if (isConnectorPath(url.pathname)) {
+        // [[CHN211]] D6: exactly `/connectors/<provider>/oauth/callback` is core's connect callback: it goes to the app below, never to the provider's ingress, which keeps every other path of the provider.
+        if (isConnectorPath(url.pathname) && !isConnectorOAuthCallback(url.pathname)) {
           if (!ready || !appBinding) return json(NOT_INITIALISED, 503)
           return await handleConnectorIngress(
             connectorIngressDeps({

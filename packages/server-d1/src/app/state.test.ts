@@ -53,6 +53,8 @@ const api = (...answers: (ApiResult<Me> | Error)[]) => {
     purgeConnection: vi.fn(),
     identityAddress: vi.fn(),
     authorizeGmail: vi.fn(),
+    connectors: vi.fn(),
+    authorizeConnector: vi.fn(),
     connection: vi.fn(),
     updateConnection: vi.fn(),
     syncConnection: vi.fn(),

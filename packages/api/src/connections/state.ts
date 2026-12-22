@@ -8,6 +8,10 @@ export interface StateClaims {
   nonce: string
   /** Epoch milliseconds. */
   expires_at: number
+  /** [[CHN211]] D5: the connector this connect is for; absent for Google's. A state with it is refused by Google's callback and one without it by the connector callback, so a state cannot cross between them. */
+  connector?: string
+  /** [[CHN211]] D5: the non-empty capabilities asked at `connections.authorize`, present with `connector` and never without it. */
+  capabilities?: string[]
 }
 
 const enc = new TextEncoder()
@@ -61,7 +65,24 @@ export async function verifyState(secret: string, state: string, nowMs: number):
   )
     return null
   if (nowMs >= c.expires_at) return null
-  return { user_id: c.user_id, nonce: c.nonce, expires_at: c.expires_at }
+  // [[CHN211]] D5: `connector` and `capabilities` come together or not at all, well formed.
+  if (c.connector === undefined && c.capabilities === undefined)
+    return { user_id: c.user_id, nonce: c.nonce, expires_at: c.expires_at }
+  if (
+    typeof c.connector !== 'string' ||
+    c.connector.length === 0 ||
+    !Array.isArray(c.capabilities) ||
+    c.capabilities.length === 0 ||
+    !c.capabilities.every((x) => typeof x === 'string')
+  )
+    return null
+  return {
+    user_id: c.user_id,
+    nonce: c.nonce,
+    expires_at: c.expires_at,
+    connector: c.connector,
+    capabilities: c.capabilities,
+  }
 }
 
 /** `base64url(HMAC-SHA256(secret, "pkce:" || nonce))`: 43 unreserved characters, a valid RFC 7636 verifier. */

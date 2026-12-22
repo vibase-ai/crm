@@ -17,13 +17,14 @@ import { eventStatement } from '../outbox.js'
 import { blockedSenders } from '../resources/blocked-senders.js'
 import { connections, type ConnectionRecord } from '../resources/connections.js'
 import { parseInput } from '../resources/define.js'
-import { CONNECTION_PROVIDERS } from '../vocabularies.js'
+import { CONNECTION_PROVIDERS, CONNECTOR_CAPABILITIES } from '../vocabularies.js'
 import { afterOf, beforeRead, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
 import { SCALAR_SETTINGS, parseCaptureUpdate, updateBody } from './capture-input.js'
 import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import type { GmailConfig } from './config.js'
+import { authorizeConnector, type ConnectorOAuthRuntime } from './connector-oauth.js'
 import { connectionCreateOperation } from './create.js'
 import type { InstalledConnector } from './installed.js'
 import type { CredentialStore } from './credential-store.js'
@@ -56,12 +57,33 @@ export const redirectUriOf = (config: GmailConfig, origin: string | undefined): 
   return base ? `${base}${CALLBACK_PATH}` : null
 }
 
-const body = z.strictObject({ provider: z.literal(CONNECTION_PROVIDERS) })
+// One object, not a union: the SDK's generator takes an object request body ([[DX603]] D5). Exactly one of `provider` and `connector` is given; `prepare` refuses any other combination.
+const body = z.strictObject({
+  provider: z
+    .literal(CONNECTION_PROVIDERS)
+    .optional()
+    .describe('Connects a Gmail mailbox: `google`. Give this or `connector`, not both.'),
+  connector: z
+    .string()
+    .min(1)
+    .max(64)
+    .optional()
+    .describe(
+      'An installed connector that connects through the browser, as `schema.get` lists it under connectors (its `connect` is `oauth`). Give this or `provider`, not both.',
+    ),
+  capabilities: z
+    .array(z.enum(CONNECTOR_CAPABILITIES))
+    .min(1)
+    .optional()
+    .describe(
+      'With `connector`: what the connection should do, a non-empty subset of what the connector offers. Default: everything it offers.',
+    ),
+})
 const response = z.object({
   authorize_url: z
     .string()
     .describe(
-      "Open this URL in a browser: Google's consent screen. Vibase records the connection when Google sends the person back.",
+      "Open this URL in a browser: the provider's consent screen. Vibase records the connection when the provider sends the person back.",
     ),
   expires_at: z.string().describe('When the link stops working (ten minutes).'),
 })
@@ -93,6 +115,7 @@ export function connectionOperations(
   runtime: ConnectionsRuntime | null,
   connectors: readonly InstalledConnector[] = [],
   hostFor?: (connector: InstalledConnector) => ConnectorHostApi,
+  connectorOAuth?: ConnectorOAuthRuntime,
 ): TenantOperation[] {
   return [
     connectionCreateOperation(connectors, hostFor),
@@ -100,9 +123,9 @@ export function connectionOperations(
       kind: 'tenant',
       surface: 'meta',
       name: 'connections.authorize',
-      summary: 'Start connecting a Google account: returns the Google consent URL to open in a browser',
+      summary: "Start connecting an account: returns the provider's consent URL to open in a browser",
       description:
-        "Human only: a person connects their own mailbox, because someone has to be at Google's consent screen. The URL is valid for ten minutes. When the person has consented, Google sends the browser back to Vibase, which records the connection, its encrypted credential and the mailbox addresses as own identities; nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no Google OAuth client.",
+        "Human only: a person connects their own account, because someone has to be at the provider's consent screen. Body { provider: 'google' } connects a Gmail mailbox; body { connector, capabilities? } connects an installed connector whose connect is oauth in schema.get (capabilities default to all it offers). The URL is valid for ten minutes. When the person has consented, the provider sends the browser back to Vibase, which records the connection, its encrypted credential and the address as an own identity (a person who connects the same account again reconnects it: the credential is replaced and the connection becomes active); nothing is read from the mailbox yet. Answers 501 provider_not_configured when the deployment has no OAuth client (Google) or no OAUTH_STATE_SECRET and CREDENTIALS_KEY (a connector); for a connector also 404 connector_not_installed, 422 authorize_unsupported for a connector that connects with connections.create, 422 capability_not_offered, 422 with the connector's own code when it refuses (for example settings_missing), and 502 connector_failed when it gives no valid answer. 403 user_required for an agent.",
       tags: ['connections'],
       method: 'post',
       path: '/connections/authorize',
@@ -116,6 +139,21 @@ export function connectionOperations(
         // Agents never connect (an API key is an agent): the scope is not grantable to them, and this holds even if one were handed it.
         if (env.actor.kind !== 'user')
           throw new ApiError(403, 'user_required', 'connecting a mailbox needs a signed-in person')
+        const asked = input.body as z.infer<typeof body>
+        // [[CHN211]] D4: `{ provider: 'google' }` as it was, or `{ connector, capabilities? }`; never both, never neither, and capabilities only with a connector.
+        if ((asked.provider === undefined) === (asked.connector === undefined))
+          throw new ApiError(400, 'validation_error', 'give provider (google) or connector, one of the two')
+        if (asked.provider !== undefined && asked.capabilities !== undefined)
+          throw new ApiError(400, 'validation_error', 'capabilities go with a connector')
+        if (asked.connector !== undefined)
+          return readOnly(
+            'connections.authorize',
+            await authorizeConnector(
+              env,
+              { connector: asked.connector, capabilities: asked.capabilities, origin: input.origin },
+              { connectors, hostFor, oauth: connectorOAuth },
+            ),
+          )
         const config = (await runtime?.load())?.config
         if (!config) throw new ApiError(501, 'provider_not_configured', 'Google is not configured on this deployment')
         const redirectUri = redirectUriOf(config, input.origin)

@@ -166,6 +166,11 @@ export const schemaConnector = z.object({
     .describe(
       "What an address of the connector is: an email address, or a phone number in E.164 (`connections.create` takes it as `address`, and the connection's own identity is of this kind).",
     ),
+  connect: z
+    .enum(['direct', 'oauth'])
+    .describe(
+      "How a connection of the connector is made: `direct` through `connections.create` with an address, `oauth` through `connections.authorize { connector }`, which returns the provider's consent URL for a person to open (`connections.create` answers 422 authorize_required).",
+    ),
   capabilities: z
     .array(z.string())
     .describe('What the connector offers; a connection holds the subset chosen at connect.'),

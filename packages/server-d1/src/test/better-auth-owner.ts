@@ -12,6 +12,10 @@ export interface BetterAuthOwner {
   /** The Worker's variables for this provider besides `DB`: spread into `{ DB: w.d1, ...owner.env }`. */
   readonly env: Pick<D1WorkerEnv, 'CONTROL_DB' | 'AUTH_PROVIDER' | 'AUTH_SECRET' | 'PUBLIC_BASE_URL'>
   token(): Promise<string>
+  /** The CRM user id of the owner (the `user_id` of a connect state). */
+  readonly userId: string
+  /** The owner's browser session as a `Cookie` header: what the connector callback binds the state's person to. */
+  readonly cookie: string
 }
 
 /** Bootstraps the (empty, reset) pair as a Better Auth deployment and signs an owner in. Call after `w.reset()`; then record the migrations. */
@@ -30,5 +34,7 @@ export async function betterAuthOwner(w: WorkerPair): Promise<BetterAuthOwner> {
   return {
     env: { CONTROL_DB: w.control, AUTH_PROVIDER: 'better-auth', AUTH_SECRET, PUBLIC_BASE_URL: AUTH_BASE } as never,
     token: () => kit.sessionJwt(cookie),
+    userId: id,
+    cookie,
   }
 }

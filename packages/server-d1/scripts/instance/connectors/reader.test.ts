@@ -233,3 +233,23 @@ describe('CHN1066 D7 the kit in the folder', () => {
     expect(readConnectors(deps, dir).problems).toEqual([])
   })
 })
+
+// CHN211 D3: the real read sees `authorize` and `complete` as handlers, so a connector with the OAuth form is accepted and one with half of it is refused naming the file.
+describe('CHN211 D3 the OAuth form, from the real read', () => {
+  const OAUTH = (id: string, handlers: string) => `import { defineConnector, defineProvider } from '@vibase/connector'
+const provider = defineProvider({ id: 'acme' })
+export default defineConnector({ id: '${id}', provider, channels: ['email'], capabilities: ['capture'], inject: async () => undefined, ${handlers} } as never)
+`
+  it('accepts authorize with complete and no connect', () => {
+    const { dir, deps } = folder({
+      'o.ts': OAUTH('o', 'authorize: async () => ({ url: "https://x.test" }), complete: async () => undefined'),
+    })
+    const r = readConnectors(deps, dir)
+    expect(r.problems).toEqual([])
+    expect(r.connectors.map((c) => c.id)).toEqual(['o'])
+  })
+  it('refuses authorize without complete naming the file, and the kit refuses it first when it can', () => {
+    const { dir, deps } = folder({ 'o.ts': OAUTH('o', 'authorize: async () => ({ url: "https://x.test" })') })
+    expect(readConnectors(deps, dir).problems.join('\n')).toMatch(/connectors\/o\.ts.*authorize needs/)
+  })
+})
