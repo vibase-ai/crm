@@ -21,6 +21,11 @@ import {
   gmailSettingsHandler,
   type ConnectorSettingsRuntime,
 } from '../connections/settings-endpoint.js'
+import {
+  PROVIDER_SETTINGS_INDEX_PATH,
+  PROVIDER_SETTINGS_PATH,
+  providerSettingsHandlers,
+} from '../connections/provider-settings-endpoint.js'
 import { createGoogleKeyCache, type GoogleKeyCache } from '../connections/google-keys.js'
 import { CLERK_WEBHOOK_PATH, clerkWebhookHandler } from '../directory/webhook.js'
 import { CALLBACK_PATH } from '../connections/operations.js'
@@ -474,7 +479,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
           'POST',
           'PATCH',
           'DELETE',
-          ...(options.connectorSettings && c.req.path === GMAIL_SETTINGS_PATH ? ['PUT'] : []),
+          ...(options.connectorSettings && c.req.path.startsWith(`${PROVIDER_SETTINGS_INDEX_PATH}/`) ? ['PUT'] : []),
         ],
         allowHeaders: ['Authorization', 'X-Organization-Id', 'Content-Type', 'MCP-Protocol-Version'],
         exposeHeaders: ['WWW-Authenticate'],
@@ -555,6 +560,19 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
         randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
       }),
     )
+
+  // [[CHN1125]] D12: the same for an installed kit provider's settings, after Gmail's route so `/connector-settings/gmail` stays Gmail's. The index lists them; a provider that is not installed or has no settings is no route.
+  if (options.connectorSettings) {
+    const providerSettings = providerSettingsHandlers({
+      runtime: options.connectorSettings,
+      installed: options.connectors ?? [],
+      clock: options.clock ?? (() => new Date()),
+      newId: options.newId ?? (() => uuidv7(options.clock?.() ?? new Date())),
+      randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
+    })
+    app.get(PROVIDER_SETTINGS_INDEX_PATH, auth, providerSettings.index)
+    app.on(['GET', 'PUT', 'DELETE'], PROVIDER_SETTINGS_PATH, auth, providerSettings.one)
+  }
 
   // [[API106]] D1, D12: root machinery, not an operation. GET and DELETE answer 405 without a credential (there is no stream or session).
   app.post(

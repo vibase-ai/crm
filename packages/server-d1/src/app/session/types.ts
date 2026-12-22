@@ -60,6 +60,22 @@ export interface GmailSettingsView {
   updated_by: string | null
 }
 
+/** [[CHN1125]] D12: one kit provider's settings as `GET /connector-settings` and `/connector-settings/<provider>` answer them. A secret is only `set`; a plain value is shown. */
+export interface ProviderSettingsView {
+  provider: string
+  connectors: string[]
+  settings: { name: string; secret: boolean; required: boolean; set: boolean; value: string | null }[]
+  configured: boolean
+  updated_at: string | null
+  updated_by: string | null
+}
+
+/** [[CHN1125]] D12: the body of `PUT /connector-settings/<provider>`: the plain settings (blank clears) and only the secrets that were typed. */
+export interface ProviderSaveBody {
+  settings: Record<string, string | null>
+  secrets: Record<string, string>
+}
+
 /** [[CHN737]] D9: the body of `PUT /connector-settings/gmail`. */
 export interface GmailSaveBody {
   settings: {

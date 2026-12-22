@@ -16,6 +16,7 @@ import {
 import type { Api } from '../session/api.js'
 import type { ConnectionPurgeRecord, ConnectionRecord } from '../session/types.js'
 import { ChannelsCard } from './channels-card.js'
+import { ProviderSettings, type ProviderSettingsApi } from './provider-settings.js'
 import { ChannelView } from './channel-view.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
@@ -50,7 +51,8 @@ export type AccountsApi = Pick<
   | 'syncConnection'
 > &
   SettingsApi &
-  GmailApi
+  GmailApi &
+  ProviderSettingsApi
 
 export interface AccountsPageProps {
   api: AccountsApi
@@ -324,6 +326,7 @@ function AccountsList({
           {notice ? <Alert variant="error">{notice}</Alert> : null}
           {gone ? <Alert variant="success">{gone}</Alert> : null}
           {owner ? <ChannelsCard api={api} gmail={gmail} /> : null}
+          {owner ? <ProviderSettings api={api} /> : null}
           {load.kind === 'error' ? (
             <div>
               <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>

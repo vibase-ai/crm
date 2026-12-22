@@ -87,6 +87,8 @@ export function rig(
           if (script === 'throw') throw new Error('network')
           return typeof script === 'function' ? script() : script
         }
+        // [[CHN1125]]: the kit providers' index; none installed here.
+        if (url.pathname === '/connector-settings') return ok({ providers: [] })
         if (url.pathname === '/meta/v1/connections/authorize')
           return options.authorize ?? refusal(501, 'provider_not_configured')
         if (url.pathname === '/meta/v1/connections')

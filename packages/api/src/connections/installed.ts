@@ -6,6 +6,13 @@ export interface InstalledConnector {
     readonly id: string
     /** CHN1070 D18: present when the provider receives webhooks on `/connectors/<provider>/*`; answers `{ events }` or `{ refused }`, parsed at runtime. */
     readonly ingress?: (...args: never[]) => unknown
+    /** [[CHN1125]] D12: the provider's settings (the kit's `SettingDefinition`s), which the owner sets through `/connector-settings/<provider>`. */
+    readonly settings?: readonly {
+      readonly name: string
+      readonly secret?: boolean | undefined
+      readonly required?: boolean | undefined
+      readonly check?: ((value: string) => string | undefined) | undefined
+    }[]
   }
   /** Absent on a connector that only contributes inbound presets ([[API1093]] D33): it has no connection, so no channel, capability or `connect`. Every consumer tolerates the absence. */
   readonly channels?: readonly string[] | undefined
