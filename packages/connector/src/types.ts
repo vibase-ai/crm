@@ -43,6 +43,11 @@ export interface SettingDefinition {
 /** What an `ingress` hands the kit: the provider's verified events. */
 export interface IngressResult {
   events: readonly ProviderEvent[]
+  /**
+   * [[CHN211]] D9: the kit answers the request with this instead of its default answer, after it has routed the result's events (a validation handshake carries none). A provider that must answer the request itself (Microsoft Graph's
+   * `validationToken` handshake wants `200 text/plain` with the token) sets it; core sends exactly this status, `content-type` and body.
+   */
+  respond?: { status: number; content_type: string; body: string }
 }
 
 /** CHN1070 D18 (1070.8): an `ingress` refuses the request with a `4xx` of its choosing (a failed signature); the kit answers it as `{ error: { code, message } }` and routes nothing. */
@@ -184,6 +189,18 @@ export interface ConnectorHost {
   settings(): Promise<Readonly<Record<string, string>>>
   credentials(connectionId: string): Promise<unknown>
   storeCredential(connectionId: string, credential: unknown): Promise<void>
+  /**
+   * [[CHN211]] D10: the subset of `providerMessageIds` (at most 100) already captured on this connection (`message_sources`), so a connector skips fetching a message it has: a re-scan or a duplicate notification costs one id list, not a
+   * download per message. Read-only; the connection must be this connector's.
+   */
+  known(connectionId: string, providerMessageIds: readonly string[]): Promise<string[]>
+  /**
+   * [[CHN211]] D11: the value this connector stored under `name` for the connection (its provider's resume point, such as a delta link), or `null`. Kept on the connection's sync streams as `connector:<connector id>:<name>`: no event, no
+   * lease (a connector whose runs may overlap makes them harmless), removed with the connection's purge. `name` is a lower-case letter then lower-case letters, digits and hyphens (at most 40).
+   */
+  cursor(connectionId: string, name: string): Promise<string | null>
+  /** [[CHN211]] D11: stores `value` (1 to 8,192 characters) under `name`, or clears it with `null`. */
+  setCursor(connectionId: string, name: string, value: string | null): Promise<void>
   /** The binding of a Workflow this connector declared under `name` (D15, 1072.6); `workflow_unknown` for any other name, `workflow_unavailable` when the binding is missing. */
   workflow(name: string): WorkflowBinding
 }
@@ -529,6 +546,8 @@ export type ConnectorHostErrorCode =
   | 'capability_missing'
   | 'channel_missing'
   | 'too_many_messages'
+  | 'too_many_ids'
+  | 'invalid_cursor'
   | 'invalid_message'
   | 'invalid_status'
   | 'invalid_credential'

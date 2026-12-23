@@ -16,7 +16,16 @@ beforeAll(async () => {
 })
 afterAll(() => w.dispose())
 
-type Mode = 'ok' | 'refuse' | 'throw' | 'nonresult' | 'refuse-200'
+type Mode =
+  | 'ok'
+  | 'refuse'
+  | 'throw'
+  | 'nonresult'
+  | 'refuse-200'
+  | 'respond'
+  | 'respond-events'
+  | 'respond-bad'
+  | 'respond-204'
 const handled: Array<[string, Record<string, unknown>]> = []
 let failHandle: string | null = null
 
@@ -28,6 +37,19 @@ const acme = defineProvider({
     if (mode === 'refuse-200') return { refused: { status: 200, code: 'fine', message: 'not a refusal' } }
     if (mode === 'throw') throw new Error('ingress exploded')
     if (mode === 'nonresult') return 'nope' as never
+    // [[CHN1131]] D9: a provider that answers the request itself (Graph's validationToken handshake).
+    if (mode === 'respond')
+      return {
+        events: [],
+        respond: { status: 200, content_type: 'text/plain', body: new URL(req.url).searchParams.get('token') ?? '' },
+      }
+    if (mode === 'respond-events')
+      return {
+        events: ((await req.json()) as { events: Array<Record<string, unknown>> }).events,
+        respond: { status: 202, content_type: 'application/json; charset=utf-8', body: '{"queued":true}' },
+      }
+    if (mode === 'respond-204') return { events: [], respond: { status: 204, content_type: 'text/plain', body: '' } }
+    if (mode === 'respond-bad') return { events: [], respond: { status: 99, content_type: 'text/plain', body: 'x' } }
     void settings
     return { events: ((await req.json()) as { events: Array<Record<string, unknown>> }).events }
   },
@@ -228,5 +250,63 @@ describe('CHN1070 group 8: a connector that fails answers for that request only 
     const retry = await hook('/connectors/acme/hook', body)
     expect(retry.status).toBe(200)
     expect((await sources()).map((s) => s.provider_message_id)).toEqual(['g1', 'g2'])
+  })
+})
+
+describe('CHN1131 group 1: an ingress answers the request itself (CHN211 D9)', () => {
+  it('sends exactly the provider’s status, content-type and body, and routes nothing for a validation', async () => {
+    const res = await hook('/connectors/acme/hook?token=abc%20123', undefined, { 'x-mode': 'respond' }, 'POST')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('text/plain')
+    expect(await res.text()).toBe('abc 123')
+    expect(handled).toEqual([])
+  })
+
+  it('a result with events and respond routes its events first, then sends the provider’s answer', async () => {
+    const res = await hook(
+      '/connectors/acme/hook',
+      { events: [event('whatsapp', 'r1'), event('tiktok', 'r2')] },
+      { 'x-mode': 'respond-events' },
+    )
+    expect(res.status).toBe(202)
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8')
+    expect(await res.text()).toBe('{"queued":true}')
+    expect(handled.map(([id, e]) => [id, e.id])).toEqual([
+      ['acme-dms', 'r1'],
+      ['acme-tiktok', 'r2'],
+    ])
+    expect((await sources()).map((s) => s.provider_message_id)).toEqual(['r1', 'r2'])
+  })
+
+  it('a handle that throws still fails the request even when the provider asked to answer it (the provider retries)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    failHandle = 'acme-dms'
+    const res = await hook(
+      '/connectors/acme/hook',
+      { events: [event('whatsapp', 'r3')] },
+      { 'x-mode': 'respond-events' },
+    )
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: { code: 'connector_failed' } })
+  })
+
+  it('a respond that is not a status from 200 to 599 with a content type and a body is connector_failed, and routes nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await hook('/connectors/acme/hook', { events: [] }, { 'x-mode': 'respond-bad' })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: { code: 'connector_failed' } })
+  })
+
+  it('a null-body status (204) is sent as it is, with no body', async () => {
+    const res = await hook('/connectors/acme/hook', { events: [] }, { 'x-mode': 'respond-204' })
+    expect(res.status).toBe(204)
+    expect(await res.text()).toBe('')
+  })
+
+  it('without respond the kit’s own answers are unchanged', async () => {
+    const res = await hook('/connectors/acme/hook', { events: [event('whatsapp', 'r4')] })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(await res.json()).toEqual({ handled: 1 })
   })
 })

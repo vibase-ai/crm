@@ -40,6 +40,7 @@ export function packRelease(o: {
   sandboxDir: string
   tallyDir: string
   zernioDmsDir: string
+  outlookDir: string
   dist: string
   version: string
   connectorVersions: Record<InstallableConnector['key'], string>
@@ -54,6 +55,7 @@ export function packRelease(o: {
   sandbox: string
   tally: string
   zernioDms: string
+  outlook: string
   template?: string
   sums: string
 } {
@@ -69,6 +71,7 @@ export function packRelease(o: {
     o.sandboxDir,
     o.tallyDir,
     o.zernioDmsDir,
+    o.outlookDir,
   ])
     execFileSync('npm', ['pack', '--pack-destination', o.dist, '--ignore-scripts', '--silent'], {
       cwd: dir,
@@ -81,7 +84,12 @@ export function packRelease(o: {
   const connector = join(o.dist, `vibase-connector-${o.version}.tgz`)
   for (const t of [client, server, sdk, automation, connector])
     if (!existsSync(t)) throw new Error(`npm pack did not produce ${t}`)
-  const connectorPaths: Record<InstallableConnector['key'], string> = { sandbox: '', tally: '', 'zernio-dms': '' }
+  const connectorPaths: Record<InstallableConnector['key'], string> = {
+    sandbox: '',
+    tally: '',
+    'zernio-dms': '',
+    outlook: '',
+  }
   for (const c of INSTALLABLE_CONNECTORS) {
     const packed = join(o.dist, tarballName(c, o.connectorVersions[c.key]))
     if (!existsSync(packed)) throw new Error(`npm pack did not produce ${packed}`)
@@ -112,6 +120,7 @@ export function packRelease(o: {
     sandbox: connectorPaths.sandbox,
     tally: connectorPaths.tally,
     zernioDms: connectorPaths['zernio-dms'],
+    outlook: connectorPaths.outlook,
     ...(template ? { template } : {}),
     sums,
   }

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, sep } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
-import { SANDBOX, TALLY, ZERNIO_DMS, type InstallableConnector } from './connector-packages.js'
+import { OUTLOOK, SANDBOX, TALLY, ZERNIO_DMS, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { listFiles, type ReleaseManifest } from './manifest.js'
 import {
@@ -441,6 +441,8 @@ export const tallyProblems = (dir: string, version: string, kitVersion: string):
   installableConnectorProblems(TALLY, dir, version, kitVersion)
 export const zernioDmsProblems = (dir: string, version: string, kitVersion: string): string[] =>
   installableConnectorProblems(ZERNIO_DMS, dir, version, kitVersion)
+export const outlookProblems = (dir: string, version: string, kitVersion: string): string[] =>
+  installableConnectorProblems(OUTLOOK, dir, version, kitVersion)
 export const assertInstallableConnectorLayout = (
   c: InstallableConnector,
   dir: string,
@@ -457,3 +459,5 @@ export const assertTallyLayout = (dir: string, version: string, kitVersion: stri
   assertInstallableConnectorLayout(TALLY, dir, version, kitVersion)
 export const assertZernioDmsLayout = (dir: string, version: string, kitVersion: string): void =>
   assertInstallableConnectorLayout(ZERNIO_DMS, dir, version, kitVersion)
+export const assertOutlookLayout = (dir: string, version: string, kitVersion: string): void =>
+  assertInstallableConnectorLayout(OUTLOOK, dir, version, kitVersion)

@@ -1,6 +1,6 @@
 // The fake host (CHN1072, 1070.9): what a connector author tests against. Seeded connections, settings and credentials; it records what the connector did and refuses what core's host refuses, with the same codes.
 import { ConnectorHostError } from './host-error.js'
-import { CONNECTOR_CHANNELS } from './types.js'
+import { CONNECTOR_CHANNELS, INTEGRATION_NAME_PATTERN } from './types.js'
 import type {
   CalendarCaptureResult,
   Capability,
@@ -16,6 +16,9 @@ import type {
 
 /** At most this many messages per capture call, as core's host. */
 const CAPTURE_MAX_MESSAGES = 25
+/** At most this many ids per `known` call, and the bounds of a cursor value, as core's host ([[CHN211]] D10, D11). */
+const KNOWN_MAX_IDS = 100
+const CURSOR_MAX_LENGTH = 8192
 const EVENT_KEYS = new Set([
   'external_id',
   'ical_uid',
@@ -112,6 +115,14 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
   const messageChannels: readonly string[] =
     options.channels === undefined ? ['email'] : options.channels.filter((c) => c !== 'calendar')
   const events = new Map<string, Set<string>>()
+  const cursors = new Map<string, string>()
+  const cursorName = (name: unknown) => {
+    if (typeof name !== 'string' || !INTEGRATION_NAME_PATTERN.test(name))
+      throw new ConnectorHostError(
+        'invalid_cursor',
+        'a cursor name is a lower-case letter, then lower-case letters, digits and hyphens (at most 40)',
+      )
+  }
   const recorded: FakeHostRecord = {
     captures: [],
     eventCaptures: [],
@@ -199,6 +210,28 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
         }
       }
       return result
+    },
+    async known(connectionId: string, ids: readonly string[]): Promise<string[]> {
+      if (!Array.isArray(ids)) throw new ConnectorHostError('invalid_message', 'ids must be a list')
+      if (ids.length > KNOWN_MAX_IDS)
+        throw new ConnectorHostError('too_many_ids', `at most ${KNOWN_MAX_IDS} ids per call`)
+      own(connectionId)
+      const held = captured.get(connectionId)
+      return [...new Set(ids)].filter((id) => held?.has(id) === true)
+    },
+    async cursor(connectionId: string, name: string): Promise<string | null> {
+      cursorName(name)
+      own(connectionId)
+      return cursors.get(`${connectionId}\u0000${name}`) ?? null
+    },
+    async setCursor(connectionId: string, name: string, value: string | null): Promise<void> {
+      cursorName(name)
+      if (value !== null && (typeof value !== 'string' || value.length < 1 || value.length > CURSOR_MAX_LENGTH))
+        throw new ConnectorHostError('invalid_cursor', `a cursor is null or 1 to ${CURSOR_MAX_LENGTH} characters`)
+      own(connectionId)
+      const key = `${connectionId}\u0000${name}`
+      if (value === null) cursors.delete(key)
+      else cursors.set(key, value)
     },
     async setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void> {
       if (!STATUSES.includes(status))

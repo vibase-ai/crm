@@ -41,7 +41,7 @@ export const unknownChannel = defineConnector({
 })
 
 // CHN1070 group 2 (1069.3): the handlers are typed. Each negative has the positive sibling above or below it.
-import type { CapturedMessage, ConnectorHost } from './index.js'
+import type { CapturedMessage, ConnectorHost, IngressResult } from './index.js'
 
 export const typedConnect = defineConnector({
   id: 'typed',
@@ -133,6 +133,28 @@ export async function hostTyped(host: ConnectorHost): Promise<void> {
   await host.capture('c', [fullMessage])
   // @ts-expect-error a status is one of the three the host accepts
   await host.setStatus('c', 'closed')
+}
+
+// CHN1131 ([[CHN211]] D9-D11): `known`, `cursor` and `setCursor` are typed, and an ingress may answer the request itself.
+export async function syncHelpersTyped(host: ConnectorHost): Promise<void> {
+  const ids: string[] = await host.known('c', ['m1'])
+  const value: string | null = await host.cursor('c', 'inbox')
+  await host.setCursor('c', 'inbox', 'next')
+  await host.setCursor('c', 'inbox', null)
+  // @ts-expect-error a cursor value is a string or null
+  await host.setCursor('c', 'inbox', 5)
+  // @ts-expect-error the ids are strings
+  await host.known('c', [1])
+  void [ids, value]
+}
+export const validation: IngressResult = {
+  events: [],
+  respond: { status: 200, content_type: 'text/plain', body: 'token' },
+}
+export const badRespond: IngressResult = {
+  events: [],
+  // @ts-expect-error a respond names status, content_type and body
+  respond: { status: 200, body: 'token' },
 }
 
 // CHN1072 group 6: Workflow classes and ticks are typed at the call site; the fake host assigns to ConnectorHost.

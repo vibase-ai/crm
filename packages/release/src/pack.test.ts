@@ -4,13 +4,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   automationSources,
   connectorSources,
   sandboxSources,
   sdkSources,
   sources,
+  outlookSources,
   tallySources,
   zernioDmsSources,
 } from './fixtures.js'
@@ -23,9 +24,13 @@ import {
   stageSandbox,
   stageSdk,
   stageServer,
+  stageOutlook,
   stageTally,
   stageZernioDms,
 } from './stage.js'
+
+// Each case packs nine tarballs with `npm pack` (about a quarter of a second each): under a loaded machine the default five seconds is too tight.
+vi.setConfig({ testTimeout: 30_000 })
 
 const dirs: string[] = []
 afterEach(() => {
@@ -47,8 +52,9 @@ const tarList = (tgz: string) =>
 const SANDBOX_V = '0.3.0'
 const TALLY_V = '0.4.2'
 const ZERNIO_V = '0.5.1'
-const OWN_VERSIONS = { sandbox: SANDBOX_V, tally: TALLY_V, 'zernio-dms': ZERNIO_V }
-const ALL = { sandbox: true, tally: true, 'zernio-dms': true }
+const OUTLOOK_V = '0.6.3'
+const OWN_VERSIONS = { sandbox: SANDBOX_V, tally: TALLY_V, 'zernio-dms': ZERNIO_V, outlook: OUTLOOK_V }
+const ALL = { sandbox: true, tally: true, 'zernio-dms': true, outlook: true }
 const BOTH = { connectorVersions: OWN_VERSIONS, carry: ALL }
 
 function built() {
@@ -82,14 +88,41 @@ function built() {
   dirs.push(zernioSrc.root)
   const zernioDmsDir = tmp('chn213-zernio-')
   stageZernioDms({ ...zernioSrc, version: ZERNIO_V, kitVersion: s.version, outDir: zernioDmsDir })
+  const outlookSrc = outlookSources()
+  dirs.push(outlookSrc.root)
+  const outlookDir = tmp('chn1133-outlook-')
+  stageOutlook({ ...outlookSrc, version: OUTLOOK_V, kitVersion: s.version, outDir: outlookDir })
   const dist = tmp('ops240-dist-')
-  return { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist }
+  return {
+    s,
+    clientDir,
+    serverDir,
+    sdkDir,
+    automationDir,
+    connectorDir,
+    sandboxDir,
+    tallyDir,
+    zernioDmsDir,
+    outlookDir,
+    dist,
+  }
 }
 
 describe('the build output, per package (the matrix: client x server)', () => {
   it('dist holds exactly vibase-cli-<v>.tgz, vibase-server-d1-<v>.tgz, vibase-sdk-<v>.tgz, vibase-automation-<v>.tgz, vibase-connector-<v>.tgz and SHA256SUMS: no vibase-<v>.tgz, and a stale one is removed', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     writeFileSync(join(dist, `vibase-${s.version}.tgz`), 'stale single tarball')
     const out = packRelease({
       clientDir,
@@ -100,6 +133,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -114,6 +148,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
         `vibase-connector-sandbox-${SANDBOX_V}.tgz`,
         `vibase-connector-tally-${TALLY_V}.tgz`,
         `vibase-connector-zernio-dms-${ZERNIO_V}.tgz`,
+        `vibase-connector-outlook-${OUTLOOK_V}.tgz`,
         'SHA256SUMS',
       ].sort(),
     )
@@ -126,12 +161,24 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandbox: join(dist, `vibase-connector-sandbox-${SANDBOX_V}.tgz`),
       tally: join(dist, `vibase-connector-tally-${TALLY_V}.tgz`),
       zernioDms: join(dist, `vibase-connector-zernio-dms-${ZERNIO_V}.tgz`),
+      outlook: join(dist, `vibase-connector-outlook-${OUTLOOK_V}.tgz`),
       sums: join(dist, 'SHA256SUMS'),
     })
   })
   it("each tarball holds D3's list and nothing else", () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -141,6 +188,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -175,8 +223,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(tarList(out.connector)).toContain('package/dist/index.js')
   })
   it('SHA256SUMS lists all eight tarballs, by file name, with the right sums, in the `sha256sum` format', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -186,6 +245,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -200,12 +260,24 @@ describe('the build output, per package (the matrix: client x server)', () => {
       `${sha(out.sandbox)}  vibase-connector-sandbox-${SANDBOX_V}.tgz`,
       `${sha(out.tally)}  vibase-connector-tally-${TALLY_V}.tgz`,
       `${sha(out.zernioDms)}  vibase-connector-zernio-dms-${ZERNIO_V}.tgz`,
+      `${sha(out.outlook)}  vibase-connector-outlook-${OUTLOOK_V}.tgz`,
     ])
     expect(verifySums(dist)).toEqual([])
   })
   it('verifySums names a tarball whose bytes changed, one that is missing, and one the file does not list', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -215,6 +287,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -227,8 +300,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toContain('vibase-other-0.1.0.tgz (extra)')
   })
   it('verifySums flags a tampered automation tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -238,6 +322,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -246,8 +331,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-automation-${s.version}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered connector tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -257,6 +353,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -265,8 +362,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-connector-${s.version}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered sandbox tarball, and SHA256SUMS lists it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -276,6 +384,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -286,8 +395,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-connector-sandbox-${SANDBOX_V}.tgz (mismatch)`])
   })
   it('API1099: verifySums flags a tampered Tally tarball, and SHA256SUMS lists it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -297,6 +417,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -312,8 +433,19 @@ describe('the build output, per package (the matrix: client x server)', () => {
     expect(verifySums(dist)).toEqual([`vibase-connector-tally-${TALLY_V}.tgz (mismatch)`])
   })
   it('verifySums flags a tampered SDK tarball', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -323,6 +455,7 @@ describe('the build output, per package (the matrix: client x server)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -354,8 +487,19 @@ describe('the template tarball (OPS784 P5)', () => {
     expect(() => packTemplate(tmp('ops784-empty-'), tmp('ops784-dist-'), '1.2.3')).toThrow(/not a staged template/)
   })
   it('packRelease lists the template tarball in SHA256SUMS and verifySums accepts it', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -365,6 +509,7 @@ describe('the template tarball (OPS784 P5)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,
@@ -378,9 +523,20 @@ describe('the template tarball (OPS784 P5)', () => {
 
 // CHN1117 D8: a connector the release does not carry is built and kept for the check, but is not in SHA256SUMS and not beside the release assets.
 describe('the connectors a release carries (CHN1117 D8)', () => {
-  const pack = (carry: { sandbox: boolean; tally: boolean; 'zernio-dms': boolean }) => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+  const pack = (carry: { sandbox: boolean; tally: boolean; 'zernio-dms': boolean; outlook: boolean }) => {
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     const out = packRelease({
       clientDir,
       serverDir,
@@ -390,6 +546,7 @@ describe('the connectors a release carries (CHN1117 D8)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       connectorVersions: OWN_VERSIONS,
@@ -401,16 +558,17 @@ describe('the connectors a release carries (CHN1117 D8)', () => {
       .map((l) => l.split('  ')[1])
     return { s, dist, out, listed }
   }
-  it('carrying all: the three connector tarballs, at their own versions, are beside the others and listed', () => {
+  it('carrying all: the four connector tarballs, at their own versions, are beside the others and listed', () => {
     const { dist, out, listed } = pack(ALL)
     expect(listed).toContain(`vibase-connector-sandbox-${SANDBOX_V}.tgz`)
     expect(listed).toContain(`vibase-connector-tally-${TALLY_V}.tgz`)
     expect(listed).toContain(`vibase-connector-zernio-dms-${ZERNIO_V}.tgz`)
+    expect(listed).toContain(`vibase-connector-outlook-${OUTLOOK_V}.tgz`)
     expect(readdirSync(dist)).not.toContain(UNCARRIED_DIR)
     expect(out.sandbox).toBe(join(dist, `vibase-connector-sandbox-${SANDBOX_V}.tgz`))
   })
-  it('carrying none: five product tarballs listed, all three connectors in dist/uncarried, still returned for the check', () => {
-    const { s, dist, out, listed } = pack({ sandbox: false, tally: false, 'zernio-dms': false })
+  it('carrying none: five product tarballs listed, all four connectors in dist/uncarried, still returned for the check', () => {
+    const { s, dist, out, listed } = pack({ sandbox: false, tally: false, 'zernio-dms': false, outlook: false })
     expect(listed.sort()).toEqual(
       [
         `vibase-cli-${s.version}.tgz`,
@@ -425,15 +583,19 @@ describe('the connectors a release carries (CHN1117 D8)', () => {
         `vibase-connector-sandbox-${SANDBOX_V}.tgz`,
         `vibase-connector-tally-${TALLY_V}.tgz`,
         `vibase-connector-zernio-dms-${ZERNIO_V}.tgz`,
+        `vibase-connector-outlook-${OUTLOOK_V}.tgz`,
       ].sort(),
     )
     expect(out.sandbox).toBe(join(dist, UNCARRIED_DIR, `vibase-connector-sandbox-${SANDBOX_V}.tgz`))
     expect(out.tally).toBe(join(dist, UNCARRIED_DIR, `vibase-connector-tally-${TALLY_V}.tgz`))
     expect(out.zernioDms).toBe(join(dist, UNCARRIED_DIR, `vibase-connector-zernio-dms-${ZERNIO_V}.tgz`))
-    expect(existsSync(out.sandbox) && existsSync(out.tally) && existsSync(out.zernioDms)).toBe(true)
+    expect(out.outlook).toBe(join(dist, UNCARRIED_DIR, `vibase-connector-outlook-${OUTLOOK_V}.tgz`))
+    expect(
+      existsSync(out.sandbox) && existsSync(out.tally) && existsSync(out.zernioDms) && existsSync(out.outlook),
+    ).toBe(true)
   })
   it('carrying one: only that one is listed and beside the others; verifySums is clean', () => {
-    const { dist, out, listed } = pack({ sandbox: false, tally: true, 'zernio-dms': true })
+    const { dist, out, listed } = pack({ sandbox: false, tally: true, 'zernio-dms': true, outlook: false })
     expect(listed).toContain(`vibase-connector-tally-${TALLY_V}.tgz`)
     expect(listed).not.toContain(`vibase-connector-sandbox-${SANDBOX_V}.tgz`)
     expect(readdirSync(dist).filter((f) => f.endsWith('.tgz'))).not.toContain(
@@ -441,10 +603,23 @@ describe('the connectors a release carries (CHN1117 D8)', () => {
     )
     expect(verifySums(dist)).toEqual([])
     expect(out.tally).toBe(join(dist, `vibase-connector-tally-${TALLY_V}.tgz`))
+    expect(listed).not.toContain(`vibase-connector-outlook-${OUTLOOK_V}.tgz`)
+    expect(out.outlook).toBe(join(dist, UNCARRIED_DIR, `vibase-connector-outlook-${OUTLOOK_V}.tgz`))
   })
   it('a later build removes a stale dist/uncarried', () => {
-    const { s, clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir, dist } =
-      built()
+    const {
+      s,
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+      dist,
+    } = built()
     mkdirSync(join(dist, UNCARRIED_DIR))
     writeFileSync(join(dist, UNCARRIED_DIR, 'vibase-connector-sandbox-0.0.1.tgz'), 'stale')
     packRelease({
@@ -456,6 +631,7 @@ describe('the connectors a release carries (CHN1117 D8)', () => {
       sandboxDir,
       tallyDir,
       zernioDmsDir,
+      outlookDir,
       dist,
       version: s.version,
       ...BOTH,

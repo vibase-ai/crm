@@ -1,7 +1,7 @@
 // [[CHN1125]] ([[CHN213]] D12): the owner's settings form for each installed kit provider that declares settings (Zernio's API key and webhook secret, for one), on the Connected accounts page.
 // The index is `GET /connector-settings`; a secret is write-only here (shown as set or not set, never filled) and the form sends only the secrets that were typed. Every string from the server is rendered as text.
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, ConfirmDialog, Field, SettingsSection } from '@vibase/ui/components'
+import { Alert, Button, CommandBlock, ConfirmDialog, Field, SettingsSection } from '@vibase/ui/components'
 import type { Api } from '../session/api.js'
 import type { ProviderSettingsView } from '../session/types.js'
 
@@ -111,6 +111,12 @@ function ProviderForm({ api, initial }: { api: ProviderSettingsApi; initial: Pro
     <fieldset aria-label={`${view.provider} settings`} className="flex flex-col gap-3 border-0 p-0">
       <h3 className="text-base font-medium">{view.provider}</h3>
       <p className="text-sm text-muted-foreground">Used by {view.connectors.join(', ')}.</p>
+      {view.redirect_uri ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm">{`Add this redirect URI to the app registration at ${view.provider}:`}</p>
+          <CommandBlock command={view.redirect_uri} label="redirect URI" />
+        </div>
+      ) : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
       {view.settings.map((s) => (

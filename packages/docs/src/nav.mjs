@@ -33,6 +33,7 @@ export const sections = [
     label: 'Connect your channels',
     items: [
       { label: 'Gmail', slug: 'guides/gmail' },
+      { label: 'Outlook', slug: 'guides/outlook' },
       { label: 'Google Calendar meetings', slug: 'guides/calendar' },
       { label: 'WhatsApp through Zernio', slug: 'guides/zernio-whatsapp' },
       { label: 'Website forms', slug: 'guides/forms' },

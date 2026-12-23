@@ -32,11 +32,12 @@ export const PUBLISH_ORDER = [
   'connector-sandbox',
   'connector-tally',
   'connector-zernio-dms',
+  'connector-outlook',
   'cli',
   'server-d1',
 ]
 const TARBALL =
-  /^vibase-(connector-sandbox|connector-tally|connector-zernio-dms|server-d1|automation|connector|sdk|cli)-(\d[0-9A-Za-z.+-]*)\.tgz$/
+  /^vibase-(connector-sandbox|connector-tally|connector-zernio-dms|connector-outlook|server-d1|automation|connector|sdk|cli)-(\d[0-9A-Za-z.+-]*)\.tgz$/
 
 /** What `SHA256SUMS` (its text) lists to publish to npm, in publish order: `{ short, name, version, file, line }` per package (the template tarball and anything else is not a package). A connector the release does not carry is not listed, so it is not published. */
 export function publishPlan(sumsText) {

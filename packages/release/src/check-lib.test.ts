@@ -1,4 +1,4 @@
-// [[OPS709]] D7, [[CHN1117]] D8: `release:check`'s arguments (zero or eight tarballs; a connector the release does not carry is in dist/uncarried, at its own version) and the SHA256SUMS step.
+// [[OPS709]] D7, [[CHN1117]] D8: `release:check`'s arguments (zero or nine tarballs; a connector the release does not carry is in dist/uncarried, at its own version) and the SHA256SUMS step.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,15 +17,16 @@ afterEach(() => {
 })
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
-const OWN = { sandbox: '0.3.0', tally: '0.4.2', 'zernio-dms': '0.5.1' }
+const OWN = { sandbox: '0.3.0', tally: '0.4.2', 'zernio-dms': '0.5.1', outlook: '0.6.3' }
 
-describe('D7 arguments: zero or eight tarballs', () => {
+describe('D7 arguments: zero or nine tarballs', () => {
   it('zero arguments default the five product tarballs to dist/vibase-<name>-<version>.tgz and a connector to its own version, beside them when carried', () => {
     const d = mkdtempSync(join(tmpdir(), 'chn1117-args-'))
     dirs.push(d)
     writeFileSync(join(d, 'vibase-connector-sandbox-0.3.0.tgz'), 's')
     writeFileSync(join(d, 'vibase-connector-tally-0.4.2.tgz'), 't')
     writeFileSync(join(d, 'vibase-connector-zernio-dms-0.5.1.tgz'), 'z')
+    writeFileSync(join(d, 'vibase-connector-outlook-0.6.3.tgz'), 'o')
     expect(resolveCheckArgs([], d, '1.2.3', OWN)).toEqual({
       client: join(d, 'vibase-cli-1.2.3.tgz'),
       server: join(d, 'vibase-server-d1-1.2.3.tgz'),
@@ -35,6 +36,7 @@ describe('D7 arguments: zero or eight tarballs', () => {
       sandbox: join(d, 'vibase-connector-sandbox-0.3.0.tgz'),
       tally: join(d, 'vibase-connector-tally-0.4.2.tgz'),
       zernioDms: join(d, 'vibase-connector-zernio-dms-0.5.1.tgz'),
+      outlook: join(d, 'vibase-connector-outlook-0.6.3.tgz'),
     })
   })
   it('a connector the release does not carry is found in dist/uncarried, a carried one beside the others', () => {
@@ -47,9 +49,14 @@ describe('D7 arguments: zero or eight tarballs', () => {
     expect(got.sandbox).toBe(join(d, UNCARRIED_DIR, 'vibase-connector-sandbox-0.3.0.tgz'))
     expect(got.tally).toBe(join(d, 'vibase-connector-tally-0.4.2.tgz'))
   })
-  it('eight arguments are cli, server, sdk, automation, connector, sandbox, tally, zernio-dms in that order', () => {
+  it('nine arguments are cli, server, sdk, automation, connector, sandbox, tally, zernio-dms, outlook in that order', () => {
     expect(
-      resolveCheckArgs(['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz', 'e.tgz', 'f.tgz', 'g.tgz', 'h.tgz'], '/d', '1.2.3', OWN),
+      resolveCheckArgs(
+        ['a.tgz', 'b.tgz', 'c.tgz', 'd.tgz', 'e.tgz', 'f.tgz', 'g.tgz', 'h.tgz', 'i.tgz'],
+        '/d',
+        '1.2.3',
+        OWN,
+      ),
     ).toEqual({
       client: 'a.tgz',
       server: 'b.tgz',
@@ -59,9 +66,10 @@ describe('D7 arguments: zero or eight tarballs', () => {
       sandbox: 'f.tgz',
       tally: 'g.tgz',
       zernioDms: 'h.tgz',
+      outlook: 'i.tgz',
     })
   })
-  it.each([1, 2, 3, 4, 5, 6, 7, 9])('%i arguments are refused with the usage line', (n) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 10])('%i arguments are refused with the usage line', (n) => {
     const args = Array.from({ length: n }, (_, i) => `t${i}.tgz`)
     expect(() => resolveCheckArgs(args, '/d', '1.2.3', OWN)).toThrow(CheckUsageError)
     expect(() => resolveCheckArgs(args, '/d', '1.2.3', OWN)).toThrow(CHECK_USAGE)
@@ -90,6 +98,7 @@ describe('D7 sums: SHA256SUMS beside the tarballs is verified', () => {
       'vibase-connector-sandbox-1.0.0.tgz': 'sandbox',
       'vibase-connector-tally-1.0.0.tgz': 'tally',
       'vibase-connector-zernio-dms-1.0.0.tgz': 'zernio',
+      'vibase-connector-outlook-1.0.0.tgz': 'outlook',
     }
     for (const [f, text] of Object.entries(files)) writeFileSync(join(d, f), text)
     writeFileSync(
@@ -107,6 +116,7 @@ describe('D7 sums: SHA256SUMS beside the tarballs is verified', () => {
       sandbox: join(d, 'vibase-connector-sandbox-1.0.0.tgz'),
       tally: join(d, 'vibase-connector-tally-1.0.0.tgz'),
       zernioDms: join(d, 'vibase-connector-zernio-dms-1.0.0.tgz'),
+      outlook: join(d, 'vibase-connector-outlook-1.0.0.tgz'),
     }
   }
   it('right sums: the log line says SHA256SUMS is ok', () => {

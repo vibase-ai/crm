@@ -2,12 +2,12 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { SANDBOX, TALLY, ZERNIO_DMS, tarballName, type InstallableConnector } from './connector-packages.js'
+import { OUTLOOK, SANDBOX, TALLY, ZERNIO_DMS, tarballName, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { UNCARRIED_DIR, verifySums } from './pack.js'
 
 export const CHECK_USAGE =
-  'usage: release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball> <zernio-dms tarball>]'
+  'usage: release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball> <zernio-dms tarball> <outlook tarball>]'
 
 /** A wrong number of tarball arguments: the script prints the usage line and exits 2, before any work. */
 export class CheckUsageError extends ReleaseRefusal {}
@@ -21,9 +21,10 @@ export interface CheckTarballs {
   sandbox: string
   tally: string
   zernioDms: string
+  outlook: string
 }
 
-/** Zero arguments: the eight tarballs `release:build` wrote in `dist` (a connector the release does not carry is in `dist/uncarried`, at its own version); eight: cli, server, sdk, automation, connector, sandbox, tally, zernio-dms, in that order. Any other count is a usage error. */
+/** Zero arguments: the nine tarballs `release:build` wrote in `dist` (a connector the release does not carry is in `dist/uncarried`, at its own version); nine: cli, server, sdk, automation, connector, sandbox, tally, zernio-dms, outlook, in that order. Any other count is a usage error. */
 export function resolveCheckArgs(
   args: string[],
   dist: string,
@@ -44,8 +45,9 @@ export function resolveCheckArgs(
       sandbox: connectorTarball(SANDBOX),
       tally: connectorTarball(TALLY),
       zernioDms: connectorTarball(ZERNIO_DMS),
+      outlook: connectorTarball(OUTLOOK),
     }
-  if (args.length === 8)
+  if (args.length === 9)
     return {
       client: args[0]!,
       server: args[1]!,
@@ -55,6 +57,7 @@ export function resolveCheckArgs(
       sandbox: args[5]!,
       tally: args[6]!,
       zernioDms: args[7]!,
+      outlook: args[8]!,
     }
   throw new CheckUsageError(CHECK_USAGE)
 }

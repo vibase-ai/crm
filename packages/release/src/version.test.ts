@@ -78,8 +78,14 @@ describe("an installable connector's own version (CHN1117 D8)", () => {
       'connector-sandbox': { version: '0.11.0' },
       'connector-tally': { version: '0.10.2' },
       'connector-zernio-dms': { version: '0.10.1' },
+      'connector-outlook': { version: '0.10.4' },
     })
-    expect(readConnectorVersions(root)).toEqual({ sandbox: '0.11.0', tally: '0.10.2', 'zernio-dms': '0.10.1' })
+    expect(readConnectorVersions(root)).toEqual({
+      sandbox: '0.11.0',
+      tally: '0.10.2',
+      'zernio-dms': '0.10.1',
+      outlook: '0.10.4',
+    })
   })
   it('refuses a missing manifest or a missing version, naming the file', () => {
     expect(() => readConnectorVersions(five('0.1.0', { 'connector-sandbox': { version: '0.1.0' } }))).toThrow(
@@ -93,9 +99,19 @@ describe("an installable connector's own version (CHN1117 D8)", () => {
     expect(() =>
       readConnectorVersions(
         five('0.1.0', {
+          'connector-sandbox': { version: '0.1.0' },
+          'connector-tally': { version: '0.1.0' },
+          'connector-zernio-dms': { version: '0.1.0' },
+        }),
+      ),
+    ).toThrow(/packages\/connector-outlook\/package\.json/)
+    expect(() =>
+      readConnectorVersions(
+        five('0.1.0', {
           'connector-sandbox': { name: 'x' },
           'connector-tally': { version: '0.1.0' },
           'connector-zernio-dms': { version: '0.1.0' },
+          'connector-outlook': { version: '0.1.0' },
         }),
       ),
     ).toThrow(/packages\/connector-sandbox\/package\.json/)
@@ -290,7 +306,7 @@ describe('changeset version in a scratch copy (D25, CHN1117 D2, D3)', () => {
       for (const n of fixed) expect(versions[n], n).toBe(BUMPED)
       for (const n of connectorNames) expect(versions[n], n).toBe(START)
       expect(touched(changed)).toEqual(VERSION_PACKAGES.map((d) => `${d}/package.json`).sort())
-      expect(changed.filter((f) => /connector-(sandbox|tally|zernio-dms)/.test(f))).toEqual([])
+      expect(changed.filter((f) => /connector-(sandbox|tally|zernio-dms|outlook)/.test(f))).toEqual([])
     },
   )
   it.each(connectorNames)('a changeset naming only %s bumps that connector alone', (name) => {
