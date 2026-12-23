@@ -146,7 +146,7 @@ export function workflowProblems(src: string): string[] {
     if (!/--notes-file/.test(rel[0]!)) out.push('the draft notes must come from the computed notes file (--notes-file)')
     if (/--notes\s/.test(rel[0]!))
       out.push('the draft notes are fixed text: they must name the connectors this release carries')
-    if (/connector-(sandbox|tally|zernio-dms)/.test(rel[0]!))
+    if (/connector-(sandbox|tally|zernio-dms|outlook)/.test(rel[0]!))
       out.push('the release step names a connector: the carried assets and notes are computed')
     if (!/assets\/\*/.test(rel[0]!)) out.push('the release assets are not the downloaded artifact')
   }

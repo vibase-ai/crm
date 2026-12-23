@@ -48,11 +48,12 @@ describe('the staged Zernio DM connector package', () => {
     expect(() => assertZernioDmsLayout(dir, s.version, s.kitVersion)).toThrow(ReleaseRefusal)
     expect(() => assertZernioDmsLayout(dir, s.version, s.kitVersion)).toThrow(/@vibase\/connector-zernio-dms/)
   })
-  it('is the third of the installable connector packages, and the layout of Tally refuses its package.json', () => {
+  it('is the third of the four installable connector packages, and the layout of Tally refuses its package.json', () => {
     expect(INSTALLABLE_CONNECTORS.map((c) => [c.key, c.dir, c.name])).toEqual([
       ['sandbox', 'connector-sandbox', '@vibase/connector-sandbox'],
       ['tally', 'connector-tally', '@vibase/connector-tally'],
       ['zernio-dms', 'connector-zernio-dms', '@vibase/connector-zernio-dms'],
+      ['outlook', 'connector-outlook', '@vibase/connector-outlook'],
     ])
     const { dir, s } = staged()
     expect(tallyProblems(dir, s.version, s.kitVersion).join('\n')).toMatch(

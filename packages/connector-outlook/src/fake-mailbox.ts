@@ -6,6 +6,7 @@ import {
   messageSize,
   subscriptionBody,
   MESSAGE_SIZE_PROPERTY,
+  type FakeAddress,
   type FakeMessage,
   type FakeFileAttachment,
   type FakeSubscription,
@@ -16,7 +17,7 @@ import type { FakeAccount, FakeMicrosoft } from './fake-microsoft.js'
 /** The properties of the base `attachment` resource: https://learn.microsoft.com/en-us/graph/api/resources/attachment */
 const BASE_ATTACHMENT_FIELDS = ['id', 'name', 'contentType', 'size', 'isInline', 'lastModifiedDateTime']
 
-export type FakeFolder = 'inbox' | 'sentitems'
+export type FakeFolder = 'inbox' | 'sentitems' | 'drafts'
 interface Entry {
   id: string
   removed?: true
@@ -30,6 +31,10 @@ export interface FakeAnswer {
   status: number
   code?: string
   headers?: Record<string, string>
+  /** The request never gets an answer (a timeout or a dropped connection): the fetch rejects. */
+  network?: true
+  /** The request takes effect (a send really sends) and the answer is lost to the error: what a `5xx` on `send` may hide. */
+  applied?: true
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
@@ -38,13 +43,70 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 /** Graph's mail maximum for a subscription (the documentation's table): 10,080 minutes. */
 export const MAX_SUBSCRIPTION_MINUTES = 10_080
 
+const readJson = async (req: Request): Promise<Record<string, unknown> | string> => {
+  try {
+    const parsed: unknown = await req.json()
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed))
+      return parsed as Record<string, unknown>
+  } catch {
+    // below
+  }
+  return 'The request body is not a JSON object.'
+}
+/** A property id compared the way Exchange does: the type and the GUID case-insensitive, the `Name` case-sensitive (https://learn.microsoft.com/en-us/graph/api/singlevaluelegacyextendedproperty-get). */
+const canonicalPropertyId = (id: string): string => {
+  const m = /^(\S+) (\{[0-9a-fA-F-]+\}) (Name|Id) (.+)$/.exec(id)
+  return m ? `${m[1]!.toLowerCase()} ${m[2]!.toLowerCase()} ${m[3]} ${m[4]}` : id
+}
+const MESSAGE_WRITABLE = [
+  'subject',
+  'body',
+  'toRecipients',
+  'ccRecipients',
+  'bccRecipients',
+  'singleValueExtendedProperties',
+]
+const toAddresses = (v: unknown): FakeAddress[] | undefined =>
+  Array.isArray(v)
+    ? v.flatMap((r) => {
+        const e = (r as { emailAddress?: { address?: unknown; name?: unknown } } | null)?.emailAddress
+        return typeof e?.address === 'string'
+          ? [{ address: e.address, ...(typeof e.name === 'string' && e.name !== '' ? { name: e.name } : {}) }]
+          : []
+      })
+    : undefined
+/** Applies the writable properties of a create or a PATCH body to a draft; the message type has no other (a `client_ref` property is refused as an unknown one). Answers the refusal's text, or undefined. */
+function applyDraftFields(m: FakeMessage, body: Record<string, unknown>): string | undefined {
+  const unknown = Object.keys(body).find((k) => !MESSAGE_WRITABLE.includes(k))
+  if (unknown !== undefined) return `Could not find a property named '${unknown}' on type 'microsoft.graph.message'.`
+  if (typeof body.subject === 'string') m.subject = body.subject
+  const b = body.body as { contentType?: unknown; content?: unknown } | undefined
+  if (b && typeof b.content === 'string')
+    m.body = { contentType: String(b.contentType).toLowerCase() === 'html' ? 'html' : 'text', content: b.content }
+  const to = toAddresses(body.toRecipients)
+  if (to) m.to = to
+  const cc = toAddresses(body.ccRecipients)
+  if (cc) m.cc = cc
+  const bcc = toAddresses(body.bccRecipients)
+  if (bcc) m.bcc = bcc
+  if (Array.isArray(body.singleValueExtendedProperties))
+    for (const p of body.singleValueExtendedProperties as Array<{ id?: unknown; value?: unknown }>)
+      if (typeof p.id === 'string' && typeof p.value === 'string') m.props = { ...m.props, [p.id]: p.value }
+  return undefined
+}
+/** A message as the create, update and list answers show it (the response does not include extended properties, per the documentation). */
+const draftBody = (m: FakeMessage): Record<string, unknown> => {
+  const { singleValueExtendedProperties: _hidden, ...rest } = graphMessage(m, false)
+  return rest
+}
+
 export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => number } = {}) {
   const now = options.now ?? Date.now
   const boxes = new Map<string, Mailbox>()
   const box = (accountId: string): Mailbox => {
     let b = boxes.get(accountId)
     if (!b) {
-      b = { log: { inbox: [], sentitems: [] }, messages: new Map(), subscriptions: [] }
+      b = { log: { inbox: [], sentitems: [], drafts: [] }, messages: new Map(), subscriptions: [] }
       boxes.set(accountId, b)
     }
     return b
@@ -78,6 +140,13 @@ export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => numb
     vanish(accountId: string, id: string): void {
       box(accountId).messages.delete(id)
     },
+    /** A message wherever it is (a folder, or the drafts), or undefined. */
+    find: (accountId: string, id: string): { folder: FakeFolder; message: FakeMessage } | undefined =>
+      box(accountId).messages.get(id),
+    /** Every message the mailbox holds now. */
+    all: (accountId: string): Array<{ folder: FakeFolder; message: FakeMessage }> => [
+      ...box(accountId).messages.values(),
+    ],
     subscriptions: (accountId: string): FakeSubscription[] => box(accountId).subscriptions,
     seedSubscription(accountId: string, s: Omit<FakeSubscription, 'id'> & { id?: string }): FakeSubscription {
       const sub = { id: s.id ?? `sub-${++n}`, ...s }
@@ -94,15 +163,22 @@ export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => numb
 
   const handle = async (req: Request, url: URL, account: FakeAccount): Promise<Response | undefined> => {
     const path = url.pathname.slice('/v1.0'.length)
-    const b = box(account.id)
     const line = `${req.method} ${path}${url.search}`
     for (const f of failures) {
       if (f.answers.length > 0 && f.pattern.test(line)) {
         const a = f.answers.shift()!
+        if (a.applied) await route(req.clone(), url, account)
+        if (a.network) throw new TypeError('fetch failed')
         return json(a.status, graphError(a.code ?? 'ServiceNotAvailable'), a.headers)
       }
     }
+    return route(req, url, account)
+  }
 
+  const route = async (req: Request, url: URL, account: FakeAccount): Promise<Response | undefined> => {
+    const path = url.pathname.slice('/v1.0'.length)
+    const b = box(account.id)
+    const prefer = req.headers.get('prefer') ?? ''
     let m = /^\/me\/mailFolders\/(inbox|sentitems)\/messages\/delta$/.exec(path)
     if (m && req.method === 'GET') return delta(b, m[1] as FakeFolder, url, req)
 
@@ -136,6 +212,29 @@ export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => numb
             ),
           )
         return json(200, { value: graphAttachments(held.message, select === null ? undefined : select.split(',')) })
+      })
+    m = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path)
+    if (m && req.method === 'GET')
+      return level(() => {
+        const held = b.messages.get(decodeURIComponent(m![1]!))
+        if (!held) return notFound()
+        const wanted = graphAttachments(held.message).find((x) => x.id === decodeURIComponent(m![2]!))
+        if (!wanted) return notFound()
+        const select = url.searchParams.get('$select')
+        // The base `attachment` type has no `contentId`: selecting it without the `fileAttachment` cast is a 400, as on the list.
+        const bad = (select ?? '').split(',').filter((f) => f !== '' && !BASE_ATTACHMENT_FIELDS.includes(f))
+        if (bad.length > 0)
+          return json(
+            400,
+            graphError(
+              'RequestBroker--ParseUri',
+              `Could not find a property named '${bad[0]}' on type 'microsoft.graph.attachment'.`,
+            ),
+          )
+        return json(
+          200,
+          select === null ? wanted : graphAttachments(held.message, select.split(',')).find((x) => x.id === wanted.id),
+        )
       })
     m = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)\/\$value$/.exec(path)
     if (m && req.method === 'GET')
@@ -172,6 +271,128 @@ export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => numb
           }),
         )
       })
+
+    // CHN1133: drafts, replies, sending, deleting and the filter on an extended property (the documented forms of `fixtures.ts`).
+    const immutable = /IdType="ImmutableId"/i.test(prefer)
+    const newId = (): string => `${immutable ? 'AAMkImm' : 'mutable'}-${++n}`
+    const draftOf = (id: string) => {
+      const held = b.messages.get(id)
+      return held?.message.isDraft ? held : undefined
+    }
+    if (path === '/me/messages' && req.method === 'POST') {
+      const body = await readJson(req)
+      if (typeof body === 'string') return json(400, graphError('ErrorInvalidRequest', body))
+      const id = newId()
+      const draft: FakeMessage = {
+        id,
+        conversationId: `conv-draft-${id}`,
+        internetMessageId: null,
+        subject: null,
+        receivedDateTime: new Date(now()).toISOString(),
+        sentDateTime: new Date(now()).toISOString(),
+        from: null,
+        isDraft: true,
+      }
+      const refused = applyDraftFields(draft, body)
+      if (refused) return json(400, graphError('RequestBroker--ParseUri', refused))
+      b.messages.set(id, { folder: 'drafts', message: draft })
+      b.log.drafts.push({ id })
+      return json(201, draftBody(draft))
+    }
+    m = /^\/me\/messages\/([^/]+)\/createReply$/.exec(path)
+    if (m && req.method === 'POST') {
+      const original = b.messages.get(decodeURIComponent(m[1]!))
+      if (!original) return notFound()
+      const id = newId()
+      const o = original.message
+      const draft: FakeMessage = {
+        id,
+        conversationId: o.conversationId,
+        internetMessageId: null,
+        subject: `RE: ${o.subject ?? ''}`,
+        receivedDateTime: new Date(now()).toISOString(),
+        sentDateTime: new Date(now()).toISOString(),
+        from: null,
+        // createReply addresses the sender (or replyTo), and quotes the original in an HTML body.
+        to: o.from ? [o.from] : [],
+        cc: [],
+        bcc: [],
+        body: { contentType: 'html', content: `<html><body><br>quoted: ${o.body?.content ?? ''}</body></html>` },
+        isDraft: true,
+      }
+      b.messages.set(id, { folder: 'drafts', message: draft })
+      b.log.drafts.push({ id })
+      return json(201, draftBody(draft))
+    }
+    m = /^\/me\/messages\/([^/]+)$/.exec(path)
+    if (m && req.method === 'PATCH') {
+      const id = decodeURIComponent(m[1]!)
+      const held = b.messages.get(id)
+      if (!held) return notFound()
+      const body = await readJson(req)
+      if (typeof body === 'string') return json(400, graphError('ErrorInvalidRequest', body))
+      // subject, body and the recipients are updatable only while `isDraft` (the documentation's table).
+      const draftOnly = ['subject', 'body', 'toRecipients', 'ccRecipients', 'bccRecipients']
+      if (!held.message.isDraft && Object.keys(body).some((k) => draftOnly.includes(k)))
+        return json(400, graphError('ErrorInvalidRequest', 'The property can only be updated on a draft message.'))
+      const refused = applyDraftFields(held.message, body)
+      if (refused) return json(400, graphError('RequestBroker--ParseUri', refused))
+      return json(200, draftBody(held.message))
+    }
+    if (m && req.method === 'DELETE') {
+      const id = decodeURIComponent(m[1]!)
+      const held = b.messages.get(id)
+      if (!held) return notFound()
+      mail.remove(account.id, id)
+      return new Response(null, { status: 204 })
+    }
+    m = /^\/me\/messages\/([^/]+)\/send$/.exec(path)
+    if (m && req.method === 'POST') {
+      const id = decodeURIComponent(m[1]!)
+      const held = draftOf(id)
+      if (!held) return notFound()
+      const d = held.message
+      if ((d.to?.length ?? 0) + (d.cc?.length ?? 0) + (d.bcc?.length ?? 0) === 0)
+        return json(400, graphError('ErrorInvalidRecipients', 'At least one recipient is not valid.'))
+      // The message moves to Sent Items. A mutable id changes with the move; an immutable one does not (https://learn.microsoft.com/en-us/graph/outlook-immutable-id).
+      b.messages.delete(id)
+      b.log.drafts.push({ id, removed: true })
+      const moved = id.startsWith('mutable-') ? `mutable-${++n}` : id
+      const at = new Date(now()).toISOString()
+      const sent: FakeMessage = {
+        ...d,
+        id: moved,
+        isDraft: false,
+        from: { name: account.displayName ?? '', address: account.mail ?? account.userPrincipalName },
+        internetMessageId: `<sent-${n}@fake.test>`,
+        sentDateTime: at,
+        receivedDateTime: at,
+      }
+      mail.add(account.id, 'sentitems', sent)
+      return new Response(null, { status: 202 })
+    }
+    if (path === '/me/messages' && req.method === 'GET') {
+      const filter = url.searchParams.get('$filter') ?? ''
+      const f =
+        /^singleValueExtendedProperties\/Any\(ep: ep\/id eq '([^']+)' and ep\/value eq '((?:[^']|'')*)'\)$/.exec(filter)
+      if (!f) return json(400, graphError('ErrorInvalidProperty', 'The filter is not valid.'))
+      const wantId = canonicalPropertyId(f[1]!)
+      const wantValue = f[2]!.replace(/''/g, "'").toLowerCase()
+      const select = url.searchParams.get('$select')?.split(',')
+      const hits = [...b.messages.values()]
+        .filter(({ message }) =>
+          Object.entries(message.props ?? {}).some(
+            ([k, v]) => canonicalPropertyId(k) === wantId && v.toLowerCase() === wantValue,
+          ),
+        )
+        .map(({ message }) => {
+          const full = draftBody(message)
+          return select
+            ? Object.fromEntries(Object.entries(full).filter(([k]) => k === 'id' || select.includes(k)))
+            : full
+        })
+      return json(200, { value: hits })
+    }
 
     if (path === '/subscriptions' && req.method === 'GET')
       return json(200, { value: b.subscriptions.map(subscriptionBody) })

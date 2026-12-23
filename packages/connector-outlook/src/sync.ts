@@ -270,6 +270,8 @@ async function page(
             budget.release(reserved)
             return count(read.reason)
           }
+          if (read.contentIdUnread)
+            totals.skipped.content_id_unread = (totals.skipped.content_id_unread ?? 0) + read.contentIdUnread
           const actual =
             read.message.original.bytes.byteLength +
             read.message.attachments.reduce((n, a) => n + a.bytes.byteLength, 0)

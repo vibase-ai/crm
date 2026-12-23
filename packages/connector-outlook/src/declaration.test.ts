@@ -37,19 +37,28 @@ describe('CHN1131 group 6: the declaration', () => {
     expect(outlook.tick?.every_minutes).toBe(15)
   })
 
-  it('has the handlers the deploy’s static checks demand of capture and send: handle is real since #1132, send is an honest stand-in until #1133', async () => {
-    // `handle` ignores an event for a connection it does not know and touches nothing; `send` refuses without touching Microsoft.
+  it('has the handlers the deploy’s static checks demand of capture and send: handle is real since #1132, send and reconcile since #1133', async () => {
+    // `handle` ignores an event for a connection it does not know and touches nothing; `send` and `reconcile` are the draft send's (CHN1133), proven in send.test.ts.
     const host = createFakeHost({ connections: [{ id: 'c1', capabilities: ['capture', 'send'] }] })
     expect(await outlook.handle?.({ type: 'notification', kind: 'mail', connection_id: 'zz' }, host)).toBeUndefined()
     expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [], workflowCreations: [] })
     // a notification of a connection it knows is no longer ignored: its client_state is checked against the credential, and without one it is dropped
     await outlook.handle?.({ type: 'notification', kind: 'mail', connection_id: 'c1', client_state: 'x' }, host)
     expect(host.recorded.workflowCreations).toEqual([])
+    expect(typeof outlook.send).toBe('function')
+    expect(typeof outlook.reconcile).toBe('function')
+    // a connection with no credential to refresh: the send is refused for it, not sent, and answers without a stand-in message
     const outcome = await outlook.send?.(
-      { connection_id: 'c1', channel: 'email', client_ref: 'r', post: {} as never },
+      {
+        connection_id: 'c1',
+        channel: 'email',
+        client_ref: 'r',
+        post: { to: [], cc: [], bcc: [], subject: '', text: '' } as never,
+      },
       host,
     )
-    expect(outcome).toMatchObject({ kind: 'not_sent', code: 'provider_rejected' })
+    expect(outcome).toMatchObject({ kind: 'not_sent', code: 'reauth_required' })
+    expect(JSON.stringify(outcome)).not.toContain('not available yet')
   })
 
   it('reads contact_creation sent on a new connection (the default of Gmail’s)', () => {

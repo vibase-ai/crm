@@ -100,6 +100,12 @@ export const graphError = (code: string, message = 'The request failed.') => ({
 //   a message's attachments listed without their bytes (`GET /me/messages/{id}/attachments`, which supports the OData query parameters, so `$select` leaves `contentBytes` out) and the extended property read with
 //   `$expand=singleValueExtendedProperties($filter=id eq 'Integer 0x0E08')`, answered as `singleValueExtendedProperties: [{ id, value }]`:
 //     https://learn.microsoft.com/en-us/graph/api/message-list-attachments and https://learn.microsoft.com/en-us/graph/api/singlevaluelegacyextendedproperty-get
+//   CHN1133, send: `POST /me/messages` (a draft, 201) https://learn.microsoft.com/en-us/graph/api/user-post-messages, `POST /me/messages/{id}/createReply` (201, a draft replying to the sender) https://learn.microsoft.com/en-us/graph/api/message-createreply,
+//   `PATCH /me/messages/{id}` (200; subject, body and the recipients only while `isDraft`; `singleValueExtendedProperties` updatable on a draft) https://learn.microsoft.com/en-us/graph/api/message-update, `POST /me/messages/{id}/send` (202, no body, the
+//   message saved in Sent Items) https://learn.microsoft.com/en-us/graph/api/message-send, a single-value extended property created in a new message or by `PATCH` (`{ id: "String {guid} Name x", value }`) and found by
+//   `GET /me/messages?$filter=singleValueExtendedProperties/Any(ep: ep/id eq '<id>' and ep/value eq '<value>')`, applied to every message of the mailbox, the `Name` case-sensitive and the value case-insensitive:
+//     https://learn.microsoft.com/en-us/graph/api/singlevaluelegacyextendedproperty-post-singlevalueextendedproperties and https://learn.microsoft.com/en-us/graph/api/singlevaluelegacyextendedproperty-get
+//   one attachment (`GET /me/messages/{id}/attachments/{id}`: a `fileAttachment` with `contentId` and `contentBytes`, the documented example 1): https://learn.microsoft.com/en-us/graph/api/attachment-get
 //   `Prefer: IdType="ImmutableId"`: https://learn.microsoft.com/en-us/graph/outlook-immutable-id; throttling (`429` with `Retry-After` seconds): https://learn.microsoft.com/en-us/graph/throttling
 
 export interface FakeAddress {
@@ -142,6 +148,8 @@ export interface FakeMessage {
   headers?: Array<{ name: string; value: string }>
   attachments?: Array<FakeFileAttachment | FakeOtherAttachment>
   isDraft?: boolean
+  /** Single-value extended properties as `{ id: value }` (the id in Graph's `String {guid} Name x` form), set by a create or a `PATCH` and found by `$filter` (CHN1133). */
+  props?: Record<string, string>
   /** The MIME `/$value` answers. */
   mime?: string
   /** PidTagMessageSize (`Integer 0x0E08`) as Graph reports it; defaults to the MIME's and the attachments' bytes. A test declares a large size without allocating it. */

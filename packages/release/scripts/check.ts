@@ -1,5 +1,5 @@
-// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball> <zernio-dms tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13, [[CHN1066]] D4, [[CHN1071]] D4, D6): proves the eight built packages, not the source. The tarballs default to
-// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz`, `vibase-automation-<v>.tgz`, `vibase-connector-<v>.tgz` `vibase-connector-sandbox-<v>.tgz` `vibase-connector-tally-<v>.tgz` and `vibase-connector-zernio-dms-<v>.tgz`; zero or eight arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
+// `pnpm release:check [<cli tarball> <server tarball> <sdk tarball> <automation tarball> <connector tarball> <sandbox tarball> <tally tarball> <zernio-dms tarball> <outlook tarball>]` ([[OPS210]] D8, [[OPS240]], [[OPS693]], [[OPS709]], [[DX991]] D13, [[CHN1066]] D4, [[CHN1071]] D4, D6): proves the nine built packages, not the source. The tarballs default to
+// `packages/release/dist/vibase-cli-<v>.tgz`, `vibase-server-d1-<v>.tgz`, `vibase-sdk-<v>.tgz`, `vibase-automation-<v>.tgz`, `vibase-connector-<v>.tgz` `vibase-connector-sandbox-<v>.tgz` `vibase-connector-tally-<v>.tgz` `vibase-connector-zernio-dms-<v>.tgz` and `vibase-connector-outlook-<v>.tgz`; zero or nine arguments, never another count. It extracts, scans, lays out and verifies each tarball, installs each into its OWN empty temp directory
 // outside the repo with `npm install` (the only network read: the public npm registry, for the server's wrangler; `--prefer-offline`, never the repo's node_modules), runs the
 // installed `vibase` and `vibase-server`, runs `npm exec --package <server tarball>`, resolves every `exports` entry, applies the installed migrations (CRM and control plane, each to its own local D1) with the installed
 // wrangler, and runs the installed Worker and assets in workerd (Miniflare 4, the repo's test harness). Nothing is published; no Cloudflare call or credential is involved.
@@ -42,6 +42,7 @@ import { checkAutomationTarball } from '../src/automation-check.js'
 import { checkConnectorTarball } from '../src/connector-check.js'
 import { checkSandboxTarball } from '../src/sandbox-check.js'
 import { checkTallyTarball } from '../src/tally-check.js'
+import { checkOutlookTarball } from '../src/outlook-check.js'
 import { checkZernioDmsTarball } from '../src/zernio-dms-check.js'
 import { checkSdkTarball } from '../src/sdk-check.js'
 import { listSkillNames } from '../src/stage.js'
@@ -65,6 +66,9 @@ const TALLY_CONNECTOR = `export { default } from '@vibase/connector-tally'
 `
 /** [[CHN213]]: the same for the Zernio DM connector, a connector with a connection, a webhook ingress and a send. */
 const ZERNIO_DMS_CONNECTOR = `export { default } from '@vibase/connector-zernio-dms'
+`
+/** [[CHN1133]]: the same for the Outlook connector, an OAuth connector with a provider ingress, two Workflows and a tick. */
+const OUTLOOK_CONNECTOR = `export { default } from '@vibase/connector-outlook'
 `
 const REPO = join(PKG, '..', '..')
 
@@ -98,6 +102,7 @@ export async function checkRelease(
     sandbox: string
     tally: string
     zernioDms: string
+    outlook: string
   },
   log: (line: string) => void = console.log,
 ): Promise<CheckResult> {
@@ -109,6 +114,7 @@ export async function checkRelease(
   const sandboxTarball = resolve(tarballs.sandbox)
   const tallyTarball = resolve(tarballs.tally)
   const zernioDmsTarball = resolve(tarballs.zernioDms)
+  const outlookTarball = resolve(tarballs.outlook)
   for (const t of [
     clientTarball,
     serverTarball,
@@ -118,6 +124,7 @@ export async function checkRelease(
     sandboxTarball,
     tallyTarball,
     zernioDmsTarball,
+    outlookTarball,
   ])
     if (!existsSync(t)) throw new ReleaseRefusal(`no such tarball: ${t}`)
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibase-check-')))
@@ -139,6 +146,7 @@ export async function checkRelease(
       sandbox: sandboxTarball,
       tally: tallyTarball,
       zernioDms: zernioDmsTarball,
+      outlook: outlookTarball,
     })
     if (sumsLine) log(sumsLine)
 
@@ -201,6 +209,17 @@ export async function checkRelease(
       connectorTarball,
       root,
       version: connectorVersions['zernio-dms'],
+      kitVersion: version,
+      databaseIds,
+      log,
+    })
+
+    // 2b7. the Outlook connector tarball, installed with the kit ([[CHN1133]]).
+    checkOutlookTarball({
+      tarball: outlookTarball,
+      connectorTarball,
+      root,
+      version: connectorVersions.outlook,
       kitVersion: version,
       databaseIds,
       log,
@@ -406,7 +425,7 @@ export async function checkRelease(
     const dryRun = withGeneratedConfig({ packageDir: installed, settings: sample, tmpRoot: root }, (configPath) =>
       sh(wranglerBin, [...deployArgs(manifest.version, manifest.commit, configPath), '--dry-run'], root, wranglerEnv()),
     )
-    // [[CHN1068]] D6: the composed deploys. The installed package's core is composed, by the generator the deploy runs, with the folder's connectors: first none, then the released sandbox, then the released Tally connector (which only contributes presets, API1099 D34), then the released Zernio DM connector (CHN213), each with the kit installed from the tarballs (CHN1071 D6).
+    // [[CHN1068]] D6: the composed deploys. The installed package's core is composed, by the generator the deploy runs, with the folder's connectors: first none, then the released sandbox, then the released Tally connector (which only contributes presets, API1099 D34), then the released Zernio DM connector (CHN213), then the released Outlook connector (CHN1133: its two Workflows bound and its tick), each with the kit installed from the tarballs (CHN1071 D6).
     // The installed wrangler accepts each bundle's upload (`--dry-run`), and step 8 runs the one with the connector in workerd.
     const composeDeps = {
       packageDir: installed,
@@ -416,34 +435,46 @@ export async function checkRelease(
         return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
       },
     } as unknown as InstanceDeps
-    const composedFolder = (name: string, connector: 'sandbox' | 'tally' | 'zernio-dms' | null): string => {
+    const composedFolder = (name: string, connector: 'sandbox' | 'tally' | 'zernio-dms' | 'outlook' | null): string => {
       const dir = empty(root, name)
       writeFileSync(join(dir, 'package.json'), '{"name":"composed","private":true,"type":"module"}\n')
       if (connector !== null) {
         npmInstall(
           dir,
           connectorTarball,
-          { sandbox: sandboxTarball, tally: tallyTarball, 'zernio-dms': zernioDmsTarball }[connector],
+          {
+            sandbox: sandboxTarball,
+            tally: tallyTarball,
+            'zernio-dms': zernioDmsTarball,
+            outlook: outlookTarball,
+          }[connector],
         )
         mkdirSync(join(dir, 'connectors'), { recursive: true })
         writeFileSync(
           join(dir, 'connectors', `${connector}.ts`),
-          { sandbox: SANDBOX_CONNECTOR, tally: TALLY_CONNECTOR, 'zernio-dms': ZERNIO_DMS_CONNECTOR }[connector],
+          {
+            sandbox: SANDBOX_CONNECTOR,
+            tally: TALLY_CONNECTOR,
+            'zernio-dms': ZERNIO_DMS_CONNECTOR,
+            outlook: OUTLOOK_CONNECTOR,
+          }[connector],
         )
       }
       return dir
     }
-    const composed: Record<'none' | 'sandbox' | 'tally' | 'zernio-dms', PreparedWorker> = {
+    const composed: Record<'none' | 'sandbox' | 'tally' | 'zernio-dms' | 'outlook', PreparedWorker> = {
       none: null as never,
       sandbox: null as never,
       tally: null as never,
       'zernio-dms': null as never,
+      outlook: null as never,
     }
     for (const [label, connector] of [
       ['none', null],
       ['sandbox', 'sandbox'],
       ['tally', 'tally'],
       ['zernio-dms', 'zernio-dms'],
+      ['outlook', 'outlook'],
     ] as const) {
       const w = prepareWorker(composeDeps, composedFolder(`composed-${label}`, connector))
       composed[label] = w
@@ -464,7 +495,17 @@ export async function checkRelease(
           )
       if (w.connectors.join() !== (connector ?? ''))
         throw new ReleaseRefusal(`the composed Worker (${label}) holds connectors [${w.connectors.join(', ')}]`)
-      log(`composed deploy (${label}): ${workerLine(w, null)}; the installed wrangler's --dry-run accepts it`)
+      if (label === 'outlook') {
+        // [[CHN1133]] D23: the connector's two Workflows are in the Worker the installed wrangler accepted, each under its own name.
+        const names = w.workflows.map((x) => `${x.id}:${x.key}`).sort()
+        if (names.join() !== 'outlook:maintain,outlook:sync')
+          throw new ReleaseRefusal(
+            `the composed Worker (outlook) holds the Workflows [${names.join(', ')}], expected maintain and sync`,
+          )
+      }
+      log(
+        `composed deploy (${label}): ${workerLine(w, null)}${label === 'outlook' ? ', Workflows maintain and sync bound' : ''}; the installed wrangler's --dry-run accepts it`,
+      )
     }
     const sampleWorkflows = withGeneratedConfig(
       { packageDir: installed, settings: sample, tmpRoot: root },

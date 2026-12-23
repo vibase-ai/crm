@@ -20,6 +20,7 @@ import {
   assertConnectorLayout,
   assertSandboxLayout,
   assertTallyLayout,
+  assertOutlookLayout,
   assertZernioDmsLayout,
   assertClientLayout,
   assertCommit,
@@ -34,6 +35,7 @@ import { buildAutomation } from '../src/automation-build.js'
 import { buildConnector } from '../src/connector-build.js'
 import { buildSandbox } from '../src/sandbox-build.js'
 import { buildTally } from '../src/tally-build.js'
+import { buildOutlook } from '../src/outlook-build.js'
 import { buildZernioDms } from '../src/zernio-dms-build.js'
 import { buildSdk } from '../src/sdk-build.js'
 import { stageTemplate } from '../src/template.js'
@@ -46,6 +48,7 @@ import {
   stageConnector,
   stageSandbox,
   stageTally,
+  stageOutlook,
   stageZernioDms,
   stageSdk,
   listSkillNames,
@@ -74,6 +77,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
   sandbox: string
   tally: string
   zernioDms: string
+  outlook: string
   template?: string
   sums: string
   version: string
@@ -155,6 +159,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     await buildTally({ outDir: tallyBuild, kitDistDir: join(connectorBuild, 'dist') })
     const zernioDmsBuild = join(work, 'zernio-dms-build')
     await buildZernioDms({ outDir: zernioDmsBuild, kitDistDir: join(connectorBuild, 'dist') })
+    const outlookBuild = join(work, 'outlook-build')
+    await buildOutlook({ outDir: outlookBuild, kitDistDir: join(connectorBuild, 'dist') })
     const clientDir = join(work, 'package-cli')
     const serverDir = join(work, 'package-server-d1')
     mkdirSync(clientDir)
@@ -171,6 +177,8 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     mkdirSync(tallyDir)
     const zernioDmsDir = join(work, 'package-zernio-dms')
     mkdirSync(zernioDmsDir)
+    const outlookDir = join(work, 'package-outlook')
+    mkdirSync(outlookDir)
     stageClient({ ...common, outDir: clientDir })
     const manifest = stageServer({ ...common, outDir: serverDir })
     stageSdk({
@@ -218,8 +226,26 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
       zernioDmsReadme: readFileSync(join(REPO, 'packages', 'connector-zernio-dms', 'README.md'), 'utf8'),
       zernioDmsDistDir: join(zernioDmsBuild, 'dist'),
     })
+    stageOutlook({
+      outDir: outlookDir,
+      version: connectorVersions.outlook,
+      kitVersion: version,
+      license: common.license,
+      outlookReadme: readFileSync(join(REPO, 'packages', 'connector-outlook', 'README.md'), 'utf8'),
+      outlookDistDir: join(outlookBuild, 'dist'),
+    })
     const databaseIds = envDatabaseIds(sourceConfig)
-    for (const dir of [clientDir, serverDir, sdkDir, automationDir, connectorDir, sandboxDir, tallyDir, zernioDmsDir])
+    for (const dir of [
+      clientDir,
+      serverDir,
+      sdkDir,
+      automationDir,
+      connectorDir,
+      sandboxDir,
+      tallyDir,
+      zernioDmsDir,
+      outlookDir,
+    ])
       assertNoForbidden(dir, { databaseIds })
     assertClientLayout(clientDir, version)
     assertServerLayout(serverDir, version, listSkillNames(common.skillsDir))
@@ -229,6 +255,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     assertSandboxLayout(sandboxDir, connectorVersions.sandbox, version)
     assertTallyLayout(tallyDir, connectorVersions.tally, version)
     assertZernioDmsLayout(zernioDmsDir, connectorVersions['zernio-dms'], version)
+    assertOutlookLayout(outlookDir, connectorVersions.outlook, version)
     console.log(`sdk: ${listFiles(sdkDir).length} files staged, scanned for forbidden content, layout asserted`)
     console.log(
       `automation: ${listFiles(automationDir).length} files staged, scanned for forbidden content, layout asserted`,
@@ -241,6 +268,7 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
     console.log(
       `zernio-dms: ${listFiles(zernioDmsDir).length} files staged, scanned for forbidden content, layout asserted`,
     )
+    console.log(`outlook: ${listFiles(outlookDir).length} files staged, scanned for forbidden content, layout asserted`)
     assertCommit(manifest.commit)
     // [[OPS784]] D10, P2: the Deploy button's template, staged beside the tarballs with the exact pin, then packed into a release asset (P5).
     stageTemplate({ srcDir: join(PKG, 'template'), outDir: join(DIST, 'template'), version, databaseIds })
@@ -255,11 +283,12 @@ export async function buildRelease(opts: { allowDirty?: boolean } = {}): Promise
         sandboxDir,
         tallyDir,
         zernioDmsDir,
+        outlookDir,
         dist: DIST,
         version,
         connectorVersions,
         carry: Object.fromEntries(carry.connectors.map((k) => [k.connector.key, k.carried])) as Record<
-          'sandbox' | 'tally' | 'zernio-dms',
+          'sandbox' | 'tally' | 'zernio-dms' | 'outlook',
           boolean
         >,
         templateDir: join(DIST, 'template'),
@@ -283,6 +312,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     sandbox,
     tally,
     zernioDms,
+    outlook,
     template,
     sums,
     version,
@@ -292,7 +322,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     allowDirty: process.argv.includes('--allow-dirty'),
   })
   console.log(
-    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${tally}\nbuilt ${zernioDms}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
+    `built ${client}\nbuilt ${server}\nbuilt ${sdk}\nbuilt ${automation}\nbuilt ${connector}\nbuilt ${sandbox}\nbuilt ${tally}\nbuilt ${zernioDms}\nbuilt ${outlook}\nbuilt ${template}\nwrote ${sums}\nversion ${version}, commit ${commit}`,
   )
   const carried = carriedOf(carry)
   console.log(

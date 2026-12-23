@@ -154,7 +154,7 @@ describe('CHN1132 group 1: reading one message', () => {
     ])
   })
 
-  it('attachments are read one at a time, in order, each from its own /$value, with no contentId read yet (#1133 tests a form that reads it)', async () => {
+  it('attachments are read one at a time, in order, each from its own /$value, and an inline one’s contentId by one more read of that attachment after its bytes (CHN1133)', async () => {
     const r = setup()
     r.mailbox.holdMs = 3
     const [m] = fill(r, 'inbox', 1, {
@@ -176,13 +176,17 @@ describe('CHN1132 group 1: reading one message', () => {
       got.message.attachments.map((a) => [a.name, new TextDecoder().decode(a.bytes), a.inline, a.content_id]),
     ).toEqual([
       ['big.bin', 'BIGDATA', false, null],
-      ['logo.png', 'PNG', true, null],
+      ['logo.png', 'PNG', true, 'logo@x'],
     ])
     expect(
       msgCalls(r)
         .filter((c) => c.path.includes('/attachments/'))
         .map((c) => c.path),
-    ).toEqual([`/me/messages/${m!.id}/attachments/A1/$value`, `/me/messages/${m!.id}/attachments/A2/$value`])
+    ).toEqual([
+      `/me/messages/${m!.id}/attachments/A1/$value`,
+      `/me/messages/${m!.id}/attachments/A2/$value`,
+      `/me/messages/${m!.id}/attachments/A2`,
+    ])
     expect(r.mailbox.maxInFlight).toBe(1)
   })
 

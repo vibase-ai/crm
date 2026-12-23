@@ -258,4 +258,30 @@ export function zernioDmsSources(): {
     zernioDmsDistDir: dist,
   }
 }
+/** [[CHN1133]]: a small valid built Outlook connector, plus the README and licence text `stageOutlook` takes. */
+export function outlookSources(): {
+  root: string
+  version: string
+  kitVersion: string
+  license: string
+  outlookReadme: string
+  outlookDistDir: string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'chn1133-src-'))
+  const dist = join(root, 'dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(
+    join(dist, 'index.js'),
+    "import { defineConnector, defineProvider } from '@vibase/connector'\nexport default defineConnector({ id: 'outlook', provider: defineProvider({ id: 'microsoft' }), channels: ['email'], capabilities: ['capture'], handle: async () => undefined })\n",
+  )
+  writeFileSync(join(dist, 'index.d.ts'), 'declare const outlook: object\nexport default outlook\n')
+  return {
+    root,
+    version: '0.1.0',
+    kitVersion: '0.12.0',
+    license: 'LICENSE text\n',
+    outlookReadme: '# @vibase/connector-outlook\n\nnpm install @vibase/connector-outlook\n',
+    outlookDistDir: dist,
+  }
+}
 export type { ManifestInput }

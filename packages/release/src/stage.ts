@@ -2,7 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'jsonc-parser'
-import { SANDBOX, TALLY, ZERNIO_DMS, type InstallableConnector } from './connector-packages.js'
+import { OUTLOOK, SANDBOX, TALLY, ZERNIO_DMS, type InstallableConnector } from './connector-packages.js'
 import { ReleaseRefusal } from './errors.js'
 import { buildReleaseManifest, listFiles, type ReleaseManifest } from './manifest.js'
 
@@ -361,6 +361,8 @@ export const sandboxPackageJson = (version: string, kitVersion: string): Record<
   installableConnectorJson(SANDBOX, version, kitVersion)
 export const tallyPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
   installableConnectorJson(TALLY, version, kitVersion)
+export const outlookPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
+  installableConnectorJson(OUTLOOK, version, kitVersion)
 export const zernioDmsPackageJson = (version: string, kitVersion: string): Record<string, unknown> =>
   installableConnectorJson(ZERNIO_DMS, version, kitVersion)
 
@@ -419,6 +421,20 @@ export interface ZernioDmsStageInput {
 }
 export const stageZernioDms = (i: ZernioDmsStageInput): void =>
   stageInstallableConnector(ZERNIO_DMS, { ...i, readme: i.zernioDmsReadme, distDir: i.zernioDmsDistDir })
+
+export interface OutlookStageInput {
+  outDir: string
+  /** The Outlook connector's own version. */
+  version: string
+  /** The kit's version in this release: the floor of the peer range. */
+  kitVersion: string
+  license: string
+  outlookReadme: string
+  /** The built `dist/` directory (`buildOutlook`'s `<outDir>/dist`), copied to `dist/`. */
+  outlookDistDir: string
+}
+export const stageOutlook = (i: OutlookStageInput): void =>
+  stageInstallableConnector(OUTLOOK, { ...i, readme: i.outlookReadme, distDir: i.outlookDistDir })
 
 export interface SdkStageInput {
   outDir: string

@@ -3,7 +3,7 @@ title: Conversations and connections
 description: Understand connected accounts, threads, messages, interactions, and files.
 ---
 
-A **connection** links a provider account to Vibase. Gmail is the supported email provider in the current version. The connection manages provider authorization and synchronization; credentials stay inside Vibase. With calendar access granted, it also brings in the [meetings on the account's Google Calendar](/guides/calendar/).
+A **connection** links a provider account to Vibase. Gmail is the built-in email provider, and the [Outlook connector](/guides/outlook/) adds Microsoft 365 and Outlook.com mailboxes. The connection manages provider authorization and synchronization; credentials stay inside Vibase. With calendar access granted, it also brings in the [meetings on the account's Google Calendar](/guides/calendar/).
 
 ## Threads, messages, and interactions
 

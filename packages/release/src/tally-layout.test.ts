@@ -137,11 +137,12 @@ describe('each rule refuses its fault', () => {
 })
 
 describe('the list of installable connector packages', () => {
-  it('holds the sandbox, Tally and the Zernio DM connector, each a workspace package named @vibase/<directory>, and the layout of each refuses the other’s package.json', () => {
+  it('holds the sandbox, Tally, the Zernio DM connector and the Outlook connector, each a workspace package named @vibase/<directory>, and the layout of each refuses the other’s package.json', () => {
     expect(INSTALLABLE_CONNECTORS.map((c) => [c.key, c.dir, c.name])).toEqual([
       ['sandbox', 'connector-sandbox', '@vibase/connector-sandbox'],
       ['tally', 'connector-tally', '@vibase/connector-tally'],
       ['zernio-dms', 'connector-zernio-dms', '@vibase/connector-zernio-dms'],
+      ['outlook', 'connector-outlook', '@vibase/connector-outlook'],
     ])
     const { dir, s } = staged()
     expect(sandboxProblems(dir, s.version, s.kitVersion).join('\n')).toMatch(

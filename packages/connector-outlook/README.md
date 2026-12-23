@@ -1,21 +1,26 @@
 # @vibase/connector-outlook
 
-A Microsoft 365 or Outlook.com mailbox for Vibase, connected through the browser (OAuth) and read and sent through Microsoft Graph. Provider `microsoft`, connector `outlook`, channel `email`, capabilities `capture` and `send`.
+The Vibase Outlook connector. It brings a Microsoft 365, school or Outlook.com mailbox into your instance: the last 30 days of its Inbox and Sent Items, then every new message, are captured beside your contacts, and an agent with the right permission sends and replies from it through the same `messages.send` it uses for any email. Microsoft holds the mailbox; this connector reads and sends through Microsoft Graph with a sign-in the mailbox's owner gave once, in the browser.
 
-Status (CHN211, cycle 2): the connection, the settings and the token health are built. Capture, backfill and push (#1132) and send (#1133) are not, and the package is not in the release build yet (#1133): a connected mailbox sits `active` and captures nothing.
+## Install
 
-## Settings
+```bash
+npm install @vibase/connector-outlook @vibase/connector@<your server version>
+```
 
-The owner sets them on the Connected accounts page (Connector settings, `microsoft`), which also shows the redirect URI to register, `<your instance's public URL>/connectors/microsoft/oauth/callback`:
+The connector has a version of its own and is released only when it changes. Install it together with the kit at the version of your `@vibase/server-d1` (the kit is a peer dependency, `>=` the kit it was built with and `<1`; the deploy refuses a kit at another version than the server's), then save a one-line file in your instance folder and deploy:
 
-| Setting | |
-|---|---|
-| `client_id` | the app registration's application (client) ID, a GUID (required) |
-| `client_secret` | a client secret of the registration (secret, required) |
-| `tenant` | `common` (default: work, school and personal accounts), `organizations`, `consumers`, a tenant ID or a domain name |
+```ts
+// connectors/outlook.ts
+export { default } from '@vibase/connector-outlook'
+```
 
-The registration asks the delegated permissions `offline_access`, `User.Read`, `Mail.Read`, `Mail.ReadWrite` and `Mail.Send`.
+The deploy binds two Workflows, `vb-outlook-sync-<env>` and `vb-outlook-maintain-<env>`.
 
-## Tests
+## Use it
 
-`pnpm -C packages/connector-outlook test` runs against `src/fake-microsoft.ts`, a fake Microsoft written from Microsoft's published shapes (`src/fixtures.ts` cites each page). No test calls Microsoft.
+1. In Microsoft Entra, register an app (accounts in any organisational directory and personal Microsoft accounts, a Web redirect URI of `https://<your instance>/connectors/microsoft/oauth/callback`, the delegated permissions `offline_access`, `User.Read`, `Mail.Read`, `Mail.ReadWrite` and `Mail.Send`) and create a client secret.
+2. As the owner, open **Connected accounts** and save the provider `microsoft`'s settings: `client_id`, `client_secret` and, if you registered a single-tenant app, `tenant`.
+3. Whoever owns the mailbox chooses **Connect outlook** on **Connected accounts** and signs in at Microsoft. A mailbox with no Outlook mail (an on-premises Exchange mailbox, a personal account that never had Outlook mail) is refused at connect.
+
+The full guide, with each step and what happens when the client secret expires, is on the documentation site: *Outlook*.
