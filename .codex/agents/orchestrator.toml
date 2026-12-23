@@ -83,8 +83,6 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    continue it: record that as "initial round, continued", not as round 1 (AGT166 retro).
    A round that applies a user ruling on a finding the cycle stopped on (not a review finding or a failed
    scenario) is free too: record it as "ruling round", not toward the cap (UI479 retro).
-   Brief every counted round as `fix round <n> of 2` and record it so in SPRINT.md; never call a round "last"
-   unless n is 2. CHN1132's first fix round was briefed as the last while one remained.
 7. **Merge into the batch.** On an approved cycle, in the batch worktree:
    `git merge --squash <cycle branch>`, then one commit in the form the cycle's PR title would have had
    (`<type>(<scope>): <summary> (#<issue>)`), and push the batch branch. If it does not merge cleanly (another cycle

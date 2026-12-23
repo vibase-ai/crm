@@ -75,11 +75,6 @@ row, is a finding. Be strict about:
   decisions log), decided by you. A design choice you find in the diff that the coder never recorded is a
   finding: the coder records it;
 - correctness against the spec's contracts (exact shapes, error codes, names);
-- **provider forms and bytes**, on every pass, a fix round's diff included: each request form sent to an
-  external provider (`$select`, `$expand`, `PATCH` fields, filters) exists on the provider's documented type, since
-  a fake accepts what its author wrote; a Workflow step that downloads provider content is bounded in bytes at the
-  provider's limits, not only in items. With two fix rounds, a form a fix round adds is the last chance to catch
-  it (CHN1132: both its fix rounds were production wedges the fakes could not show);
 - AGENTS.md's invariants (tenancy, the test harness not masking RLS, `ON CONFLICT`, agents act within owner-granted authority,
   every write emits an event, raw bodies out of the database, structured-cloneable workflow returns);
 - usability at real sizes (`spec-author` §3, 1b): a page, list or choice that a person could not use with a
