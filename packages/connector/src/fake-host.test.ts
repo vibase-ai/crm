@@ -70,6 +70,33 @@ describe('the fake host refuses what the real host refuses, with its codes', () 
     expect(await code(host.setStatus('c1', 'closed' as never))).toBe('invalid_status')
     expect(await code(host.setStatus('nope', 'active'))).toBe('connection_not_found')
   })
+  // CHN1150 group 2 (D3): a reason is a code, refused with the real host's code before anything is recorded.
+  it.each([
+    ['an empty string', ''],
+    ['an uppercase code', 'Zernio_key_rejected'],
+    ['a code with a space', 'key rejected'],
+    ['a code with a hyphen', 'key-rejected'],
+    ['a leading digit', '1key_rejected'],
+    ['65 characters', `a${'b'.repeat(64)}`],
+    ['a message carrying a key-like string', 'bad key sk_live_0123456789abcdef'],
+  ])('CHN1150: %s as a reason is invalid_reason and records no status', async (_n, reason) => {
+    const host = seeded()
+    expect(await code(host.setStatus('c1', 'reauth_required', reason))).toBe('invalid_reason')
+    expect(host.recorded.statuses).toEqual([])
+    expect((await host.connections()).find((c) => c.id === 'c1')?.status).toBe('active')
+  })
+  it('CHN1150: 64 characters and no reason are accepted and recorded; a bad status or reason is refused before the connection is looked up', async () => {
+    const host = seeded()
+    const long = `z${'a'.repeat(63)}`
+    await host.setStatus('c1', 'reauth_required', long)
+    await host.setStatus('c2', 'suspended')
+    expect(host.recorded.statuses).toEqual([
+      { connection_id: 'c1', status: 'reauth_required', reason: long },
+      { connection_id: 'c2', status: 'suspended' },
+    ])
+    expect(await code(host.setStatus('c1', 'closed' as never, 'Bad Reason'))).toBe('invalid_status')
+    expect(await code(host.setStatus('nope', 'suspended', 'Bad Reason'))).toBe('invalid_reason')
+  })
   it('credentials of an unseeded connection are connection_not_found; storing nothing is invalid_credential', async () => {
     const host = seeded()
     expect(await code(host.credentials('nope'))).toBe('connection_not_found')
@@ -106,7 +133,7 @@ describe('the fake host answers and records what a connector did', () => {
     const host = seeded()
     await host.capture('c1', [msg('a')])
     expect(await host.capture('c1', [msg('a'), msg('b')])).toEqual({ captured: 1, existing: 1, skipped: 0 })
-    await host.setStatus('c1', 'suspended', 'too many errors')
+    await host.setStatus('c1', 'suspended', 'too_many_errors')
     await host.storeCredential('c1', { token: 'new' })
     expect(await host.credentials('c1')).toEqual({ token: 'new' })
     await host.workflow('sync').create({ id: 'run-1', params: { n: 1 } })
@@ -114,7 +141,7 @@ describe('the fake host answers and records what a connector did', () => {
       ['c1', 1],
       ['c1', 2],
     ])
-    expect(host.recorded.statuses).toEqual([{ connection_id: 'c1', status: 'suspended', reason: 'too many errors' }])
+    expect(host.recorded.statuses).toEqual([{ connection_id: 'c1', status: 'suspended', reason: 'too_many_errors' }])
     expect(host.recorded.storedCredentials).toEqual([{ connection_id: 'c1', credential: { token: 'new' } }])
     expect(host.recorded.workflowCreations).toEqual([{ name: 'sync', options: { id: 'run-1', params: { n: 1 } } }])
   })
@@ -276,5 +303,43 @@ describe('CHN1131 group 3: host.cursor and host.setCursor (D11)', () => {
     const host = two()
     await host.setCursor('a', 'inbox', 'x')
     expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [] })
+  })
+})
+
+// CHN1152 group 2 (D3): `recordSync` refuses what core's host refuses, with its codes, and records what the connector reported.
+describe('CHN1152: the fake host’s recordSync', () => {
+  it.each([
+    ['an empty string', ''],
+    ['an uppercase code', 'Zernio_unreachable'],
+    ['a message with spaces', 'could not reach zernio'],
+    ['65 characters', `a${'b'.repeat(64)}`],
+  ])('%s as a code is invalid_reason and records nothing', async (_n, c) => {
+    const host = seeded()
+    expect(await code(host.recordSync('c1', { ok: false, code: c }))).toBe('invalid_reason')
+    expect(host.recorded.syncs).toEqual([])
+  })
+  it('an outcome of neither shape is invalid_reason; a bad code is refused before the connection is looked up; an unknown connection is connection_not_found', async () => {
+    const host = seeded()
+    for (const bad of [undefined, null, {}, { ok: 'yes' }, { ok: false }, 'ok'] as never[])
+      expect(await code(host.recordSync('c1', bad))).toBe('invalid_reason')
+    expect(await code(host.recordSync('nope', { ok: false, code: 'Bad' }))).toBe('invalid_reason')
+    expect(await code(host.recordSync('nope', { ok: true }))).toBe('connection_not_found')
+    expect(host.recorded.syncs).toEqual([])
+  })
+  it('records each outcome in order, a 64-character code included', async () => {
+    const host = seeded()
+    const long = `z${'a'.repeat(63)}`
+    await host.recordSync('c1', { ok: true })
+    await host.recordSync('c1', { ok: false, code: long })
+    expect(host.recorded.syncs).toEqual([
+      { connection_id: 'c1', outcome: { ok: true } },
+      { connection_id: 'c1', outcome: { ok: false, code: long } },
+    ])
+  })
+  it('the fake reads the one exported pattern: no second copy of its parts in the kit’s sources', async () => {
+    const { readFileSync } = await import('node:fs')
+    const fake = readFileSync(new URL('./fake-host.ts', import.meta.url), 'utf8')
+    expect(fake).toContain('STATUS_REASON_PATTERN')
+    expect(fake).not.toContain('a-z0-9_')
   })
 })

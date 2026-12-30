@@ -656,6 +656,66 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
     })
   })
 
+  // [[CHN1150]] group 6 (D5): a reconnect clears the reason a connector stored, in the connect unit.
+  describe('CHN1150 D5: the reconnect clears the stored reason', () => {
+    const reasoned = async () => {
+      const id = ok(await connect())
+      await hostFor({ id: OAUTH_ID, provider: { id: OAUTH_PROVIDER } }).setStatus(
+        id,
+        'reauth_required',
+        'oauth_grant_invalid',
+      )
+      // a calendar-like second stream row with an error of its own, to see which rows the clear reaches
+      await e.insert('connection_sync_streams', {
+        connection_id: id,
+        stream: 'calendar',
+        last_error_code: 'other_code',
+        last_error_at: '2026-12-01T00:00:00.000Z',
+      })
+      const streams = async () =>
+        (await rows('connection_sync_streams')).filter((r) => r.connection_id === id) as Array<Record<string, unknown>>
+      expect((await streams()).find((r) => r.stream === 'mail')).toMatchObject({
+        last_error_code: 'oauth_grant_invalid',
+      })
+      return { id, streams }
+    }
+
+    it('a connect-mode reconnect leaves the connection active with no stored code, on every stream row', async () => {
+      const { id, streams } = await reasoned()
+      ok(await connect())
+      expect((await live()).find((c) => c.id === id)).toMatchObject({ status: 'active' })
+      for (const r of await streams()) expect(r).toMatchObject({ last_error_code: null, last_error_at: null })
+      expect((await streams()).map((r) => r.stream).sort()).toEqual(['calendar', 'mail'])
+    })
+
+    it('a reconnect refused by a later step (capture_owned) leaves the reason in place', async () => {
+      const { id, streams } = await reasoned()
+      const identityId = (await live())[0]!.identity_id
+      await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('directp')").run()
+      await e.insert('connections', {
+        provider: 'directp',
+        connector: 'direct-fixture',
+        capabilities: ['capture'],
+        account_id: 'd-ann',
+        identity_id: identityId,
+        owner_id: e.userId,
+        status: 'active',
+        granted_scopes: [],
+        connected_at: '2026-12-01T08:00:00.000Z',
+      })
+      expect(redirectOf(await connect()).params).toEqual({ status: 'error', code: 'capture_owned' })
+      expect((await live()).find((c) => c.id === id)).toMatchObject({ status: 'reauth_required' })
+      expect((await streams()).find((r) => r.stream === 'mail')).toMatchObject({
+        last_error_code: 'oauth_grant_invalid',
+      })
+    })
+
+    it('a first connect (no live row) writes no stream row', async () => {
+      ok(await connect())
+      expect(await rows('connection_sync_streams')).toEqual([])
+    })
+  })
+
   it('a first connect writes the connection, the own identity, one credential and connection.created, and runs connected once, after the commit', async () => {
     const id = ok(await connect())
     expect(await live()).toHaveLength(1)

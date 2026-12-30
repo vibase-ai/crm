@@ -51,5 +51,7 @@ export interface RunSummary {
   captured: number
   existing: number
   skipped: Record<string, number>
+  /** CHN1152 D8: the `429` waits this instance took. */
+  rate_waits: number
   steps: number
 }

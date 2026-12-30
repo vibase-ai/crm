@@ -49,6 +49,14 @@ const SYNC_ERROR_TEXT: Record<string, string> = {
   invalid_grant: 'Google no longer accepts this connection. Reconnect to resume syncing.',
   owner_not_admitted: 'The person who connected this mailbox is no longer a member of this workspace.',
 }
+/** [[CHN1152]] D10: the sentences for the codes a connector gives `host.recordSync` or `host.setStatus` (the Zernio connector's: its key refused, its number needing a reconnection or not found, its outage and its stopped history import). Any other code reads "Last sync failed.". */
+const CONNECTOR_ERROR_TEXT: Record<string, string> = {
+  zernio_key_rejected: 'Zernio no longer accepts this workspace’s API key.',
+  zernio_account_needs_reconnection: 'This number needs reconnecting in Zernio.',
+  zernio_account_not_found: 'Zernio has no record of this number.',
+  zernio_unreachable: 'Zernio is not answering. Vibase tries again.',
+  zernio_history_incomplete: 'The history import stopped after 7 days. Older messages may be missing.',
+}
 const STATUS: Record<string, AccountRowModel['status']> = {
   active: { text: 'Connected', tone: 'neutral' },
   reauth_required: { text: 'Needs reconnect', tone: 'warning' },
@@ -74,7 +82,8 @@ export function relativeTime(iso: string, now: Date): string {
 }
 
 /**
- * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider; it has no sync of its own to show, and its menu holds Disconnect (and, below, Remove) only.
+ * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider, and its menu holds Disconnect (and, below, Remove) only.
+ * [[CHN1152]] D10: it shows the sync line a Gmail row does ("Not synced yet", "Last synced <time>", the error in words) from the connector's recorded sync, and never "Syncing…": a connector reports no running state.
  * [[CHN211]] D8: the person's own non-active connection of a connector that connects in the browser (`oauth`) also offers Reconnect.
  */
 function connectorRow(
@@ -82,19 +91,43 @@ function connectorRow(
   address: string | null | undefined,
   own: boolean,
   canWrite: boolean,
+  now: Date,
   oauth: ReadonlySet<string>,
 ): AccountRowModel {
   return {
     id: c.id,
     own,
     title: address || NO_CONNECTOR_ADDRESS,
-    meta: [...(own ? [] : ["Another member's mailbox"]), `Connector ${c.connector}`, `Provider ${c.provider}`],
+    meta: [
+      ...(own ? [] : ["Another member's mailbox"]),
+      `Connector ${c.connector}`,
+      `Provider ${c.provider}`,
+      ...syncLines(c, now, false, CONNECTOR_ERROR_TEXT),
+    ],
     status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
     connector: c.connector,
     actions: canWrite
       ? [...(own && c.status !== 'active' && oauth.has(c.connector) ? (['reconnect'] as const) : []), 'disconnect']
       : [],
   }
+}
+
+/** The sync lines of a row ([[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one; [[CHN1152]] D10: a connector's row passes `syncing` false), then the error in words where `text` has them. */
+function syncLines(
+  c: Pick<ConnectionLike, 'last_synced_at' | 'last_error_code'>,
+  now: Date,
+  syncing: boolean,
+  text: Record<string, string>,
+): string[] {
+  const lines: string[] = []
+  if (syncing) lines.push('Syncing…')
+  if (c.last_synced_at) lines.push(`Last synced ${relativeTime(c.last_synced_at, now)}`)
+  else if (!syncing) lines.push('Not synced yet')
+  if (c.last_error_code)
+    lines.push(
+      `${(Object.hasOwn(text, c.last_error_code) ? text[c.last_error_code] : undefined) ?? 'Last sync failed.'} (${c.last_error_code})`,
+    )
+  return lines
 }
 
 function row(
@@ -105,17 +138,10 @@ function row(
   now: Date,
   oauth: ReadonlySet<string>,
 ): AccountRowModel {
-  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite, oauth)
+  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite, now, oauth)
   const meta: string[] = []
   if (!own) meta.push("Another member's mailbox")
-  // [[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one.
-  if (c.syncing) meta.push('Syncing…')
-  if (c.last_synced_at) meta.push(`Last synced ${relativeTime(c.last_synced_at, now)}`)
-  else if (!c.syncing) meta.push('Not synced yet')
-  if (c.last_error_code)
-    meta.push(
-      `${(Object.hasOwn(SYNC_ERROR_TEXT, c.last_error_code) ? SYNC_ERROR_TEXT[c.last_error_code] : undefined) ?? 'Last sync failed.'} (${c.last_error_code})`,
-    )
+  meta.push(...syncLines(c, now, c.syncing === true, SYNC_ERROR_TEXT))
   return {
     id: c.id,
     own,

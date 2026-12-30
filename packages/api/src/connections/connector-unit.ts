@@ -229,6 +229,13 @@ export function connectorUnit<T>(
             }),
             'first-event',
           ),
+          // [[CHN1150]] D5: the reconnect clears the reason a connector stored (`host.setStatus`) with the status, on every stream row, as the Google callback does (`connect.ts`).
+          step(
+            qc.db
+              .updateTable('connection_sync_streams')
+              .set({ last_error_code: null, last_error_at: null })
+              .where('connection_id', '=', id),
+          ),
         )
       }
       steps.push(resultStep(connections, qc, env, id, eventId))

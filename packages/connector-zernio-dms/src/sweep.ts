@@ -4,6 +4,7 @@ import type { ConnectorHost } from '@vibase/connector'
 import { checkAccount } from './account.js'
 import { type BackfillEvent } from './backfill.js'
 import { ZernioWorkflowParamsError } from './read.js'
+import { recordStep, UNREACHABLE } from './record.js'
 import { load, Run } from './run.js'
 import { type RunSummary, type StepLike, SWEEP_WINDOW_MS } from './step.js'
 import { freshState, type Totals, walk } from './walk.js'
@@ -15,7 +16,12 @@ export async function runSweep(event: BackfillEvent, step: StepLike, host: Conne
     throw new ZernioWorkflowParamsError('the Workflow params name no connection_id')
   const run = new Run(step, host)
   const totals: Totals = { captured: 0, existing: 0, skipped: {} }
-  const done = (ended: RunSummary['ended']): RunSummary => ({ ended, ...totals, steps: run.used })
+  const done = (ended: RunSummary['ended']): RunSummary => ({
+    ended,
+    ...totals,
+    rate_waits: run.rateWaits,
+    steps: run.used,
+  })
   const conn = await load(run, p.connection_id)
   if (conn === null) return done('gone')
   const at = event.timestamp === undefined ? Date.now() : new Date(event.timestamp).getTime()
@@ -23,7 +29,11 @@ export async function runSweep(event: BackfillEvent, step: StepLike, host: Conne
   for (;;) {
     if (!run.has(2)) return done('budget')
     const h = await run.work('health', () => checkAccount(host, conn)).catch(() => null)
-    if (h === null) return done('unavailable')
+    // D7: an outage is recorded where there is room for it (a run at its cap leaves it to the next hour).
+    if (h === null) {
+      await recordStep(run, conn.id, { ok: false, code: UNREACHABLE })
+      return done('unavailable')
+    }
     if (h.status === null || h.status === 'suspended') return done('gone')
     if (h.kind === 'rate') {
       await run.sleep('rate', h.seconds * 1000)
@@ -34,6 +44,9 @@ export async function runSweep(event: BackfillEvent, step: StepLike, host: Conne
     break
   }
   const end = await walk(run, conn, freshState(), totals, { kind: 'sweep', since })
+  // D7: `done` is "brought up to date" only once the backfill's own success is recorded, so `last_synced_at` never claims a history still arriving.
+  if (end === 'done') await recordStep(run, conn.id, { ok: true }, { onlyAfterHistory: true })
+  if (end === 'unavailable') await recordStep(run, conn.id, { ok: false, code: UNREACHABLE })
   return done(
     end === 'done'
       ? 'done'

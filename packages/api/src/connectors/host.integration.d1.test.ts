@@ -160,7 +160,7 @@ describe('CHN1070 group 3: the host is scoped to its connector (1070.3, 1070.4)'
   it('setStatus on its own connection writes the status and exactly one connection.updated attributed to the owner', async () => {
     const c = await seed()
     const before = (await e.events()).length
-    await hostFor().setStatus(c.id as string, 'reauth_required', 'token revoked')
+    await hostFor().setStatus(c.id as string, 'reauth_required', 'token_revoked')
     expect((await e.rows('connections')).find((r) => r.id === c.id)).toMatchObject({ status: 'reauth_required' })
     const events = (await e.events()).slice(before)
     expect(events).toHaveLength(1)

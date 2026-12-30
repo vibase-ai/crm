@@ -59,6 +59,7 @@ Vibase looks the number up among your Zernio workspace's accounts. It refuses wi
 ## What is captured
 
 - **History, then new messages.** When you connect the number, a background job copies every WhatsApp conversation Zernio holds for it, oldest message first, and then the live webhook keeps it current. History arrives over minutes to hours (Zernio limits requests and the job waits when asked), and running it twice captures nothing twice. Attachments are fetched for live messages only: history brings the text.
+- **See whether the history has arrived.** Read the connection (`connections.get`, or `connections.list`) or open Connected accounts. `last_synced_at` is empty ("Not synced yet") until the history copy has finished; then it is set, and the hourly sweep keeps it fresh. `last_error_code` says why not: `zernio_unreachable` while Zernio is not answering (the job retries by itself), `zernio_history_incomplete` if it gave up after seven days, or the reason the connection needs attention (`zernio_key_rejected`, `zernio_account_needs_reconnection`, `zernio_account_not_found`). There is no progress count: a large number takes hours, and the connection simply stays "Not synced yet" until it ends.
 - **A sweep every hour.** Once an hour Vibase also re-reads the conversations Zernio changed in the last 48 hours, so a message whose webhook failed is found within the hour and nothing is captured twice.
 - **No contacts are made by default.** A customer whose number Vibase does not know stays an unattached phone identity on the conversation; one whose number is already on a contact is linked to it. To create contacts from the people you write to or who write to you, change the connection's setting: `connections.update` with `contact_creation` of `sent` or `sent_and_received`.
 - **Skipped, not guessed.** A message whose other side has no phone number (a WhatsApp username) and a message from a group conversation are skipped.
@@ -70,7 +71,7 @@ Each hourly sweep first reads the account in Zernio. If Zernio says the account 
 
 ## Reply
 
-`messages.send` on a WhatsApp thread, with no recipients, replies in the conversation. The rules are WhatsApp's:
+`messages.send` on a WhatsApp thread, with no recipients, replies in the conversation: the message goes to the thread's one other participant. A reply that names a recipient, a phone number in `to` (the customer's own included) or an address in `cc` or `bcc`, is refused with `422 recipients_not_allowed`. The rules are WhatsApp's:
 
 - A free-form reply is allowed only **within 24 hours of the customer's last message**. After that, or to start a conversation, WhatsApp needs an approved template, which Vibase does not send yet: Zernio's `template_required` is the send's outcome.
 - A customer who opted out (`recipient_opted_out`) or a number WhatsApp restricted (`whatsapp_account_restricted`) is refused with that code.

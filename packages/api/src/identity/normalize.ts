@@ -10,6 +10,9 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const PHONE_E164 = /^\+[1-9][0-9]{6,14}$/
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
+/** The phone's separators removed; the one strip every phone reader uses ([[CHN1151]] 1151.22). */
+export const stripPhoneSeparators = (value: string): string => value.replace(/[\s\-.()]/g, '')
+
 /** Normalises an address for storage and lookup. Throws ApiError(400, 'invalid_identity'). */
 export function normalizeIdentityValue(kind: IdentityKind, value: string): string {
   if (kind === 'email') {
@@ -21,7 +24,7 @@ export function normalizeIdentityValue(kind: IdentityKind, value: string): strin
     return v
   }
   if (kind === 'phone') {
-    const v = value.replace(/[\s\-.()]/g, '')
+    const v = stripPhoneSeparators(value)
     if (!PHONE_E164.test(v)) throw new ApiError(400, 'invalid_identity', 'invalid phone number (E.164 required)')
     return v
   }

@@ -5,7 +5,13 @@ export { createFakeHost } from './fake-host.js'
 export { base64Decode, base64Encode, hexDecode, hexEncode, hmac, timingSafeEqual } from './helpers.js'
 export type { FakeConnection, FakeHost, FakeHostOptions, FakeHostRecord } from './fake-host.js'
 export { ConnectorHostError } from './host-error.js'
-export { CAPABILITIES, CONNECTOR_CHANNELS, CONTRACT_VERSION, INTEGRATION_NAME_PATTERN } from './types.js'
+export {
+  CAPABILITIES,
+  CONNECTOR_CHANNELS,
+  CONTRACT_VERSION,
+  INTEGRATION_NAME_PATTERN,
+  STATUS_REASON_PATTERN,
+} from './types.js'
 export type {
   AddressKind,
   AuthorizeAnswer,
@@ -31,6 +37,7 @@ export type {
   OAuthDeclaration,
   ConnectInput,
   ConnectionStatus,
+  SyncOutcome,
   ConnectorChannel,
   ConnectorConfig,
   ConnectorDeclaration,

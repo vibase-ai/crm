@@ -206,3 +206,59 @@ describe('Sync now is kept on a syncing row (UI827 D8)', () => {
     expect(of(true)).toEqual(of(false))
   })
 })
+
+// [[CHN1152]] group 8 (D10): a connector connection's row carries Gmail's sync line from `connections.list`, never "Syncing…", with words for the codes the Zernio connector records or gives `host.setStatus`.
+describe('CHN1152: a connector row’s sync line (D10)', () => {
+  const dm = (id: string, over: Partial<ConnectionLike> = {}) =>
+    conn(id, { provider: 'zernio', connector: 'zernio-dms', ...over })
+  const metaOf = (c: ConnectionLike, owner = true) => (owner ? view([c]).yours : view([c]).others)[0]!.meta
+  const SYNCED = '2026-11-18T09:00:00.000Z'
+
+  it('Not synced yet with no sync, Last synced <time> after one, after its connector and provider', () => {
+    expect(metaOf(dm('a'))).toEqual(['Connector zernio-dms', 'Provider zernio', 'Not synced yet'])
+    expect(metaOf(dm('b', { last_synced_at: SYNCED }))).toEqual([
+      'Connector zernio-dms',
+      'Provider zernio',
+      'Last synced 3 hours ago',
+    ])
+    expect(metaOf(dm('c', { owner_id: OTHER }), false)).toEqual([
+      "Another member's mailbox",
+      'Connector zernio-dms',
+      'Provider zernio',
+      'Not synced yet',
+    ])
+  })
+
+  it.each([
+    ['zernio_key_rejected', 'Zernio no longer accepts this workspace’s API key.'],
+    ['zernio_account_needs_reconnection', 'This number needs reconnecting in Zernio.'],
+    ['zernio_account_not_found', 'Zernio has no record of this number.'],
+    ['zernio_unreachable', 'Zernio is not answering. Vibase tries again.'],
+    ['zernio_history_incomplete', 'The history import stopped after 7 days. Older messages may be missing.'],
+  ])('%s reads in words, with the code after it', (code, words) => {
+    expect(metaOf(dm('a', { last_error_code: code, last_synced_at: SYNCED }))).toEqual([
+      'Connector zernio-dms',
+      'Provider zernio',
+      'Last synced 3 hours ago',
+      `${words} (${code})`,
+    ])
+  })
+
+  it('an unknown code reads Last sync failed. (<code>), and a Gmail code is not a connector’s word', () => {
+    expect(metaOf(dm('a', { last_error_code: 'rate_limited' })).at(-1)).toBe('Last sync failed. (rate_limited)')
+    expect(metaOf(dm('a', { last_error_code: 'invalid_grant' })).at(-1)).toBe('Last sync failed. (invalid_grant)')
+  })
+
+  it('never reads Syncing…, even when the record says syncing: true', () => {
+    for (const last_synced_at of [null, SYNCED]) {
+      const meta = metaOf(dm('a', { syncing: true, last_synced_at }))
+      expect(meta.join('|')).not.toContain('Syncing')
+    }
+    expect(metaOf(dm('a', { syncing: true }))).toEqual(['Connector zernio-dms', 'Provider zernio', 'Not synced yet'])
+  })
+
+  it('a Gmail row beside it is unchanged', () => {
+    const v = view([dm('a'), conn('g', { syncing: true })])
+    expect(v.yours.find((r) => r.id === 'g')!.meta).toEqual(['Syncing…'])
+  })
+})

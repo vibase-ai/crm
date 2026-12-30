@@ -172,6 +172,11 @@ describe('connections.create: the connect unit (D11, D12)', () => {
     expect(connect).toHaveBeenCalledWith({ address: ADDRESS, capabilities: ['capture', 'send'] })
   })
 
+  it('CHN1150 D5: create mode writes no stream row, so no error column', async () => {
+    expect((await create()).status).toBe(201)
+    expect(await e.rows('connection_sync_streams')).toEqual([])
+  })
+
   it('reuses an own identity the address already has, and writes no second one', async () => {
     const own = await ownIdentity()
     const res = await create()

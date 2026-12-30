@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PHONE_E164, stripPhoneSeparators } from '../identity/normalize.js'
 import { MESSAGE_CATEGORIES } from '../vocabularies.js'
 
 const bytes = (s: string) => new TextEncoder().encode(s).byteLength
@@ -9,6 +10,25 @@ const address = z
   .email()
   .max(254)
   .refine((s) => /^[\x21-\x7e]+$/.test(s), 'ASCII mailbox required')
+/** [[CHN1151]] D1: a `to` entry is a phone only when it starts with `+` and has no `@` (so `+tag@example.com` stays an email). */
+export const isPhoneRecipient = (entry: string): boolean => entry.startsWith('+') && !entry.includes('@')
+export const PHONE_REFUSAL = 'Invalid phone number (E.164: + then 7 to 15 digits)'
+/**
+ * [[CHN1151]] D1, D8: one `to` entry, an email or an E.164 phone. A plain string in the published schema (no `format`: it is not email-only), with
+ * no length check beside the email rule's (1151.21); the classification and normalisation run after the parse, so the JSON Schema stays one shape for REST, MCP and the SDK.
+ */
+const toEntry = z
+  .string()
+  .trim()
+  .overwrite((s) => (isPhoneRecipient(s) ? stripPhoneSeparators(s) : s.toLowerCase()))
+  .superRefine((s, ctx) => {
+    if (isPhoneRecipient(s)) {
+      if (!PHONE_E164.test(s)) ctx.addIssue({ code: 'custom', message: PHONE_REFUSAL })
+      return
+    }
+    for (const issue of address.safeParse(s).error?.issues ?? [])
+      ctx.addIssue({ code: 'custom', message: issue.message })
+  })
 export const RECIPIENTS_REQUIRED = 'one to fifty recipients required'
 /** One to fifty recipients across `to`, `cc` and `bcc`. */
 export const recipientCountOk = (v: {
@@ -43,7 +63,13 @@ export const sendInput = z
       .min(1)
       .refine((s) => bytes(s) <= 998 && !/[\x00-\x1f\x7f]/.test(s), 'subject must be a safe single header')
       .optional(),
-    to: z.array(address).max(50).optional(),
+    to: z
+      .array(toEntry)
+      .max(50)
+      .describe(
+        'Email addresses, or for a direct-message channel phone numbers in E.164 (+ then 7 to 15 digits); the connection decides which it accepts.',
+      )
+      .optional(),
     cc: z.array(address).max(50).optional(),
     bcc: z.array(address).max(50).optional(),
     body: z

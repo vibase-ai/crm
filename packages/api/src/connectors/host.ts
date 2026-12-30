@@ -36,6 +36,8 @@ import type { ObjectStore } from '../objects/store.js'
 import { eventStatement } from '../outbox.js'
 import { connections } from '../resources/connections.js'
 import { ScopeSet } from '../scopes.js'
+import { MAIL_STREAM } from '../sync/streams.js'
+import { STATUS_REASON_PATTERN } from '../vocabularies.js'
 import { afterOf, selectRecord, toRecord } from '../storage/crud.js'
 import type { PreparedEnv } from '../storage/definition.js'
 
@@ -101,6 +103,8 @@ export interface ConnectorHostApi {
   /** [[CHN1101]] D4: the events of a calendar connector, through the capture Google Calendar's run uses. */
   captureEvents(connectionId: string, events: readonly unknown[]): Promise<CalendarCaptureResult>
   setStatus(connectionId: string, status: string, reason?: string): Promise<void>
+  /** [[CHN1152]] D3: a sync's outcome on the connection's `mail` stream row. */
+  recordSync(connectionId: string, outcome: { ok: true } | { ok: false; code: string }): Promise<void>
   connections(): Promise<
     Array<{ id: string; account_id: string; capabilities: string[]; address?: string; status: string }>
   >
@@ -442,6 +446,12 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
   async function setStatus(connectionId: string, status: string, reason?: string): Promise<void> {
     if (!(STATUSES as readonly string[]).includes(status))
       throw new ConnectorHostError('invalid_status', `a status is one of ${STATUSES.join(', ')}`)
+    // [[CHN1150]] D3: the reason is returned through the API as `last_error_code`, so it is a code. Checked, like the status, before the connection is read and before any write.
+    if (reason !== undefined && !(typeof reason === 'string' && STATUS_REASON_PATTERN.test(reason)))
+      throw new ConnectorHostError(
+        'invalid_reason',
+        'a reason is a code: a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+      )
     const { row } = await own(connectionId)
     if (row.status === status) return
     const env: PreparedEnv = {
@@ -504,6 +514,33 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
               }),
               'first-event',
             ),
+            // [[CHN1150]] D2: the reason lives on the connection's `mail` stream row, in this unit (machinery, no event; the status change's `connection.updated` is the event). A move to `active` clears it where a row exists; any other move
+            // upserts the row with the reason (null when none) and the change's time (decision 1150.15), `ON CONFLICT` for invariant 3. A connector connection usually has no row yet.
+            status === 'active'
+              ? step(
+                  qc.db
+                    .updateTable('connection_sync_streams')
+                    .set({ last_error_code: null, last_error_at: null })
+                    .where('connection_id', '=', before.id)
+                    .where('stream', '=', MAIL_STREAM),
+                )
+              : step(
+                  qc.db
+                    .insertInto('connection_sync_streams')
+                    .values({
+                      connection_id: before.id,
+                      stream: MAIL_STREAM,
+                      last_error_code: reason ?? null,
+                      last_error_at: at,
+                      created_by: row.owner_id,
+                      created_at: at,
+                    })
+                    .onConflict((oc) =>
+                      oc
+                        .columns(['connection_id', 'stream'])
+                        .doUpdateSet({ last_error_code: reason ?? null, last_error_at: at }),
+                    ),
+                ),
             assertStep(qc, eventExists),
           ],
           events: [receipt],
@@ -521,7 +558,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
         throw err
       }
     }
-    // 1070.3: the reason is logged by connector name and never stored (connections has no column for it).
+    // The reason is also logged by connector name ([[CHN1150]] D3 keeps it a code, so the line never carries content).
     console.warn(
       `[connector] ${connector.id}: connection ${connectionId} is now ${status}${reason ? ` (${reason.slice(0, 120)})` : ''}`,
     )
@@ -619,10 +656,66 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
     await execute(deps.binding, internal, op)
   }
 
+  /**
+   * [[CHN1152]] D3, D4: a connector's sync outcome on the connection's `mail` stream row (the row `setStatus` writes its reason to): `ok` sets `last_synced_at` and clears the error, an error sets `last_error_code` and `last_error_at` and keeps the last success.
+   * Machinery, no event (invariant 5, the row is on `api-routes`' list); `ON CONFLICT`, as the status reason's upsert (invariant 3). The code is checked, like `setStatus`'s reason, before the connection is read.
+   */
+  async function recordSync(connectionId: string, outcome: { ok: true } | { ok: false; code: string }): Promise<void> {
+    const o = outcome as { ok?: unknown; code?: unknown } | null | undefined
+    const valid =
+      typeof o === 'object' &&
+      o !== null &&
+      (o.ok === true || (o.ok === false && typeof o.code === 'string' && STATUS_REASON_PATTERN.test(o.code)))
+    if (!valid)
+      throw new ConnectorHostError(
+        'invalid_reason',
+        'a sync outcome is { ok: true } or { ok: false, code }, a code being a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+      )
+    const { row } = await own(connectionId)
+    const at = deps.clock().toISOString()
+    const failure = o.ok === false ? (o.code as string) : null
+    const op = defineOperation<void>({
+      name: 'connectors.host_record_sync',
+      mutates: true,
+      reads: () => ({}),
+      build: (_found, qc) =>
+        unit({
+          steps: [
+            step(
+              qc.db
+                .insertInto('connection_sync_streams')
+                .values({
+                  connection_id: connectionId,
+                  stream: MAIL_STREAM,
+                  last_synced_at: failure === null ? at : null,
+                  last_error_code: failure,
+                  last_error_at: failure === null ? null : at,
+                  created_by: row.owner_id,
+                  created_at: at,
+                })
+                .onConflict((oc) =>
+                  oc
+                    .columns(['connection_id', 'stream'])
+                    .doUpdateSet(
+                      failure === null
+                        ? { last_synced_at: at, last_error_code: null, last_error_at: null }
+                        : { last_error_code: failure, last_error_at: at },
+                    ),
+                ),
+            ),
+          ],
+          events: [],
+          decode: () => undefined,
+        }),
+    })
+    await execute(deps.binding, internal, op)
+  }
+
   return {
     capture,
     captureEvents,
     setStatus,
+    recordSync,
     async connections() {
       const op = defineOperation<ConnectionRow[]>({
         name: 'connectors.host_connections',

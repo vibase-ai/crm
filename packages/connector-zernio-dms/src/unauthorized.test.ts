@@ -56,7 +56,7 @@ describe('CHN1126 group 8: a 401 on every call path (1126.6)', () => {
     expect(cursors).toEqual([null, 'm100', 'm100'])
     expect(out).toMatchObject({ ended: 'done', captured: 150 })
   })
-  it('backfill: a key that stays rejected ends after 7 days with one log line naming the connection id only', async () => {
+  it('backfill: a key that stays rejected ends after 7 days with one end line naming the connection id and counts only', async () => {
     z({
       conversationList: [conv(0)],
       history: { 'conv-0': messagesOf(0, 3) },
@@ -72,9 +72,11 @@ describe('CHN1126 group 8: a 401 on every call path (1126.6)', () => {
     expect(slept).toHaveLength(MAX_WAIT_HOURS)
     expect(statuses(h)).toEqual([KEY])
     const lines = log.mock.calls.map((a) => String(a[0]))
-    expect(lines.filter((l) => l.includes('gave up'))).toEqual([
-      '[zernio-dms] backfill gave up after 7 days of waiting (connection c1)',
+    // CHN1152 D8/1152.20: the give-up is that instance end's one line, not a second.
+    expect(lines.filter((l) => l.includes('gave_up'))).toEqual([
+      expect.stringMatching(/^\[zernio-dms\] backfill gave_up \(connection c1\): captured 0, existing 0, skipped 0, /),
     ])
+    expect(lines.filter((l) => l.includes('gave up'))).toEqual([])
     expect(JSON.stringify([lines, h.recorded.statuses])).not.toContain(API_KEY)
   })
   it('backfill: an account that needs reconnection at the start waits, then resumes once healthy', async () => {

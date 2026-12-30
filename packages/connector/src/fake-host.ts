@@ -1,6 +1,6 @@
 // The fake host (CHN1072, 1070.9): what a connector author tests against. Seeded connections, settings and credentials; it records what the connector did and refuses what core's host refuses, with the same codes.
 import { ConnectorHostError } from './host-error.js'
-import { CONNECTOR_CHANNELS, INTEGRATION_NAME_PATTERN } from './types.js'
+import { CONNECTOR_CHANNELS, INTEGRATION_NAME_PATTERN, STATUS_REASON_PATTERN } from './types.js'
 import type {
   CalendarCaptureResult,
   Capability,
@@ -11,8 +11,23 @@ import type {
   ConnectionStatus,
   ConnectorHost,
   HostConnection,
+  SyncOutcome,
   WorkflowBinding,
 } from './types.js'
+
+/** [[CHN1152]] D3, as core's host: an outcome is `{ ok: true }` or `{ ok: false, code }` with a code `STATUS_REASON_PATTERN` accepts; anything else is `invalid_reason`, before the connection is looked up. */
+function assertSyncOutcome(outcome: unknown): void {
+  const o = outcome as { ok?: unknown; code?: unknown } | null | undefined
+  const valid =
+    typeof o === 'object' &&
+    o !== null &&
+    (o.ok === true || (o.ok === false && typeof o.code === 'string' && STATUS_REASON_PATTERN.test(o.code)))
+  if (!valid)
+    throw new ConnectorHostError(
+      'invalid_reason',
+      'a sync outcome is { ok: true } or { ok: false, code }, a code being a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+    )
+}
 
 /** At most this many messages per capture call, as core's host. */
 const CAPTURE_MAX_MESSAGES = 25
@@ -95,6 +110,7 @@ export interface FakeHostRecord {
   captures: Array<{ connection_id: string; messages: readonly CapturedMessage[] }>
   eventCaptures: Array<{ connection_id: string; events: readonly CapturedCalendarEvent[] }>
   statuses: Array<{ connection_id: string; status: ConnectionStatus; reason?: string }>
+  syncs: Array<{ connection_id: string; outcome: SyncOutcome }>
   storedCredentials: Array<{ connection_id: string; credential: unknown }>
   workflowCreations: Array<{ name: string; options: { id?: string; params?: unknown } | undefined }>
 }
@@ -127,6 +143,7 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     captures: [],
     eventCaptures: [],
     statuses: [],
+    syncs: [],
     storedCredentials: [],
     workflowCreations: [],
   }
@@ -236,9 +253,19 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     async setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void> {
       if (!STATUSES.includes(status))
         throw new ConnectorHostError('invalid_status', `a status is one of ${STATUSES.join(', ')}`)
+      if (reason !== undefined && !(typeof reason === 'string' && STATUS_REASON_PATTERN.test(reason)))
+        throw new ConnectorHostError(
+          'invalid_reason',
+          'a reason is a code: a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+        )
       const c = own(connectionId)
       c.status = status
       recorded.statuses.push({ connection_id: connectionId, status, ...(reason === undefined ? {} : { reason }) })
+    },
+    async recordSync(connectionId: string, outcome: SyncOutcome): Promise<void> {
+      assertSyncOutcome(outcome)
+      own(connectionId)
+      recorded.syncs.push({ connection_id: connectionId, outcome })
     },
     async connections(): Promise<readonly HostConnection[]> {
       return [...connections.values()].map((c) => ({

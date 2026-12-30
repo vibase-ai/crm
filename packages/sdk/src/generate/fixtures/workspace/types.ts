@@ -1026,7 +1026,7 @@ export interface paths {
         put?: never;
         /**
          * Send plain-text email, or reply on a direct-message thread
-         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
+         * @description Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A recipient in to is an email address, or a phone number in E.164 form (+ then 7 to 15 digits) for a direct-message channel; a phone in to on an email send is 400 validation_error ('Invalid email address'), and cc and bcc take email only. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact. Enqueued: answers 202 with the execution receipt; poll action_executions.get for the outcome. idempotency_key is required: repeating the call with the same key and arguments answers the same execution.
          */
         post: operations["messages.send"];
         delete?: never;
@@ -10182,6 +10182,7 @@ export interface operations {
                      */
                     category?: "outreach" | "service";
                     subject?: string;
+                    /** @description Email addresses, or for a direct-message channel phone numbers in E.164 (+ then 7 to 15 digits); the connection decides which it accepts. */
                     to?: string[];
                     cc?: string[];
                     bcc?: string[];
@@ -12802,11 +12803,11 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
-                            /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                            /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                             last_synced_at?: string | null;
-                            /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                            /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                             last_error_code?: string | null;
-                            /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                            /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                             syncing?: boolean;
                             /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                             disconnected_at?: string | null;
@@ -12905,11 +12906,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -12996,11 +12997,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -13136,11 +13137,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
