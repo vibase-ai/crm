@@ -178,6 +178,15 @@ already admitted. Work that no milestone needs goes to the board, not into the s
 Never resolve a hard stop by working around it (for example, testing against a personal account instead
 of the dev tenant the user is buying).
 
+**Knowledge commits refused.** You commit and push the sprint's knowledge edits (SPRINT.md, decisions, specs,
+retros, milestones) to `knowledge/`'s `main` yourself. Only when the permission check refuses that commit or
+push, fall back once, without retrying on `main` or using another route to it: create a branch in the knowledge
+repo (`kb/<issue#>-<slug>`), commit the pending files there, push it, open a PR against `main`
+(`gh pr create -R benocodes/crm-knowledge`), and email the owner the PR link and the files
+(`scripts/notify-owner.sh "<subject>" "<body>"`; the `PushNotification` tool skips while the terminal is
+active). Record the PR in SPRINT.md (Open questions) and carry on with work that does not need those files on
+`main`; the user merges the PR. (User ruling: 2026-11-25.)
+
 ## Briefs
 
 Every brief states: the agent's mode (for the planner), the spec ID, the cycle folder, the worktree path
