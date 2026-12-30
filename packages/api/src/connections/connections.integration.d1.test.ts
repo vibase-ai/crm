@@ -330,6 +330,17 @@ describe('secrecy (D41)', () => {
   })
 })
 
+describe('CHN1150 group 9 (D6): last_error_code describes both of its writers', () => {
+  const TEXT =
+    'A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again.'
+  it('the record schema (the meta OpenAPI document) and the schema.get catalog carry it, each with its own closing words', async () => {
+    const catalog = (await call('GET', '/meta/v1/schema', ['schema:read'])).text
+    expect(catalog).toContain(`${TEXT} Derived from the sync state, read-only.`)
+    const doc = (await call('GET', '/meta/v1/openapi.json', [])).text
+    expect(doc).toContain(`${TEXT} Derived, read-only.`)
+  })
+})
+
 describe('merge guard (D27)', () => {
   it('connections.identity_id is in IDENTITY_REFERENCES', () => {
     expect(IDENTITY_REFERENCES).toContainEqual({ table: 'connections', column: 'identity_id' })

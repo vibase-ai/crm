@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { nodeStreams } from '@vibase/api/test/streams'
 import { MIGRATIONS } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
+import { createFakeStep } from '../../connector-outlook/src/fake-step.js'
 import outlook from '../../connector-outlook/src/index.js'
+import { runSync } from '../../connector-outlook/src/sync.js'
 import {
   FAKE_CLIENT_ID,
   FAKE_CLIENT_SECRET,
@@ -175,6 +177,44 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
     const after = await credentials()
     expect(after).toHaveLength(1)
     expect(after[0]!.sealed).not.toBe(before[0]!.sealed)
+  })
+
+  // [[CHN1150]] group 8 (D2, D5): the real port once. The connector's own sync run, over the composed Worker's real host, meets a revoked grant; the reason is read back over REST, and the owner's browser reconnect clears it.
+  it('CHN1150: a revoked grant stores microsoft_grant_invalid, connections.get returns it, and the owner’s reconnect through the real callback clears it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const via = worker()
+    await setSettings(via)
+    await signIn(via)
+    const [conn] = await rows('select * from connections')
+    const id = String(conn!.id)
+    const read = async () => {
+      const res = await via.fetch(new Request(`${AUTH_BASE}/meta/v1/connections/${id}`, { headers: await bearer() }))
+      expect(res.status, await res.clone().text()).toBe(200)
+      return (await res.json()) as { status: string; last_error_code: string | null }
+    }
+    expect(await read()).toMatchObject({ status: 'active', last_error_code: null })
+
+    // Microsoft revokes the grant: the refresh the sync run makes answers invalid_grant.
+    ms.refreshFailures.push({ error: 'invalid_grant' })
+    const host = await via.connectorHost('outlook')
+    await runSync(
+      { payload: { connection_id: id }, instanceId: 'run-1' },
+      createFakeStep().step as never,
+      host as never,
+    )
+    expect(await read()).toMatchObject({ status: 'reauth_required', last_error_code: 'microsoft_grant_invalid' })
+    const listed = await via.fetch(
+      new Request(`${AUTH_BASE}/meta/v1/connections?status=reauth_required`, { headers: await bearer() }),
+    )
+    expect(((await listed.json()) as { data: Array<{ id: string; last_error_code: string }> }).data).toEqual([
+      expect.objectContaining({ id, last_error_code: 'microsoft_grant_invalid' }),
+    ])
+
+    // The owner signs in again in the browser: the real callback's reconnect returns it to active with no code.
+    const back = await signIn(via)
+    expect(new URL(back.headers.get('location')!).searchParams.get('status')).toBe('connected')
+    expect(await read()).toMatchObject({ status: 'active', last_error_code: null })
   })
 
   it('a person who unticked the mail permission is refused scope_missing and nothing is written', async () => {

@@ -307,6 +307,41 @@ describe('push to sync (D88)', () => {
     expect(created[0]!.id).toMatch(new RegExp(`^gmail-sync-${connId}-[0-9a-f-]{36}$`))
     expect((await e.rows('events')).length).toBe(eventsBefore)
   })
+  it('CHN1150 group 7: a connector connection watching the same address, with a reason-bearing mail row, is never picked', async () => {
+    await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('sandbox')").run()
+    const identity = await e.insert('identities', {
+      kind: 'email',
+      value: 'c@vibase.test',
+      contact_id: null,
+      own: true,
+    })
+    const other = await e.insert('connections', {
+      provider: 'sandbox',
+      connector: 'sandbox',
+      capabilities: ['capture'],
+      account_id: 'acct-push',
+      identity_id: identity.id,
+      owner_id: e.userId,
+      status: 'active',
+      granted_scopes: [],
+      connected_at: '2026-11-01T08:00:00.000Z',
+    })
+    await e.insert('connection_watches', {
+      connection_id: other.id,
+      address: 'owner@vibase.test',
+      expires_at: '2026-11-12T10:00:00.000Z',
+    })
+    await e.insert('connection_sync_streams', {
+      connection_id: other.id,
+      stream: 'mail',
+      last_error_code: 'zernio_key_rejected',
+      last_error_at: '2026-11-05T09:00:00.000Z',
+    })
+    expect((await post(app())).status).toBe(204)
+    expect(created.map((c) => c.params.connection_id)).toEqual([connId])
+    const row = (await e.rows('connection_sync_streams')).find((r) => r.connection_id === other.id)!
+    expect(row).toMatchObject({ last_error_code: 'zernio_key_rejected', sync_requested_at: null })
+  })
   it('the notification data may be standard or url base64', async () => {
     const data = btoa(JSON.stringify({ emailAddress: 'owner@vibase.test', historyId: '1' }))
     expect((await post(app(), { body: pushBody({ data }) })).status).toBe(204)

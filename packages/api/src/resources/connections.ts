@@ -70,6 +70,9 @@ const GOOGLE_SEND_GRANTS = [
 export const DISCONNECTED_AT_DESCRIPTION =
   'When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only.'
 
+/** [[CHN1150]] D6: what `last_error_code` holds for a Google connection (the last sync failure) and for a connector's (the reason it gave `host.setStatus`); the closing words differ by surface (record schema vs catalog), as the record schema's and the catalog's did. */
+export const LAST_ERROR_DESCRIPTION =
+  'A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again.'
 /** The meaning of `syncing`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[UI827]] D1). */
 export const SYNCING_DESCRIPTION =
   'Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only.'
@@ -129,13 +132,7 @@ const record = z.object({
     .nullable()
     .optional()
     .describe('When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only.'),
-  last_error_code: z
-    .string()
-    .nullable()
-    .optional()
-    .describe(
-      'A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only.',
-    ),
+  last_error_code: z.string().nullable().optional().describe(`${LAST_ERROR_DESCRIPTION} Derived, read-only.`),
   syncing: z.boolean().optional().describe(SYNCING_DESCRIPTION),
   disconnected_at: z.string().nullable().optional().describe(DISCONNECTED_AT_DESCRIPTION),
   calendar_last_synced_at: z.string().nullable().optional().describe(CALENDAR_LAST_SYNCED_DESCRIPTION),

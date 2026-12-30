@@ -183,7 +183,10 @@ export interface ConnectorHost {
   capture(connectionId: string, messages: readonly CapturedMessage[]): Promise<CaptureResult>
   /** [[CHN1101]] D4: at most 25 calendar events per call, captured as Google Calendar's are (admission settings, identities never contacts, the one writer); the connection must be this connector's, `active`, hold `capture`, and the connector must carry `calendar`. */
   captureEvents(connectionId: string, events: readonly CapturedCalendarEvent[]): Promise<CalendarCaptureResult>
-  /** The reason is logged by name, never stored (1070.3). */
+  /**
+   * Sets the connection's status. The reason is a code (`STATUS_REASON_PATTERN`: a lower-case letter, then lower-case letters, digits and underscores, at most 64 characters; anything else is `invalid_reason`). It is stored with the status change and
+   * read back as the connection's `last_error_code`, cleared when the status becomes `active` or the person reconnects ([[CHN1150]], which replaces 1070.3's "logged, never stored"). A call that changes no status writes nothing, its reason included.
+   */
   setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void>
   connections(): Promise<readonly HostConnection[]>
   settings(): Promise<Readonly<Record<string, string>>>
@@ -404,6 +407,9 @@ export interface InboundPreset {
   normalize?: (body: InboundBody) => NormalizedSubmission | Promise<NormalizedSubmission>
 }
 
+/** [[CHN1150]] D3: what a `host.setStatus` reason must match: a code, never a message, a provider body or a key. Core's host holds the same pattern (`@vibase/api`'s `STATUS_REASON_PATTERN`; a test pins them equal). */
+export const STATUS_REASON_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
+
 /** The name pattern of an integration: `AUTOMATION_NAME_PATTERN`, a lower-case letter then lower-case letters, digits and hyphens, at most 40. */
 export const INTEGRATION_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/
 
@@ -550,6 +556,7 @@ export type ConnectorHostErrorCode =
   | 'invalid_cursor'
   | 'invalid_message'
   | 'invalid_status'
+  | 'invalid_reason'
   | 'invalid_credential'
   | 'workflow_unknown'
   | 'workflow_unavailable'

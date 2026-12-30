@@ -11607,7 +11607,7 @@ export interface operations {
                             updated_at: string;
                             /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
                             last_synced_at?: string | null;
-                            /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                            /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                             last_error_code?: string | null;
                             /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                             syncing?: boolean;
@@ -11710,7 +11710,7 @@ export interface operations {
                         updated_at: string;
                         /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
                         /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
@@ -11801,7 +11801,7 @@ export interface operations {
                         updated_at: string;
                         /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
                         /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
@@ -11941,7 +11941,7 @@ export interface operations {
                         updated_at: string;
                         /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
                         last_synced_at?: string | null;
-                        /** @description A short code for the last sync failure; null when the last run was fine or none ran. Derived, read-only. */
+                        /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
                         /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;

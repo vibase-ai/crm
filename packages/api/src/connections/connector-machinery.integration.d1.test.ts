@@ -166,3 +166,76 @@ describe('Gmail machinery skips a connector connection (1066.22)', () => {
     })
   })
 })
+
+// [[CHN1150]] group 7 (D2): a connector connection's `mail` row now carries a reason (`last_error_code`, `last_error_at`) and a request waiting to be served; Gmail's queries still leave it alone.
+describe('CHN1150 group 7: a reason-bearing mail row on a connector connection is not Gmail machinery', () => {
+  async function seedReasoned() {
+    const { googleId, connectorId } = await seedBoth()
+    await e
+      .d1!.prepare(
+        "update connection_sync_streams set last_error_code = 'zernio_key_rejected', last_error_at = ?, sync_requested_at = ? where connection_id = ?",
+      )
+      .bind(NOW.toISOString(), new Date(NOW.getTime() - 60_000).toISOString(), connectorId)
+      .run()
+    return { googleId, connectorId }
+  }
+  const app = () =>
+    createApp({ storage: () => e.binding, userAuthenticator: fakeUserAuthenticator(), clock: () => NOW })
+  const read = async (id: string) => {
+    const token = mintTestUserToken({
+      userId: e.userId,
+      organizationId: e.organizationId,
+      scopes: ['connections:read'],
+      kind: 'user',
+    })
+    const res = await app().request(`https://vibase.test/meta/v1/connections/${id}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    return (await res.json()) as Record<string, unknown>
+  }
+
+  it('dueConnections never lists it, whatever its row says (a never-succeeded row with a waiting request is due for a google connection)', async () => {
+    const { googleId } = await seedReasoned()
+    expect(await dueConnections({ binding: e.binding, organizationId: e.organizationId }, NOW)).toEqual([googleId])
+  })
+
+  it('it reads its code and syncing false', async () => {
+    const { connectorId } = await seedReasoned()
+    const record = await read(connectorId)
+    expect(record.last_error_code).toBe('zernio_key_rejected')
+    expect(record.syncing).toBe(false)
+  })
+
+  it('connections.sync still refuses it with connection_not_syncable and records nothing', async () => {
+    const { connectorId } = await seedReasoned()
+    const before = (await e.rows('connection_sync_streams')).find((r) => r.connection_id === connectorId)!
+    const token = mintTestUserToken({
+      userId: e.userId,
+      organizationId: e.organizationId,
+      scopes: ['connections:write'],
+      kind: 'user',
+    })
+    const made: unknown[] = []
+    const { config } = parseGmailConfig(ENV)
+    const res = await createApp({
+      storage: () => e.binding,
+      userAuthenticator: fakeUserAuthenticator(),
+      clock: () => NOW,
+      gmail: {
+        session: { mode: 'state-only' },
+        credentials: e.credentials!,
+        ...fixedGmailLoader({ config }),
+        endpoints: FAKE_ENDPOINTS,
+        fetch: google.fetch,
+        gmailBaseUrl: FAKE_GMAIL_BASE,
+        instances: { create: async (o) => void made.push(o) },
+      },
+    }).request(`https://vibase.test/meta/v1/connections/${connectorId}/sync`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+    })
+    expect([res.status, ((await res.json()) as any).error.code]).toEqual([409, 'connection_not_syncable'])
+    expect(made).toEqual([])
+    expect((await e.rows('connection_sync_streams')).find((r) => r.connection_id === connectorId)).toEqual(before)
+  })
+})

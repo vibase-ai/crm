@@ -3848,7 +3848,7 @@
                     "nullable": true,
                     "writable": false,
                     "label": "Last error code",
-                    "description": "A short code for the last sync failure; null when the last run was fine or none ran. Derived from the sync state, read-only.",
+                    "description": "A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived from the sync state, read-only.",
                     "requires": null,
                     "filters": [],
                     "sortable": false

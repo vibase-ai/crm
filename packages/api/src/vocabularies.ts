@@ -49,6 +49,8 @@ export const CONNECTION_PROVIDERS = [BUILT_IN_PROVIDER] as const
 export const CONNECTOR_CHANNELS = ['email', 'calendar', 'whatsapp'] as const
 /** The kinds of address a connector's connections have ([[CHN213]] D5): the kit's `AddressKind`. */
 export const CONNECTOR_ADDRESS_KINDS = ['email', 'phone'] as const
+/** [[CHN1150]] D3: what a `host.setStatus` reason must match. The kit's `STATUS_REASON_PATTERN` is the same pattern (this package has the kit as a dev dependency only); `connector-vocabularies.test.ts` pins them equal. */
+export const STATUS_REASON_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
 /** What a connection can do ([[CHN1069]] D12): the kit's `CAPABILITIES`, which the kit's own runtime list and a test here hold equal (the kit cannot be imported by `@vibase/api` at runtime). */
 export const CONNECTOR_CAPABILITIES = ['capture', 'send', 'bulk_send', 'delivery_events'] as const
 /** The names no connector or provider id may take ([[CHN1066]] D7, 1066.37): the built-in provider, Gmail's `connector_settings` key and core's form channel. */

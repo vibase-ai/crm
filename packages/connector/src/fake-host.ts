@@ -1,6 +1,6 @@
 // The fake host (CHN1072, 1070.9): what a connector author tests against. Seeded connections, settings and credentials; it records what the connector did and refuses what core's host refuses, with the same codes.
 import { ConnectorHostError } from './host-error.js'
-import { CONNECTOR_CHANNELS, INTEGRATION_NAME_PATTERN } from './types.js'
+import { CONNECTOR_CHANNELS, INTEGRATION_NAME_PATTERN, STATUS_REASON_PATTERN } from './types.js'
 import type {
   CalendarCaptureResult,
   Capability,
@@ -236,6 +236,11 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     async setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void> {
       if (!STATUSES.includes(status))
         throw new ConnectorHostError('invalid_status', `a status is one of ${STATUSES.join(', ')}`)
+      if (reason !== undefined && !(typeof reason === 'string' && STATUS_REASON_PATTERN.test(reason)))
+        throw new ConnectorHostError(
+          'invalid_reason',
+          'a reason is a code: a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+        )
       const c = own(connectionId)
       c.status = status
       recorded.statuses.push({ connection_id: connectionId, status, ...(reason === undefined ? {} : { reason }) })
