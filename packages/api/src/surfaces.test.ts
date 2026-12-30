@@ -48,6 +48,8 @@ place('meta', 'inbound_endpoints', [...CRUD, 'secret', 'rotate_secret', 'set_sec
 place('api', 'inbound_webhooks', ['list', 'get', 'content', 'delete_body', 'capture'])
 place('meta', 'api_keys', [...CRUD, 'revoke'])
 place('meta', 'audit', ['list'])
+// [[API1146]] D2: a connector's settings, owner-written, on the meta surface.
+place('meta', 'connector_settings', ['list', 'get', 'update', 'delete'])
 place('meta', 'invitations', ['create', 'list', 'revoke'])
 place('meta', 'oauth_clients', ['create', 'list', 'get', 'delete', 'update'])
 place('meta', 'memberships', ['list', 'get', 'update', 'delete'])
@@ -109,6 +111,10 @@ describe('placement (D6)', () => {
         'connections.purge',
         'connections.sync',
         'connections.update',
+        'connector_settings.delete',
+        'connector_settings.get',
+        'connector_settings.list',
+        'connector_settings.update',
         'erasures.create',
         'erasures.get',
         'erasures.list',
@@ -142,7 +148,7 @@ describe('placement (D6)', () => {
         'webhooks.update',
       ].sort(),
     )
-    expect(ops.length).toBe(158)
+    expect(ops.length).toBe(162)
   })
   it('names stay unique across both surfaces', () => {
     expect(new Set(ops.map((o) => o.name)).size).toBe(ops.length)

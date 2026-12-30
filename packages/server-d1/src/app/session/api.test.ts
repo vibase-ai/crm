@@ -306,6 +306,45 @@ describe('createApi: the Gmail settings calls', () => {
   })
 })
 
+// [[API1146]] D11 group 7: the kit card's calls go to the documented operations on /meta/v1, PATCH for a save, and answer the list unwrapped.
+describe('createApi: the kit provider settings calls (connector_settings.*)', () => {
+  const entry = { provider: 'acme', connectors: ['acme-mail'], source: 'database', redirect_uri: null }
+  it('list is GET /meta/v1/connector-settings and answers the entries; save is PATCH and delete is DELETE of /meta/v1/connector-settings/<provider>, each with a fresh bearer and no cookies', async () => {
+    let i = 0
+    const { api, calls } = rig(() => json(i++ === 0 ? { data: [entry] } : entry))
+    expect((await api.providerSettings()).body).toEqual([entry])
+    const body = { settings: { region: 'us' }, secrets: {} }
+    expect((await api.saveProviderSettings('ac/me', body)).body).toEqual(entry)
+    expect((await api.removeProviderSettings('ac/me')).body).toEqual(entry)
+    expect(
+      calls.map((c) => [
+        c.init.method,
+        c.url.slice(ORIGIN.length),
+        c.init.credentials,
+        c.init.body === undefined ? undefined : JSON.parse(c.init.body as string),
+      ]),
+    ).toEqual([
+      ['GET', '/meta/v1/connector-settings', 'omit', undefined],
+      ['PATCH', '/meta/v1/connector-settings/ac%2Fme', 'omit', body],
+      ['DELETE', '/meta/v1/connector-settings/ac%2Fme', 'omit', undefined],
+    ])
+    expect(calls.map((c) => new Headers(c.init.headers).get('authorization'))).toEqual(
+      [1, 2, 3].map((n) => `Bearer token-${n}`),
+    )
+  })
+  it('a refusal carries error.details', async () => {
+    const details = [{ setting: 'region', message: 'region: is required' }]
+    const { api } = rig(() => json({ error: { code: 'validation_error', message: 'm', details } }, 400))
+    expect(await api.saveProviderSettings('acme', { settings: {}, secrets: {} })).toEqual({
+      status: 400,
+      body: null,
+      code: 'validation_error',
+      message: 'm',
+      details,
+    })
+  })
+})
+
 // [[CORE880]]: the erasure page's requests.
 describe('createApi: erasures', () => {
   const urls = (calls: Call[]) => calls.map((c) => `${c.init.method} ${c.url.slice(ORIGIN.length)}`)

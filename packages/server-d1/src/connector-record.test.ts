@@ -33,7 +33,7 @@ const grantable = declared.filter(
   (s) =>
     !/^(agents|members|invitations|oauth_clients):/.test(s) &&
     s !== 'connections:write' &&
-    !/^(blocked_senders|forms):write$/.test(s),
+    !/^(blocked_senders|forms|connector_settings):write$/.test(s),
 )
 type Wk = ReturnType<typeof composeD1Worker>
 type Res = { status: number; json: any }

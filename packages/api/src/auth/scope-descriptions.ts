@@ -57,6 +57,8 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'inbound_webhooks:write': 'Delete the stored body and headers of a delivery (the record of it stays)',
   'webhooks:read': 'View webhook subscriptions: where events are sent and for which types',
   'webhooks:write': 'Create, change, pause and delete webhook subscriptions and rotate their signing secrets',
+  'connector_settings:read': 'See which connectors are installed and whether their settings are set (never a secret)',
+  'connector_settings:write': 'Change a connector’s settings and secrets (owners only)',
   'schema:read': 'Read the data schema: record types, fields and relations',
   'members:read': 'View the members of the workspace',
   'members:write':

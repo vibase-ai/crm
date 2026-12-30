@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineConnector, defineProvider } from '@vibase/connector'
-import { uuidv7 } from '@vibase/storage'
 import { nodeStreams } from '@vibase/api/test/streams'
 import { connectorHostPortsFor } from './compose.js'
 import { INSTANCE, SETTINGS_URL, openSettingsKit, request, type SettingsKit } from './test/connector-settings-kit.js'
 
-// [[CHN1125]] ([[CHN213]] D12): the owner's route for an installed kit provider's settings, `/connector-settings/<provider>` and its index `/connector-settings`, on the composed Worker with real Better Auth
-// tokens and a real control D1. Groups 1 to 6 of the charter.
+// [[API1146]] (moved from [[CHN1125]]'s route suite): an installed kit provider's settings as the four `connector_settings.*` control operations on `/meta/v1`, on the composed Worker with real Better Auth tokens and a
+// real control D1. Groups 3 to 6 and 7's route-gone half of the charter.
 let k: SettingsKit
 beforeAll(async () => {
   k = await openSettingsKit()
@@ -47,6 +46,7 @@ const gmailLike = defineProvider({ id: 'gmail', settings: [{ name: 'k', secret: 
 const worker = (connectors: unknown[] = [acmeMail, acmeDms, quietMail]) => k.compose({}, { connectors } as never)
 const owner = async () => (await k.person('owner')).session()
 
+const BASE = '/meta/v1/connector-settings'
 const KEY = { api_key: 'sk-live-PLAINTEXT-123' }
 const GOOD = { settings: { region: 'eu', label: 'main' }, secrets: { ...KEY, signing_secret: 'whsec-PLAINTEXT-456' } }
 const SECRETS = [GOOD.secrets.api_key, GOOD.secrets.signing_secret]
@@ -57,20 +57,25 @@ const audits = () =>
   k.controlSql(
     "select actor_id, action, target_type, target_id, detail from control_audit where action like 'connector_settings.%' order by rowid",
   )
-const put = (w: ReturnType<typeof worker>, token: string, body: unknown, provider = 'acme') =>
-  request(w, 'PUT', `/connector-settings/${provider}`, { token, body })
+const crmEvents = async () => (await k.sql('select count(*) as n from events'))[0].n as number
+const patch = (w: ReturnType<typeof worker>, token: string, body: unknown, provider = 'acme') =>
+  request(w, 'PATCH', `${BASE}/${provider}`, { token, body })
 const get = (w: ReturnType<typeof worker>, token: string, provider = 'acme') =>
-  request(w, 'GET', `/connector-settings/${provider}`, { token })
+  request(w, 'GET', `${BASE}/${provider}`, { token })
 const entry = (view: any, name: string) => view.settings.find((s: any) => s.name === name)
 
-describe('group 1: the route on the real port', () => {
-  it('PUT stores them (the secret sealed, the plain value plain); GET answers them with a secret as set and no value; the host reads them unsealed; DELETE clears them', async () => {
+describe('group 3: the entry and the list (D4)', () => {
+  it('update stores (the secret sealed, the plain value plain); get answers the entry with a secret as set and no value; the host reads them unsealed', async () => {
     const w = worker()
     const token = await owner()
-    const res = await put(w, token, GOOD)
+    const res = await patch(w, token, GOOD)
     expect([res.status, res.text]).toEqual([200, expect.any(String)])
     expect(res.body.provider).toBe('acme')
     expect(res.body.connectors).toEqual(['acme-dms', 'acme-mail'])
+    expect(res.body.source).toBe('database')
+    expect(res.body.redirect_uri).toBeNull()
+    expect(res.body.updated_by).toEqual(expect.any(String))
+    expect(new Date(res.body.updated_at).toString()).not.toBe('Invalid Date')
 
     const rows = await stored()
     expect(rows.map((r: any) => [r.connector, r.name, r.secret])).toEqual([
@@ -109,140 +114,117 @@ describe('group 1: the route on the real port', () => {
       region: 'eu',
       label: 'main',
     })
-
-    const del = await request(w, 'DELETE', '/connector-settings/acme', { token })
-    expect(del.status).toBe(200)
-    expect(await stored()).toEqual([])
-    expect(await ports.settings('acme')).toEqual({})
-    expect(entry(del.body, 'api_key').set).toBe(false)
-    expect(del.body.configured).toBe(false)
   })
 
-  it('each write is one batch with its audit row, naming setting names and never a value', async () => {
-    const w = worker()
+  it('the list is { data } sorted by provider id, each entry holding connectors (sorted), definitions in declared order and the set state', async () => {
+    const zed = connector(
+      'zed-mail',
+      defineProvider({ id: 'zed', settings: [{ name: 'token', secret: true, required: true }] }),
+    )
+    const w = worker([zed, acmeMail, acmeDms, quietMail])
     const token = await owner()
-    const batches: number[] = []
-    const control = k.w.control
-    const realBatch = control.batch.bind(control)
-    control.batch = ((b: unknown[]) => (batches.push(b.length), realBatch(b as never))) as never
-    try {
-      await put(w, token, GOOD)
-      await request(w, 'DELETE', '/connector-settings/acme', { token })
-    } finally {
-      control.batch = realBatch as never
-    }
-    expect(batches.length).toBe(2)
-    const log = await audits()
-    expect(log.map((a: any) => [a.action, a.target_type, a.target_id])).toEqual([
-      ['connector_settings.updated', 'connector', 'acme'],
-      ['connector_settings.deleted', 'connector', 'acme'],
-    ])
-    expect(JSON.parse(log[0].detail)).toEqual({
-      set: ['region', 'label'],
-      cleared: [],
-      secrets_replaced: ['api_key', 'signing_secret'],
-    })
-  })
-
-  it('an omitted secret is kept, an omitted plain setting is cleared', async () => {
-    const w = worker()
-    const token = await owner()
-    await put(w, token, GOOD)
-    const res = await put(w, token, { settings: { region: 'us' } })
-    expect(res.status, res.text).toBe(200)
-    const rows = await stored()
-    expect(rows.map((r: any) => r.name)).toEqual(['api_key', 'region', 'signing_secret'])
-    expect(rows.find((r: any) => r.name === 'region').value).toBe('us')
-  })
-})
-
-describe('group 2: the index', () => {
-  it('lists exactly the installed kit providers that declare settings, with their connectors, definitions and set state', async () => {
-    const w = worker()
-    const token = await owner()
-    await put(w, token, { settings: { region: 'eu' }, secrets: KEY })
-    const res = await request(w, 'GET', '/connector-settings', { token })
+    await patch(w, token, { settings: { region: 'eu' }, secrets: KEY })
+    const res = await request(w, 'GET', BASE, { token })
     expect(res.status).toBe(200)
-    expect(res.body.providers.map((p: any) => p.provider)).toEqual(['acme'])
-    const [p] = res.body.providers
+    expect(Object.keys(res.body)).toEqual(['data'])
+    expect(res.body.data.map((p: any) => p.provider)).toEqual(['acme', 'zed'])
+    const [p, z] = res.body.data
     expect(p.connectors).toEqual(['acme-dms', 'acme-mail'])
+    expect(p.source).toBe('database')
     expect(p.settings).toEqual([
       { name: 'api_key', secret: true, required: true, set: true, value: null },
       { name: 'region', secret: false, required: true, set: true, value: 'eu' },
       { name: 'label', secret: false, required: false, set: false, value: null },
       { name: 'signing_secret', secret: true, required: false, set: false, value: null },
     ])
+    expect(p.configured).toBe(true)
+    expect(z.configured).toBe(false)
+    expect([z.updated_at, z.updated_by]).toEqual([null, null])
     expect(res.text).not.toContain(KEY.api_key)
   })
 
-  it('a provider with no settings and Gmail are absent; nothing installed with settings is an empty list', async () => {
+  it('a provider with no settings is absent; nothing installed with settings is an empty list', async () => {
     const token = await owner()
-    const none = await request(worker([quietMail]), 'GET', '/connector-settings', { token })
-    expect([none.status, none.body]).toEqual([200, { providers: [] }])
-    const bare = await request(worker([]), 'GET', '/connector-settings', { token })
-    expect([bare.status, bare.body]).toEqual([200, { providers: [] }])
-  })
-})
-
-describe('group 3: access', () => {
-  const PATHS = ['/connector-settings', '/connector-settings/acme'] as const
-  const METHODS = ['GET', 'PUT', 'DELETE'] as const
-  const callers: Record<string, () => Promise<{ token?: string; headers?: Record<string, string> }>> = {
-    'no bearer': async () => ({}),
-    'an invalid bearer': async () => ({ token: 'aaaa.bbbb.cccc' }),
-    'an API key': async () => ({ token: k.apiKey }),
-    'an agent account’s session': async () => ({ token: await (await k.agentAccount(['contacts:read'])).session() }),
-    'a member’s session': async () => ({ token: await (await k.person('member')).session() }),
-    'the owner, naming another organisation': async () => ({
-      token: await owner(),
-      headers: { 'x-organization-id': uuidv7() },
-    }),
-    'the owner’s session': async () => ({ token: await owner() }),
-  }
-  const EXPECTED: Record<string, [number, string | undefined]> = {
-    'no bearer': [401, 'unauthenticated'],
-    'an invalid bearer': [401, 'unauthenticated'],
-    'an API key': [403, 'user_required'],
-    'an agent account’s session': [403, 'user_required'],
-    'a member’s session': [403, 'owner_required'],
-    'the owner, naming another organisation': [403, 'organization_forbidden'],
-    'the owner’s session': [200, undefined],
-  }
-  describe.each(Object.keys(EXPECTED))('%s', (name) => {
-    it.each(
-      PATHS.flatMap((p) =>
-        METHODS.filter((m) => p !== '/connector-settings' || m === 'GET').map((m) => [m, p] as const),
-      ),
-    )('%s %s answers the Gmail route’s status and code; a refusal reads and writes nothing', async (method, path) => {
-      const who = await callers[name]!()
-      const w = worker()
-      k.settingsStatements.length = 0
-      const res = await request(w, method, path, {
-        ...who,
-        ...(method === 'PUT' ? { body: GOOD } : {}),
-      })
-      const [status, code] = EXPECTED[name]!
-      expect([res.status, res.body?.error?.code], res.text).toEqual([status, code])
-      if (status !== 200) {
-        expect(k.settingsStatements).toEqual([])
-        expect([await stored(), await audits()]).toEqual([[], []])
-      }
-    })
-  })
-  it('the index answers 404 to a method it has not (no PUT or DELETE on /connector-settings)', async () => {
-    const token = await owner()
-    for (const method of ['PUT', 'DELETE', 'POST'] as const) {
-      const res = await request(worker(), method, '/connector-settings', { token })
-      expect([res.status, res.body?.error?.code], method).toEqual([404, 'not_found'])
+    for (const connectors of [[quietMail], []] as const) {
+      const res = await request(worker([...connectors]), 'GET', BASE, { token })
+      expect([res.status, res.body]).toEqual([200, { data: [] }])
     }
   })
+
+  it.each([
+    ['GET', 'gmail (until API1147)', 'gmail'],
+    ['PATCH', 'gmail (until API1147)', 'gmail'],
+    ['DELETE', 'gmail (until API1147)', 'gmail'],
+    ['GET', 'not installed', 'nope'],
+    ['PATCH', 'not installed', 'nope'],
+    ['DELETE', 'not installed', 'nope'],
+    ['GET', 'installed with no settings', 'quiet'],
+    ['PATCH', 'installed with no settings', 'quiet'],
+    ['DELETE', 'installed with no settings', 'quiet'],
+  ])('%s of %s is 404 not_found and writes nothing', async (method, _why, provider) => {
+    const token = await owner()
+    const res = await request(worker(), method, `${BASE}/${provider}`, {
+      token,
+      ...(method === 'PATCH' ? { body: GOOD } : {}),
+    })
+    expect([res.status, res.body.error.code]).toEqual([404, 'not_found'])
+    expect([await stored(), await audits()]).toEqual([[], []])
+  })
 })
 
-describe('group 4: refusals', () => {
+describe('group 5: update is a patch (D6)', () => {
+  it('omitted settings are unchanged: a plain value and a secret both survive a body that names neither', async () => {
+    const w = worker()
+    const token = await owner()
+    await patch(w, token, GOOD)
+    const res = await patch(w, token, { settings: { region: 'us' } })
+    expect(res.status, res.text).toBe(200)
+    const rows = await stored()
+    expect(rows.map((r: any) => r.name)).toEqual(['api_key', 'label', 'region', 'signing_secret'])
+    expect(rows.find((r: any) => r.name === 'region').value).toBe('us')
+    expect(rows.find((r: any) => r.name === 'label').value).toBe('main')
+    const audited = (await audits()).length
+    const bare = await patch(w, token, {})
+    expect(bare.status, bare.text).toBe(200)
+    expect((await stored()).length).toBe(4)
+    // A patch that changes nothing writes nothing: no batch, no audit row.
+    expect((await audits()).length).toBe(audited)
+    expect((await patch(w, token, { settings: { label: null } })).status).toBe(200)
+    const cleared = (await audits()).length
+    expect((await patch(w, token, { settings: { label: null } })).status).toBe(200)
+    expect((await audits()).length).toBe(cleared)
+  })
+
+  it('a plain setting sent null or blank is cleared; a blank secret is unchanged; values are stored trimmed', async () => {
+    const w = worker()
+    const token = await owner()
+    await patch(w, token, GOOD)
+    const before = (await stored()).find((r: any) => r.name === 'api_key').value
+    expect((await patch(w, token, { settings: { label: null } })).status).toBe(200)
+    expect((await stored()).map((r: any) => r.name)).toEqual(['api_key', 'region', 'signing_secret'])
+    await patch(w, token, { settings: { label: 'x' } })
+    expect((await patch(w, token, { settings: { label: '   ' }, secrets: { api_key: '  ' } })).status).toBe(200)
+    const rows = await stored()
+    expect(rows.map((r: any) => r.name)).toEqual(['api_key', 'region', 'signing_secret'])
+    expect(rows.find((r: any) => r.name === 'api_key').value).toBe(before)
+    await patch(w, token, { settings: { region: '  eu-2  ' } })
+    expect((await stored()).find((r: any) => r.name === 'region').value).toBe('eu-2')
+  })
+
+  it('a required setting that is cleared, or neither sent nor stored, is 400 naming it', async () => {
+    const w = worker()
+    const token = await owner()
+    await patch(w, token, GOOD)
+    const cleared = await patch(w, token, { settings: { region: null } })
+    expect([cleared.status, cleared.body.error.code]).toEqual([400, 'validation_error'])
+    expect(cleared.body.error.details.map((d: any) => d.setting)).toEqual(['region'])
+    expect((await stored()).find((r: any) => r.name === 'region').value).toBe('eu')
+  })
+
   const refused = async (body: unknown, status: number, code: string, raw?: string, contentType?: string) => {
     const w = worker()
     const token = await owner()
-    const res = await request(w, 'PUT', '/connector-settings/acme', {
+    const res = await request(w, 'PATCH', `${BASE}/acme`, {
       token,
       ...(raw === undefined ? { body } : { raw }),
       ...(contentType ? { headers: { 'content-type': contentType } } : {}),
@@ -251,24 +233,6 @@ describe('group 4: refusals', () => {
     expect([await stored(), await audits()]).toEqual([[], []])
     return res
   }
-
-  it.each([
-    ['GET', 'not installed', 'nope'],
-    ['PUT', 'not installed', 'nope'],
-    ['DELETE', 'not installed', 'nope'],
-    ['GET', 'installed with no settings', 'quiet'],
-    ['PUT', 'installed with no settings', 'quiet'],
-    ['DELETE', 'installed with no settings', 'quiet'],
-  ])('%s of a provider %s is 404 not_found and writes nothing', async (method, _why, provider) => {
-    const token = await owner()
-    const res = await request(worker(), method, `/connector-settings/${provider}`, {
-      token,
-      ...(method === 'PUT' ? { body: GOOD } : {}),
-    })
-    expect([res.status, res.body.error.code]).toEqual([404, 'not_found'])
-    expect([await stored(), await audits()]).toEqual([[], []])
-  })
-
   it('an unknown setting name is 400 validation_error', async () => {
     await refused({ settings: { ...GOOD.settings, bogus: 'x' }, secrets: KEY }, 400, 'validation_error')
   })
@@ -294,22 +258,84 @@ describe('group 4: refusals', () => {
     ['an array', undefined, '[1]'],
     ['a number for a setting', { settings: { region: 5 } }, undefined],
     ['a string for a secret group', { settings: { region: 'eu' }, secrets: 'x' }, undefined],
-    ['an extra top-level key', { settings: { region: 'eu' }, secrets: KEY, confirm_reconnect: true }, undefined],
+    [
+      'an extra top-level key (confirm_reconnect is Gmail’s)',
+      { settings: { region: 'eu' }, secrets: KEY, confirm_reconnect: true },
+      undefined,
+    ],
   ])('a body that is %s is 400 validation_error', async (_n, body, raw) => {
     await refused(body, 400, 'validation_error', raw)
   })
-  it('a body that is not JSON by media type is 415', async () => {
-    await refused(undefined, 415, 'unsupported_media_type', '{}', 'text/plain')
-  })
-  it('writing a secret with no CREDENTIALS_KEY is 409 instance_keys_missing and writes nothing', async () => {
+  it('writing a secret with no CREDENTIALS_KEY is 409 instance_keys_missing with the missing names, and writes nothing', async () => {
     const w = k.compose({ CREDENTIALS_KEY: undefined }, { connectors: [acmeMail] } as never)
-    const res = await request(w, 'PUT', '/connector-settings/acme', { token: await owner(), body: GOOD })
+    const res = await request(w, 'PATCH', `${BASE}/acme`, { token: await owner(), body: GOOD })
     expect([res.status, res.body.error.code]).toEqual([409, 'instance_keys_missing'])
+    expect(res.body.error.missing).toEqual(expect.arrayContaining(['CREDENTIALS_KEY']))
     expect([await stored(), await audits()]).toEqual([[], []])
   })
 })
 
-describe('group 5: no secret leaves the store', () => {
+describe('group 6: delete, audit and invariant 5 (D7, D8)', () => {
+  it('delete removes every stored setting and answers the entry unset', async () => {
+    const w = worker()
+    const token = await owner()
+    await patch(w, token, GOOD)
+    const del = await request(w, 'DELETE', `${BASE}/acme`, { token })
+    expect(del.status).toBe(200)
+    expect(await stored()).toEqual([])
+    const ports = connectorHostPortsFor({ CONTROL_DB: k.w.control, CREDENTIALS_KEY: INSTANCE.CREDENTIALS_KEY } as never)
+    expect(await ports.settings('acme')).toEqual({})
+    expect(entry(del.body, 'api_key').set).toBe(false)
+    expect(del.body.configured).toBe(false)
+    expect(del.body.source).toBe('database')
+  })
+
+  it('a delete with nothing stored writes no audit row and answers the same entry', async () => {
+    const w = worker()
+    const del = await request(w, 'DELETE', `${BASE}/acme`, { token: await owner() })
+    expect(del.status).toBe(200)
+    expect(del.body.configured).toBe(false)
+    expect(await audits()).toEqual([])
+  })
+
+  it('each write is one control batch with its audit row naming setting names and never a value; no CRM event; a read writes nothing', async () => {
+    const w = worker()
+    const token = await owner()
+    const events = await crmEvents()
+    const batches: number[] = []
+    const control = k.w.control
+    const realBatch = control.batch.bind(control)
+    control.batch = ((b: unknown[]) => (batches.push(b.length), realBatch(b as never))) as never
+    try {
+      await patch(w, token, GOOD)
+      await request(w, 'DELETE', `${BASE}/acme`, { token })
+    } finally {
+      control.batch = realBatch as never
+    }
+    expect(batches.length).toBe(2)
+    const log = await audits()
+    expect(log.map((a: any) => [a.action, a.target_type, a.target_id])).toEqual([
+      ['connector_settings.updated', 'connector', 'acme'],
+      ['connector_settings.deleted', 'connector', 'acme'],
+    ])
+    expect(JSON.parse(log[0].detail)).toEqual({
+      set: ['region', 'label'],
+      cleared: [],
+      secrets_replaced: ['api_key', 'signing_secret'],
+    })
+    expect(await crmEvents()).toBe(events)
+    await patch(w, token, GOOD)
+    const auditsBefore = (await audits()).length
+    const rowsBefore = await stored()
+    k.settingsStatements.length = 0
+    await get(w, token)
+    await request(w, 'GET', BASE, { token })
+    expect([(await audits()).length, await stored()]).toEqual([auditsBefore, rowsBefore])
+    expect(k.settingsStatements.every((q) => /^\s*select/i.test(q))).toBe(true)
+  })
+})
+
+describe('group 4: no secret leaves the store (D5)', () => {
   it('no answer, refusal, log line or audit row holds a secret’s plaintext or its sealed text', async () => {
     const logs: string[] = []
     for (const m of ['log', 'info', 'warn', 'error'] as const)
@@ -317,21 +343,50 @@ describe('group 5: no secret leaves the store', () => {
     const w = worker()
     const token = await owner()
     const answers = [
-      await put(w, token, GOOD),
-      await put(w, token, { settings: { region: 'eu', label: 'forbidden' }, secrets: { api_key: 'sk-REFUSED-999' } }),
-      await put(w, token, { settings: { bogus: 1 }, secrets: { api_key: 'sk-REFUSED-999' } }),
+      await patch(w, token, GOOD),
+      await patch(w, token, { settings: { region: 'eu', label: 'forbidden' }, secrets: { api_key: 'sk-REFUSED-999' } }),
+      await patch(w, token, { settings: { bogus: 1 }, secrets: { api_key: 'sk-REFUSED-999' } }),
+      await patch(w, token, { settings: { bogus: 'x' }, secrets: { api_key: 'sk-REFUSED-999' } }),
       await get(w, token),
-      await request(w, 'GET', '/connector-settings', { token }),
-      await request(w, 'GET', '/connector-settings/nope', { token }),
+      await request(w, 'GET', BASE, { token }),
+      await request(w, 'GET', `${BASE}/nope`, { token }),
+      await request(w, 'DELETE', `${BASE}/acme`, { token }),
     ]
+    await patch(w, token, GOOD)
     const sealed = (await stored()).filter((r: any) => r.secret === 1).map((r: any) => r.value as string)
     expect(sealed.length).toBe(2)
+    answers.push(await get(w, token), await request(w, 'GET', BASE, { token }))
     const everything = JSON.stringify([answers.map((a) => a.text), logs, await audits()])
     for (const s of [...SECRETS, 'sk-REFUSED-999', ...sealed]) expect(everything).not.toContain(s)
   })
+
+  it('a sealed row stored under a plain name is shown as value null', async () => {
+    const w = worker()
+    const token = await owner()
+    await patch(w, token, GOOD)
+    await k.w.control
+      .prepare("update connector_settings set secret = 1, key_version = 1 where connector = 'acme' and name = 'region'")
+      .run()
+    const view = await get(w, token)
+    expect(entry(view.body, 'region')).toMatchObject({ secret: false, set: true, value: null })
+  })
 })
 
-describe('group 6: Gmail unchanged', () => {
+describe('group 7: the root routes are gone, Gmail’s stays', () => {
+  it.each([
+    ['GET', '/connector-settings'],
+    ['GET', '/connector-settings/acme'],
+    ['PUT', '/connector-settings/acme'],
+    ['DELETE', '/connector-settings/acme'],
+  ])('%s %s at the root is no route, for the owner', async (method, path) => {
+    const res = await request(worker(), method, path, {
+      token: await owner(),
+      ...(method === 'PUT' ? { body: GOOD } : {}),
+    })
+    expect([res.status, res.body?.error?.code]).toEqual([404, 'not_found'])
+    expect([await stored(), await audits()]).toEqual([[], []])
+  })
+
   it('with a kit provider installed, /connector-settings/gmail is still Gmail’s route (its view, its refusals)', async () => {
     const w = k.compose({}, { connectors: [acmeMail, connector('gmail-like', gmailLike)] } as never)
     const token = await owner()
@@ -342,39 +397,20 @@ describe('group 6: Gmail unchanged', () => {
     const bad = await request(w, 'PUT', SETTINGS_URL, { token, body: { settings: { k: 'x' } } })
     expect([bad.status, bad.body.error.code]).toEqual([400, 'validation_error'])
   })
-  it('a kit provider declaring the id gmail is not listed in the index and writes nothing under gmail', async () => {
+
+  it('a kit provider declaring the id gmail is not listed and writes nothing under gmail through the operations', async () => {
     const w = k.compose({}, { connectors: [acmeMail, connector('gmail-like', gmailLike)] } as never)
     const token = await owner()
-    const idx = await request(w, 'GET', '/connector-settings', { token })
-    expect(idx.body.providers.map((p: any) => p.provider)).toEqual(['acme'])
-    await request(w, 'PUT', SETTINGS_URL, {
-      token,
-      body: { settings: { client_id: 'x.apps.googleusercontent.com' }, secrets: { client_secret: 'sec' } },
-    })
-    expect((await stored()).every((r: any) => r.connector === 'gmail')).toBe(true)
+    const idx = await request(w, 'GET', BASE, { token })
+    expect(idx.body.data.map((p: any) => p.provider)).toEqual(['acme'])
+    const via = await request(w, 'PATCH', `${BASE}/gmail`, { token, body: { secrets: { k: 'x' } } })
+    expect(via.status).toBe(404)
+    expect(await stored()).toEqual([])
   })
 })
 
-describe('CORS on the kit provider route (decision 1125.19)', () => {
-  const preflight = (wk: ReturnType<typeof worker>, path: string, method: string) =>
-    request(wk, 'OPTIONS', path, {
-      headers: {
-        origin: 'https://app.test',
-        'access-control-request-method': method,
-        'access-control-request-headers': 'authorization,content-type',
-      },
-    })
-  it('PUT is allowed on /connector-settings/acme, and not on the index', async () => {
-    const wk = k.compose({ CORS_ALLOWED_ORIGINS: 'https://app.test' }, { connectors: [acmeMail] } as never)
-    const route = await preflight(wk as never, '/connector-settings/acme', 'PUT')
-    const index = await preflight(wk as never, '/connector-settings', 'PUT')
-    expect(route.headers.get('access-control-allow-methods')?.split(',')).toContain('PUT')
-    expect(index.headers.get('access-control-allow-methods')?.split(',') ?? []).not.toContain('PUT')
-  })
-})
-
-// [[CHN1131]] group 5 ([[CHN211]] D12): the provider settings answer carries the redirect URI to register at the provider, for a provider whose installed connector declares `authorize`.
-describe('CHN1131 group 5: the redirect URI line', () => {
+// [[CHN1131]] group 5 ([[CHN211]] D12), D4: the entry carries the redirect URI to register at the provider for a provider whose installed connector declares `authorize`, and null otherwise.
+describe('the redirect URI (D4)', () => {
   const asked: string[] = []
   const oauthProvider = defineProvider({ id: 'oidc', settings: [{ name: 'client_id', required: true }] })
   const oidcMail = defineConnector({
@@ -390,14 +426,14 @@ describe('CHN1131 group 5: the redirect URI line', () => {
   })
   const w = () => k.compose({}, { connectors: [acmeMail, oidcMail], streams: nodeStreams() } as never)
 
-  it('answers the exact callback URI for the provider with authorize, equal to what authorize is given for the same instance, in the view and in the index', async () => {
+  it('is the exact callback URI for the provider with authorize, equal to what authorize is given, in the entry and in the list', async () => {
     const via = w()
     const token = await owner()
     const view = await get(via, token, 'oidc')
     expect(view.status).toBe(200)
     expect(view.body.redirect_uri).toBe(`${INSTANCE.PUBLIC_BASE_URL}/connectors/oidc/oauth/callback`)
-    const index = await request(via, 'GET', '/connector-settings', { token })
-    expect(index.body.providers.find((p: any) => p.provider === 'oidc').redirect_uri).toBe(view.body.redirect_uri)
+    const index = await request(via, 'GET', BASE, { token })
+    expect(index.body.data.find((p: any) => p.provider === 'oidc').redirect_uri).toBe(view.body.redirect_uri)
     const authorized = await request(via, 'POST', '/meta/v1/connections/authorize', {
       token,
       body: { connector: 'oidc-mail' },
@@ -406,11 +442,13 @@ describe('CHN1131 group 5: the redirect URI line', () => {
     expect(asked).toEqual([view.body.redirect_uri])
   })
 
-  it('a provider whose connectors declare no authorize (acme) has no redirect_uri in its answer or in the index', async () => {
+  it('is null, present, for a provider whose connectors declare no authorize', async () => {
     const via = w()
     const token = await owner()
-    expect('redirect_uri' in (await get(via, token, 'acme')).body).toBe(false)
-    const index = await request(via, 'GET', '/connector-settings', { token })
-    expect(index.body.providers.find((p: any) => p.provider === 'acme')).not.toHaveProperty('redirect_uri')
+    const view = (await get(via, token, 'acme')).body
+    expect(Object.hasOwn(view, 'redirect_uri')).toBe(true)
+    expect(view.redirect_uri).toBeNull()
+    const index = await request(via, 'GET', BASE, { token })
+    expect(index.body.data.find((p: any) => p.provider === 'acme').redirect_uri).toBeNull()
   })
 })

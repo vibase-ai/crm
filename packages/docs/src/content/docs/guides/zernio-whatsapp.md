@@ -34,13 +34,13 @@ The connector needs two secrets, both from Zernio:
 1. **`api_key`**: create an API key in your Zernio workspace. Vibase sends it to Zernio only, as a bearer token.
 2. **`webhook_secret`**: create **one v2 webhook** in Zernio, with `POST /v2/webhooks` or in the dashboard. Its URL is `https://<your instance>/connectors/zernio/webhooks`, and its events are `message.received` and `message.sent`. Zernio answers the webhook's signing secret, which starts with `whsec_`; that is the `webhook_secret`. A v1 webhook will not do: it signs differently.
 
-The instance owner saves both as the settings of the provider `zernio`:
+The instance owner saves both as the settings of the provider `zernio`, from the Connected accounts page or with the CLI, signed in as the owner. Put the body in a file or on stdin (`--data @settings.json`, or `--data @-`), so the keys are not on the command line:
 
 ```bash
-curl -X PUT "$VIBASE_URL/connector-settings/zernio" \
-  -H "Authorization: Bearer $OWNER_TOKEN" -H 'content-type: application/json' \
-  -d '{"settings":{},"secrets":{"api_key":"<your Zernio key>","webhook_secret":"whsec_..."}}'
+vibase connector-settings update zernio --data @settings.json
 ```
+
+where `settings.json` holds `{"secrets":{"api_key":"<your Zernio key>","webhook_secret":"whsec_..."}}`. `vibase connector-settings get zernio` shows whether each is set.
 
 Neither value is ever shown again. A `webhook_secret` that does not start with `whsec_` is refused, naming the setting.
 

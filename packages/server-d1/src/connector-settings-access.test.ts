@@ -123,11 +123,12 @@ describe('the credential and the organisation', () => {
     }
   })
 
-  it('no operation reaches it: no OpenAPI entry on either surface', async () => {
+  it('no operation reaches it yet (API1147): no OpenAPI entry for gmail on either surface, while the kit providers’ operations are on the meta one', async () => {
     for (const surface of ['/api/v1/openapi.json', '/meta/v1/openapi.json']) {
       const res = await request(worker, 'GET', surface)
       expect(res.status).toBe(200)
-      expect(res.text).not.toContain('connector-settings')
+      expect(res.text).not.toContain('connector-settings/gmail')
+      expect(res.text.includes('connector-settings')).toBe(surface.startsWith('/meta'))
     }
   })
 })

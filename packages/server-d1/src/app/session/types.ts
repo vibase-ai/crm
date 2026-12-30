@@ -60,19 +60,20 @@ export interface GmailSettingsView {
   updated_by: string | null
 }
 
-/** [[CHN1125]] D12: one kit provider's settings as `GET /connector-settings` and `/connector-settings/<provider>` answer them. A secret is only `set`; a plain value is shown. */
+/** [[API1146]] D4: one kit provider's entry as `connector_settings.list` and `.get` answer it. A secret is only `set`; a plain value is shown. */
 export interface ProviderSettingsView {
   provider: string
   connectors: string[]
+  source: 'database' | 'deployment'
   settings: { name: string; secret: boolean; required: boolean; set: boolean; value: string | null }[]
   configured: boolean
-  /** [[CHN211]] D12: the redirect URI to register at the provider, present only for a provider whose connector connects through the browser. */
-  redirect_uri?: string
+  /** [[CHN211]] D12: the redirect URI to register at the provider, null for a provider whose connector does not connect through the browser. */
+  redirect_uri: string | null
   updated_at: string | null
   updated_by: string | null
 }
 
-/** [[CHN1125]] D12: the body of `PUT /connector-settings/<provider>`: the plain settings (blank clears) and only the secrets that were typed. */
+/** [[API1146]] D6: the body of `connector_settings.update`: every plain setting the form holds (blank clears) and only the secrets that were typed. */
 export interface ProviderSaveBody {
   settings: Record<string, string | null>
   secrets: Record<string, string>

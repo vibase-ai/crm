@@ -21,11 +21,6 @@ import {
   gmailSettingsHandler,
   type ConnectorSettingsRuntime,
 } from '../connections/settings-endpoint.js'
-import {
-  PROVIDER_SETTINGS_INDEX_PATH,
-  PROVIDER_SETTINGS_PATH,
-  providerSettingsHandlers,
-} from '../connections/provider-settings-endpoint.js'
 import { createGoogleKeyCache, type GoogleKeyCache } from '../connections/google-keys.js'
 import { CLERK_WEBHOOK_PATH, clerkWebhookHandler } from '../directory/webhook.js'
 import { CALLBACK_PATH } from '../connections/operations.js'
@@ -143,7 +138,7 @@ export interface AppOptions {
   connectorOAuth?: ConnectorOAuthAppOptions
   /** [[CORE762]] P1: the credential store of the registry's `connections.delete`, with or without a Gmail surface. Absent or null: no control store, and the delete leaves credentials alone. Ignored when `registry` is given. */
   credentials?: CredentialStore | null
-  /** [[CHN737]] D7: the owner's connector settings endpoint, mounted only when the composition hands this (D1). Absent or null: no such route. */
+  /** [[CHN737]] D7, [[API1146]] D9: the connector settings runtime. Gmail's root route is mounted only when the composition hands this (D1; absent or null: no such route), and the registry this app builds hands it to `connector_settings.*` (absent or null: they answer `501 provider_not_configured`). Ignored by the registry when `registry` is given. */
   connectorSettings?: ConnectorSettingsRuntime | null
   /**
    * [[AGT8]] D13, D49: the execution rail of this app. `transports` are the ones the runner resolves by name; the kick after an authorisation starts the runner
@@ -431,6 +426,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
       ...(options.oauthClients ? { oauthClients: options.oauthClients } : {}),
       ...(options.members ? { members: options.members } : {}),
       ...(options.audit ? { audit: options.audit } : {}),
+      ...(options.connectorSettings ? { connectorSettings: options.connectorSettings } : {}),
       ...(options.apiKeys?.store ? { apiKeys: options.apiKeys.store } : {}),
       ...(options.webhooks ? { webhooks: options.webhooks.runtime } : {}),
       connections: {
@@ -479,7 +475,7 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
           'POST',
           'PATCH',
           'DELETE',
-          ...(options.connectorSettings && c.req.path.startsWith(`${PROVIDER_SETTINGS_INDEX_PATH}/`) ? ['PUT'] : []),
+          ...(options.connectorSettings && c.req.path === GMAIL_SETTINGS_PATH ? ['PUT'] : []),
         ],
         allowHeaders: ['Authorization', 'X-Organization-Id', 'Content-Type', 'MCP-Protocol-Version'],
         exposeHeaders: ['WWW-Authenticate'],
@@ -560,19 +556,6 @@ export function createApp(options: AppOptions): OpenAPIHono<AppEnv> {
         randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
       }),
     )
-
-  // [[CHN1125]] D12: the same for an installed kit provider's settings, after Gmail's route so `/connector-settings/gmail` stays Gmail's. The index lists them; a provider that is not installed or has no settings is no route.
-  if (options.connectorSettings) {
-    const providerSettings = providerSettingsHandlers({
-      runtime: options.connectorSettings,
-      installed: options.connectors ?? [],
-      clock: options.clock ?? (() => new Date()),
-      newId: options.newId ?? (() => uuidv7(options.clock?.() ?? new Date())),
-      randomBytes: options.randomBytes ?? ((n) => crypto.getRandomValues(new Uint8Array(n))),
-    })
-    app.get(PROVIDER_SETTINGS_INDEX_PATH, auth, providerSettings.index)
-    app.on(['GET', 'PUT', 'DELETE'], PROVIDER_SETTINGS_PATH, auth, providerSettings.one)
-  }
 
   // [[API106]] D1, D12: root machinery, not an operation. GET and DELETE answer 405 without a credential (there is no stream or session).
   app.post(

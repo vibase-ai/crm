@@ -18,7 +18,8 @@ import type {
 
 /** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
 export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
-export const APP_PROVIDER_SETTINGS_PATH = '/connector-settings'
+/** [[API1146]] D11: the kit providers' settings are the `connector_settings.*` operations on the meta surface, called with the session token like every other operation. */
+export const APP_PROVIDER_SETTINGS_PATH = '/meta/v1/connector-settings'
 
 export interface ApiResult<T> {
   status: number
@@ -80,8 +81,8 @@ export interface Api {
   gmailSettings(): Promise<ApiResult<GmailSettingsView>>
   saveGmailSettings(body: GmailSaveBody): Promise<ApiResult<GmailSettingsView>>
   removeGmailSettings(confirmReconnect: boolean): Promise<ApiResult<GmailSettingsView>>
-  /** [[CHN1125]] D12: the owner's index of the kit providers that declare settings, and the three calls on one of them (the write answers the new view). */
-  providerSettings(): Promise<ApiResult<{ providers: ProviderSettingsView[] }>>
+  /** [[API1146]] D11: `connector_settings.list` (the entries of the kit providers that declare settings), and `.update` (PATCH) and `.delete` on one of them; a write answers the new entry. */
+  providerSettings(): Promise<ApiResult<ProviderSettingsView[]>>
   saveProviderSettings(provider: string, body: ProviderSaveBody): Promise<ApiResult<ProviderSettingsView>>
   removeProviderSettings(provider: string): Promise<ApiResult<ProviderSettingsView>>
   /** [[CORE880]] (880.2): the live email identity holding exactly this address (the server normalises it). Never `identities.resolve`, which creates. */
@@ -257,9 +258,12 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       const r = await call<{ data: ErasureRecord[] }>('GET', '/meta/v1/erasures?sort=created_at&order=desc&limit=50')
       return { ...r, body: r.body ? r.body.data : null }
     },
-    providerSettings: () => call<{ providers: ProviderSettingsView[] }>('GET', APP_PROVIDER_SETTINGS_PATH),
+    async providerSettings() {
+      const r = await call<{ data: ProviderSettingsView[] }>('GET', APP_PROVIDER_SETTINGS_PATH)
+      return { ...r, body: r.body ? r.body.data : null }
+    },
     saveProviderSettings: (provider, body) =>
-      call<ProviderSettingsView>('PUT', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`, body),
+      call<ProviderSettingsView>('PATCH', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`, body),
     removeProviderSettings: (provider) =>
       call<ProviderSettingsView>('DELETE', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`),
     gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),

@@ -2244,6 +2244,62 @@ export const builtInOperations: OperationTable<BuiltInOperations> = {
     "proposable": false,
     "filters": {}
   },
+  'connector_settings.delete': {
+    "namespace": "connectorSettings",
+    "method": "delete",
+    "http": "DELETE",
+    "path": "/meta/v1/connector-settings/{provider}",
+    "fields": {
+      "provider": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'connector_settings.get': {
+    "namespace": "connectorSettings",
+    "method": "get",
+    "http": "GET",
+    "path": "/meta/v1/connector-settings/{provider}",
+    "fields": {
+      "provider": "path"
+    },
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'connector_settings.list': {
+    "namespace": "connectorSettings",
+    "method": "list",
+    "http": "GET",
+    "path": "/meta/v1/connector-settings",
+    "fields": {},
+    "body": false,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
+  'connector_settings.update': {
+    "namespace": "connectorSettings",
+    "method": "update",
+    "http": "PATCH",
+    "path": "/meta/v1/connector-settings/{provider}",
+    "fields": {
+      "provider": "path",
+      "settings": "body",
+      "secrets": "body"
+    },
+    "body": true,
+    "output": "json",
+    "paginated": false,
+    "proposable": false,
+    "filters": {}
+  },
   'contacts.aggregate': {
     "namespace": "contacts",
     "method": "aggregate",

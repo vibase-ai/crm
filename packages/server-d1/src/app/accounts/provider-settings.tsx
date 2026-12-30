@@ -1,5 +1,5 @@
 // [[CHN1125]] ([[CHN213]] D12): the owner's settings form for each installed kit provider that declares settings (Zernio's API key and webhook secret, for one), on the Connected accounts page.
-// The index is `GET /connector-settings`; a secret is write-only here (shown as set or not set, never filled) and the form sends only the secrets that were typed. Every string from the server is rendered as text.
+// The list is `connector_settings.list` (`GET /meta/v1/connector-settings`); a secret is write-only here (shown as set or not set, never filled) and the form sends only the secrets that were typed. Every string from the server is rendered as text.
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, CommandBlock, ConfirmDialog, Field, SettingsSection } from '@vibase/ui/components'
 import type { Api } from '../session/api.js'
@@ -23,11 +23,7 @@ export function ProviderSettings({ api }: { api: ProviderSettingsApi }) {
       try {
         const r = await api.providerSettings()
         if (!current) return
-        setLoad(
-          r.status === 200 && Array.isArray(r.body?.providers)
-            ? { kind: 'ready', providers: r.body.providers }
-            : { kind: 'error' },
-        )
+        setLoad(r.status === 200 && Array.isArray(r.body) ? { kind: 'ready', providers: r.body } : { kind: 'error' })
       } catch {
         if (current) setLoad({ kind: 'error' })
       }

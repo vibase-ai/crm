@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
-// [[CHN1125]] group 7 ([[CHN213]] D12): the owner's form per kit provider with settings, on the accounts page, over a fake Api. A secret is write-only; Save sends what was typed; Remove sends DELETE.
+// [[CHN1125]] group 7 ([[CHN213]] D12), [[API1146]] D11: the list is the operation's entries, `redirect_uri` null when there is none. The owner's form per kit provider with settings, on the accounts page, over a fake Api. A secret is write-only; Save sends what was typed; Remove sends DELETE.
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
@@ -19,6 +19,8 @@ const ok = <T,>(body: T): Res<T> => ({ status: 200, body })
 const view = (over: { api_key?: boolean; region?: string | null } = {}) => ({
   provider: 'acme',
   connectors: ['acme-dms'],
+  source: 'database',
+  redirect_uri: null,
   configured: Boolean(over.api_key),
   updated_at: null,
   updated_by: null,
@@ -42,7 +44,7 @@ const GMAIL_VIEW = {
 }
 const fakeApi = (
   over: {
-    index?: () => Promise<Res<{ providers: unknown[] }>>
+    index?: () => Promise<Res<unknown[]>>
     save?: (provider: string, body: unknown) => Promise<Res<unknown>>
     remove?: (provider: string) => Promise<Res<unknown>>
   } = {},
@@ -58,7 +60,7 @@ const fakeApi = (
   gmailSettings: vi.fn(async () => ok(GMAIL_VIEW)),
   saveGmailSettings: vi.fn(),
   removeGmailSettings: vi.fn(),
-  providerSettings: vi.fn(over.index ?? (async () => ok({ providers: [view({ region: 'eu' })] }))),
+  providerSettings: vi.fn(over.index ?? (async () => ok([view({ region: 'eu' })]))),
   saveProviderSettings: vi.fn(over.save ?? (async () => ok(view({ api_key: true, region: 'us' })))),
   removeProviderSettings: vi.fn(over.remove ?? (async () => ok(view()))),
 })
@@ -78,7 +80,7 @@ describe('the provider settings form (D12)', () => {
   })
 
   it('a secret that is set says so, with its field still empty', async () => {
-    show(fakeApi({ index: async () => ok({ providers: [view({ api_key: true, region: 'eu' })] }) }))
+    show(fakeApi({ index: async () => ok([view({ api_key: true, region: 'eu' })]) }))
     const form = await screen.findByRole('group', { name: 'acme settings' })
     expect(within(form).getByText('Set')).not.toBeNull()
     expect((within(form).getByLabelText('api_key') as HTMLInputElement).value).toBe('')
@@ -107,7 +109,7 @@ describe('the provider settings form (D12)', () => {
   })
 
   it('Remove asks first, naming the provider; cancel sends nothing, confirm sends DELETE and shows the cleared state', async () => {
-    const api = fakeApi({ index: async () => ok({ providers: [view({ api_key: true, region: 'eu' })] }) })
+    const api = fakeApi({ index: async () => ok([view({ api_key: true, region: 'eu' })]) })
     show(api)
     const user = userEvent.setup()
     const form = await screen.findByRole('group', { name: 'acme settings' })
@@ -125,7 +127,7 @@ describe('the provider settings form (D12)', () => {
   })
 
   it('no Remove is offered when nothing is set', async () => {
-    show(fakeApi({ index: async () => ok({ providers: [view()] }) }))
+    show(fakeApi({ index: async () => ok([view()]) }))
     const form = await screen.findByRole('group', { name: 'acme settings' })
     expect(within(form).queryByRole('button', { name: 'Remove acme' })).toBeNull()
   })
@@ -155,7 +157,7 @@ describe('the provider settings form (D12)', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry provider settings' }))
     expect(api.providerSettings).toHaveBeenCalledTimes(2)
     cleanup()
-    show(fakeApi({ index: async () => ok({ providers: [] }) }))
+    show(fakeApi({ index: async () => ok([]) }))
     await waitFor(() => expect(screen.getByText('Connected accounts')).not.toBeNull())
     expect(screen.queryByRole('group', { name: /settings$/ })).toBeNull()
   })
@@ -192,13 +194,13 @@ describe('the redirect URI line (CHN211 D12)', () => {
     ],
   })
   it('shows the URI and a copy button for a provider that carries one', async () => {
-    show(fakeApi({ index: async () => ok({ providers: [oauthView()] }) }))
+    show(fakeApi({ index: async () => ok([oauthView()]) }))
     const form = await screen.findByRole('group', { name: 'microsoft settings' })
     expect(within(form).getByText(URI)).not.toBeNull()
     expect(within(form).getByRole('button', { name: 'Copy redirect URI' })).not.toBeNull()
   })
   it('shows neither for a provider with no redirect_uri, even beside one that has it', async () => {
-    show(fakeApi({ index: async () => ok({ providers: [view({ region: 'eu' }), oauthView()] }) }))
+    show(fakeApi({ index: async () => ok([view({ region: 'eu' }), oauthView()]) }))
     const acme = await screen.findByRole('group', { name: 'acme settings' })
     expect(within(acme).queryByRole('button', { name: 'Copy redirect URI' })).toBeNull()
     expect(within(acme).queryByText(/connectors\/.*oauth\/callback/)).toBeNull()

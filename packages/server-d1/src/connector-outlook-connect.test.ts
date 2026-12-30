@@ -45,8 +45,8 @@ const worker = () =>
 const bearer = async () => ({ authorization: `Bearer ${await owner.token()}`, 'content-type': 'application/json' })
 const setSettings = async (via: ReturnType<typeof worker>) => {
   const res = await via.fetch(
-    new Request(`${AUTH_BASE}/connector-settings/microsoft`, {
-      method: 'PUT',
+    new Request(`${AUTH_BASE}/meta/v1/connector-settings/microsoft`, {
+      method: 'PATCH',
       headers: await bearer(),
       body: JSON.stringify({ settings: { client_id: FAKE_CLIENT_ID }, secrets: { client_secret: FAKE_CLIENT_SECRET } }),
     }),
