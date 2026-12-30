@@ -10,6 +10,7 @@ import type {
   FormRecord,
   GmailSaveBody,
   ProviderSaveBody,
+  ConnectorSettingsEntry,
   ProviderSettingsView,
   GmailSettingsView,
   IdentityMatch,
@@ -84,7 +85,9 @@ export interface Api {
   saveGmailSettings(body: GmailSaveBody): Promise<ApiResult<GmailSettingsView>>
   removeGmailSettings(confirmReconnect: boolean): Promise<ApiResult<GmailSettingsView>>
   /** [[API1146]] D11: `connector_settings.list` (the entries of the kit providers that declare settings), and `.update` (PATCH) and `.delete` on one of them; a write answers the new entry. */
-  providerSettings(): Promise<ApiResult<ProviderSettingsView[]>>
+  providerSettings(): Promise<ApiResult<ConnectorSettingsEntry[]>>
+  /** [[UI1145]] D6: `connector_settings.get` of one kit provider; `404 not_found` for an id nothing installed declares. */
+  providerSetting(provider: string): Promise<ApiResult<ProviderSettingsView>>
   saveProviderSettings(provider: string, body: ProviderSaveBody): Promise<ApiResult<ProviderSettingsView>>
   removeProviderSettings(provider: string): Promise<ApiResult<ProviderSettingsView>>
   /** [[CORE880]] (880.2): the live email identity holding exactly this address (the server normalises it). Never `identities.resolve`, which creates. */
@@ -261,10 +264,12 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
       return { ...r, body: r.body ? r.body.data : null }
     },
     async providerSettings() {
-      const r = await call<{ data: ProviderSettingsView[] }>('GET', APP_PROVIDER_SETTINGS_PATH)
-      // The list leads with Gmail's entry; the Connector settings card is the kit providers' ([[UI1145]] puts both on one card).
-      return { ...r, body: r.body ? r.body.data.filter((e) => e.provider !== GMAIL_PROVIDER) : null }
+      const r = await call<{ data: ConnectorSettingsEntry[] }>('GET', APP_PROVIDER_SETTINGS_PATH)
+      // [[UI1145]] D2: the whole list, Gmail's entry first; the Channels card is drawn from it.
+      return { ...r, body: r.body ? r.body.data : null }
     },
+    providerSetting: (provider) =>
+      call<ProviderSettingsView>('GET', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`),
     saveProviderSettings: (provider, body) =>
       call<ProviderSettingsView>('PATCH', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`, body),
     removeProviderSettings: (provider) =>

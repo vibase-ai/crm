@@ -174,7 +174,9 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     )
     show(r)
     const region = await card()
-    expect((await within(region).findByRole('alert')).textContent).toContain('The Gmail settings could not be read.')
+    expect((await within(region).findByRole('alert')).textContent).toContain(
+      'The connector settings could not be read.',
+    )
     expect(region.textContent).not.toContain(NONE_YET)
     expect(await addButton()).toBeNull()
     await screen.findByRole('region', { name: 'Your accounts' })

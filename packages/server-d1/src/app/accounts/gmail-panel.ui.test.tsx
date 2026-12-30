@@ -543,7 +543,7 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
   })
 
   it.each(['<b>x</b>', 'outlook', 'Gmail', '__proto__', ''])(
-    'an id outside the catalogue (%s): the literal id as text, the back link, zero requests',
+    'an id nothing installed declares (%s): the literal id as text, the back link, one read answered 404 (none for an empty id)',
     async (id) => {
       history.replaceState(null, '', `/app/accounts?channel=${encodeURIComponent(id)}`)
       const r = rig()
@@ -553,7 +553,10 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
       expect(text.querySelector('*')).toBeNull()
       expect(backLink().getAttribute('href')).toBe('/app/accounts')
       await settle()
-      expect(r.calls).toEqual([])
+      // [[UI1145]] D6: the operation says no (`404 not_found`); an empty id is no channel without asking.
+      expect(r.calls.map((c) => c.url)).toEqual(
+        id === '' ? [] : [`/meta/v1/connector-settings/${encodeURIComponent(id)}`],
+      )
       await noViolations()
     },
   )

@@ -16,11 +16,13 @@ import {
 import type { Api } from '../session/api.js'
 import type { ConnectionPurgeRecord, ConnectionRecord } from '../session/types.js'
 import { ChannelsCard } from './channels-card.js'
-import { ProviderSettings, type ProviderSettingsApi } from './provider-settings.js'
 import { ChannelView } from './channel-view.js'
 import { describeReturn, takeConnectReturn } from './connect-return.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
-import { type GmailApi, useGmailSettings } from './gmail-panel.js'
+import type { ChannelFormApi } from './channel-form.js'
+import type { ChannelsCardApi } from './channels-card.js'
+import type { GmailApi } from './gmail-panel.js'
+import { type ChannelsApi, useChannels } from './use-channels.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { PurgeDialog } from './purge-dialog.js'
 import { useConnectGmail } from './use-connect-gmail.js'
@@ -52,7 +54,9 @@ export type AccountsApi = Pick<
 > &
   SettingsApi &
   GmailApi &
-  ProviderSettingsApi
+  ChannelFormApi &
+  ChannelsApi &
+  ChannelsCardApi
 
 export interface AccountsPageProps {
   api: AccountsApi
@@ -131,7 +135,8 @@ function AccountsList({
   const access = scopes.includes('connections:read')
   // [[CHN749]] P1: the Gmail settings are the owner's; nobody else's page asks for them.
   const owner = workspaceRole === 'owner'
-  const gmail = useGmailSettings(api, owner && access)
+  const channels = useChannels(api, owner && access)
+  const { gmail } = channels
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is Retry's trigger: bumping it re-runs the read
@@ -325,8 +330,7 @@ function AccountsList({
           {outcome ? <Alert variant={outcome.variant}>{outcome.text}</Alert> : null}
           {notice ? <Alert variant="error">{notice}</Alert> : null}
           {gone ? <Alert variant="success">{gone}</Alert> : null}
-          {owner ? <ChannelsCard api={api} gmail={gmail} /> : null}
-          {owner ? <ProviderSettings api={api} /> : null}
+          {owner ? <ChannelsCard api={api} channels={channels} /> : null}
           {load.kind === 'error' ? (
             <div>
               <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>

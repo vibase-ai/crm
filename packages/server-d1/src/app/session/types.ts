@@ -70,6 +70,12 @@ export interface GmailSettingsView extends Omit<ProviderSettingsView, 'redirect_
   }
 }
 
+/** One entry of `connector_settings.list`: Gmail's carries the `gmail` object ([[API1147]] D10), a kit provider's does not. */
+export type ConnectorSettingsEntry = ProviderSettingsView | GmailSettingsView
+
+export const isGmailEntry = (e: ConnectorSettingsEntry): e is GmailSettingsView =>
+  e.provider === 'gmail' && 'gmail' in e
+
 /** [[API1146]] D6: the body of `connector_settings.update`: every plain setting the form holds (blank clears) and only the secrets that were typed. */
 export interface ProviderSaveBody {
   settings: Record<string, string | null>

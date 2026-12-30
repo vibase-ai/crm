@@ -63,6 +63,7 @@ const api = (...answers: (ApiResult<Me> | Error)[]) => {
     saveGmailSettings: vi.fn(),
     removeGmailSettings: vi.fn(),
     providerSettings: vi.fn(),
+    providerSetting: vi.fn(),
     saveProviderSettings: vi.fn(),
     removeProviderSettings: vi.fn(),
     forms: vi.fn(),

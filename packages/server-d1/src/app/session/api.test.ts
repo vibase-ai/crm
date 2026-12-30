@@ -327,6 +327,18 @@ describe('createApi: the kit provider settings calls (connector_settings.*)', ()
       [1, 2, 3].map((n) => `Bearer token-${n}`),
     )
   })
+  // [[UI1145]] D2, D6: the list is whole (Gmail's entry included), and one provider is read by `connector_settings.get`.
+  it('list answers every entry, Gmail’s first; get is GET /meta/v1/connector-settings/<provider>', async () => {
+    const gmail = { provider: 'gmail', connectors: ['gmail'], source: 'database', gmail: { connections: 0 } }
+    let i = 0
+    const { api, calls } = rig(() => json(i++ === 0 ? { data: [gmail, entry] } : entry))
+    expect((await api.providerSettings()).body).toEqual([gmail, entry])
+    expect((await api.providerSetting('ac/me')).body).toEqual(entry)
+    expect(calls.map((c) => `${c.init.method} ${c.url.slice(ORIGIN.length)}`)).toEqual([
+      'GET /meta/v1/connector-settings',
+      'GET /meta/v1/connector-settings/ac%2Fme',
+    ])
+  })
   it('a refusal carries error.details', async () => {
     const details = [{ setting: 'region', message: 'region: is required' }]
     const { api } = rig(() => json({ error: { code: 'validation_error', message: 'm', details } }, 400))

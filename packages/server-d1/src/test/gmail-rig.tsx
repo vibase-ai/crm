@@ -5,11 +5,13 @@ import { expect } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createApi } from '../app/session/api.js'
-import type { GmailSettingsView } from '../app/session/types.js'
+import type { GmailSettingsView, ProviderSettingsView } from '../app/session/types.js'
 import { AccountsPage } from '../app/accounts/accounts.js'
 
 /** `connector_settings.get|update|delete` for Gmail. */
 export const GMAIL_PATH = '/meta/v1/connector-settings/gmail'
+/** `connector_settings.list`: Gmail's entry first ([[API1147]]), then the kit providers' ([[UI1145]] D2). */
+export const LIST_PATH = '/meta/v1/connector-settings'
 export const ME = 'user-me'
 export const RW = ['connections:read', 'connections:write']
 export const REDIRECT = 'https://w.test/oauth/callback/google'
@@ -124,7 +126,16 @@ export type Script = Reply | 'throw' | (() => Reply | Promise<Reply>)
 /** The real client over a fake fetch. `gmail` answers the settings endpoint: one script per method, a list consumed in order (the last one repeats). */
 export function rig(
   gmail: Partial<Record<'GET' | 'PATCH' | 'DELETE', Script | Script[]>> = { GET: ok(setupView()) },
-  options: { connections?: () => unknown[]; authorize?: Reply } = {},
+  options: {
+    connections?: () => unknown[]
+    authorize?: Reply
+    /** The kit providers `connector_settings.list` holds after Gmail's entry (read at each call, so a suite may change it). */
+    kit?: () => ProviderSettingsView[]
+    /** The list's whole answer, instead of Gmail's script and the kit entries. */
+    list?: Script
+    /** `connector_settings.get|update|delete` of a kit provider: the reply, or undefined for 404 not_found. */
+    kitCall?: (method: string, id: string, body: any) => Reply | undefined | Promise<Reply | undefined>
+  } = {},
 ) {
   const calls: Call[] = []
   const queues = new Map<string, Script[]>(Object.entries(gmail).map(([m, s]) => [m, Array.isArray(s) ? [...s] : [s]]))
@@ -143,8 +154,23 @@ export function rig(
           if (script === 'throw') throw new Error('network')
           return typeof script === 'function' ? script() : script
         }
-        // [[API1146]]: the kit providers' list (`connector_settings.list`); none installed here.
-        if (url.pathname === '/meta/v1/connector-settings') return ok({ data: [] })
+        // [[UI1145]] D2: the list holds Gmail's entry, answered by the same script as Gmail's own GET, then the kit providers.
+        if (url.pathname === LIST_PATH) {
+          if (options.list) {
+            if (options.list === 'throw') throw new Error('network')
+            return typeof options.list === 'function' ? options.list() : options.list
+          }
+          const queue = queues.get('GET')!
+          const script = queue.length > 1 ? queue.shift()! : queue[0]!
+          if (script === 'throw') throw new Error('network')
+          const answer = typeof script === 'function' ? await script() : script
+          if (answer.status !== 200) return answer
+          return ok({ data: [answer.body, ...(options.kit?.() ?? [])] })
+        }
+        if (url.pathname.startsWith(`${LIST_PATH}/`)) {
+          const id = decodeURIComponent(url.pathname.slice(LIST_PATH.length + 1))
+          return (await options.kitCall?.(method, id, body)) ?? refusal(404, 'not_found')
+        }
         if (url.pathname === '/meta/v1/connections/authorize')
           return options.authorize ?? refusal(501, 'provider_not_configured')
         if (url.pathname === '/meta/v1/connections')
@@ -160,7 +186,8 @@ export function rig(
       return new Response(r.status === 204 ? null : JSON.stringify(r.body), { status: r.status })
     }) as unknown as typeof fetch,
   })
-  const gmailCalls = () => calls.filter((c) => c.url.startsWith(GMAIL_PATH))
+  // The list is Gmail's read on the list page, so it counts with Gmail's own calls.
+  const gmailCalls = () => calls.filter((c) => c.url.startsWith(GMAIL_PATH) || c.url === LIST_PATH)
   const writes = () => gmailCalls().filter((c) => c.method !== 'GET')
   return { api, calls, gmailCalls, writes }
 }
@@ -218,3 +245,58 @@ export async function noViolationsInDialog() {
   )
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([])
 }
+
+/** [[UI1145]]: one kit provider's entry as `connector_settings.list` and `.get` answer it. */
+export interface KitSetting {
+  name: string
+  secret?: boolean
+  required?: boolean
+  set?: boolean
+  value?: string | null
+}
+export const kitEntry = (
+  provider: string,
+  connectors: string[],
+  settings: KitSetting[],
+  over: Partial<ProviderSettingsView> = {},
+): ProviderSettingsView => {
+  const full = settings.map((s) => ({
+    name: s.name,
+    secret: s.secret ?? false,
+    required: s.required ?? true,
+    set: s.set ?? false,
+    value: s.secret ? null : (s.value ?? null),
+  }))
+  return {
+    provider,
+    connectors,
+    source: 'database',
+    settings: full,
+    configured: full.filter((s) => s.required).every((s) => s.set),
+    redirect_uri: null,
+    updated_at: full.some((s) => s.set) ? '2026-12-01T10:00:00.000Z' : null,
+    updated_by: full.some((s) => s.set) ? ME : null,
+    ...over,
+  }
+}
+export const ZERNIO = (set: { api_key?: boolean; webhook_secret?: boolean } = {}) =>
+  kitEntry(
+    'zernio',
+    ['zernio-dms'],
+    [
+      { name: 'api_key', secret: true, set: set.api_key ?? false },
+      { name: 'webhook_secret', secret: true, set: set.webhook_secret ?? false },
+    ],
+  )
+export const MICROSOFT_URI = 'https://w.test/connectors/microsoft/oauth/callback'
+export const MICROSOFT = (set: { client_id?: string; client_secret?: boolean; tenant?: string } = {}) =>
+  kitEntry(
+    'microsoft',
+    ['outlook'],
+    [
+      { name: 'client_id', set: set.client_id !== undefined, value: set.client_id ?? null },
+      { name: 'client_secret', secret: true, set: set.client_secret ?? false },
+      { name: 'tenant', required: false, set: set.tenant !== undefined, value: set.tenant ?? null },
+    ],
+    { redirect_uri: MICROSOFT_URI },
+  )
