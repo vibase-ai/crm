@@ -30,6 +30,8 @@ const SECOND_SECRET = 'e2e-secret-2'
 const MAILBOX = 'mailbox@e2e.test'
 
 const violations: string[] = []
+/** [[API1147]] D1: every request path the page made to a connector's settings; none is a root `/connector-settings` path. */
+const rootSettingsRequests: string[] = []
 let context: BrowserContext
 let page: Page
 test.describe.configure({ mode: 'serial' })
@@ -37,9 +39,14 @@ test.beforeAll(async ({ browser }) => {
   context = await browser.newContext()
   page = await context.newPage()
   page.on('console', (m) => /content security policy/i.test(m.text()) && violations.push(m.text()))
+  page.on('request', (r) => {
+    const { pathname } = new URL(r.url())
+    if (pathname.startsWith('/connector-settings')) rootSettingsRequests.push(pathname)
+  })
 })
 test.afterAll(async () => {
   expect(violations, 'no CSP violation in the console').toEqual([])
+  expect(rootSettingsRequests, 'no request to a root /connector-settings path').toEqual([])
   await context.close()
 })
 
@@ -214,7 +221,7 @@ test('1. the owner claims the invitation and signs up: the Channels card has no 
 test('2. cookies are never read: a same-origin request with the session cookie and no bearer answers 401', async () => {
   expect((await context.cookies(BASE)).length, 'the signed-in browser holds cookies').toBeGreaterThan(0)
   const status = await page.evaluate(
-    async () => (await fetch('/connector-settings/gmail', { credentials: 'include' })).status,
+    async () => (await fetch('/meta/v1/connector-settings/gmail', { credentials: 'include' })).status,
   )
   expect(status).toBe(401)
 })

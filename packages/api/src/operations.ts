@@ -151,7 +151,9 @@ export function createVibaseRegistry(
   for (const op of invitationOperations(options.invitations ?? null)) registry.register(op)
   for (const op of oauthClientOperations(options.oauthClients ?? null)) registry.register(op)
   for (const op of auditOperations(options.audit ?? null)) registry.register(op)
-  for (const op of connectorSettingsOperations(options.connectorSettings ?? null, options.connectors ?? []))
+  for (const op of connectorSettingsOperations(options.connectorSettings ?? null, options.connectors ?? [], {
+    syncBound: options.connections?.instances !== undefined,
+  }))
     registry.register(op)
   registry.register(resetLinkOperation(options.members ?? null))
   for (const op of identityOperations(b, options.definitions ?? [])) registry.register(op)

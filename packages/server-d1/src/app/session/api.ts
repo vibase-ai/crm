@@ -16,10 +16,12 @@ import type {
   Me,
 } from './types.js'
 
-/** [[CHN737]] D7: the owner's Gmail settings, a root route outside `/v1`. The app's copy of `@vibase/api`'s `GMAIL_SETTINGS_PATH` (the browser bundle never imports `@vibase/api`); `api.test.ts` holds the two equal. */
-export const APP_GMAIL_SETTINGS_PATH = '/connector-settings/gmail'
 /** [[API1146]] D11: the kit providers' settings are the `connector_settings.*` operations on the meta surface, called with the session token like every other operation. */
 export const APP_PROVIDER_SETTINGS_PATH = '/meta/v1/connector-settings'
+/** [[API1147]] D11: Gmail is one of those providers, `{provider}` `gmail`. */
+const GMAIL_PROVIDER = 'gmail'
+
+const gmailPath = () => `${APP_PROVIDER_SETTINGS_PATH}/${GMAIL_PROVIDER}`
 
 export interface ApiResult<T> {
   status: number
@@ -260,18 +262,16 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     },
     async providerSettings() {
       const r = await call<{ data: ProviderSettingsView[] }>('GET', APP_PROVIDER_SETTINGS_PATH)
-      return { ...r, body: r.body ? r.body.data : null }
+      // The list leads with Gmail's entry; the Connector settings card is the kit providers' ([[UI1145]] puts both on one card).
+      return { ...r, body: r.body ? r.body.data.filter((e) => e.provider !== GMAIL_PROVIDER) : null }
     },
     saveProviderSettings: (provider, body) =>
       call<ProviderSettingsView>('PATCH', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`, body),
     removeProviderSettings: (provider) =>
       call<ProviderSettingsView>('DELETE', `${APP_PROVIDER_SETTINGS_PATH}/${encodeURIComponent(provider)}`),
-    gmailSettings: () => call<GmailSettingsView>('GET', APP_GMAIL_SETTINGS_PATH),
-    saveGmailSettings: (body) => call<GmailSettingsView>('PUT', APP_GMAIL_SETTINGS_PATH, body),
+    gmailSettings: () => call<GmailSettingsView>('GET', gmailPath()),
+    saveGmailSettings: (body) => call<GmailSettingsView>('PATCH', gmailPath(), body),
     removeGmailSettings: (confirmReconnect) =>
-      call<GmailSettingsView>(
-        'DELETE',
-        `${APP_GMAIL_SETTINGS_PATH}${confirmReconnect ? '?confirm_reconnect=true' : ''}`,
-      ),
+      call<GmailSettingsView>('DELETE', `${gmailPath()}${confirmReconnect ? '?confirm_reconnect=true' : ''}`),
   }
 }

@@ -38,7 +38,7 @@ function gmailRow(view: GmailSettingsView, onRemove: () => void): ResourceListIt
         actions: [{ label: 'View', href }],
       }
     case 'configured': {
-      const { problems } = view.status
+      const { problems } = view.gmail
       const attention = problems.length > 0
       return {
         ...base,
@@ -101,7 +101,7 @@ export function ChannelsCard({ api, gmail }: { api: GmailApi; gmail: GmailSettin
   const row = view
     ? gmailRow(view, () => {
         clear()
-        ask(view.connections)
+        ask(view.gmail.connections)
       })
     : null
   const rows = row ? [row] : []

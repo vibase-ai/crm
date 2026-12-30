@@ -27,14 +27,18 @@ const env = {
   now: new Date(),
   newId: () => 'id',
   randomBytes: (n: number) => new Uint8Array(n),
+  read: async () => 0,
 } as unknown as ControlEnv
 const opsFor = (runtime: ConnectorSettingsRuntime | null) =>
-  new Map(connectorSettingsOperations(runtime, [oauthMail, plainMail] as never).map((o) => [o.name, o]))
+  new Map(
+    connectorSettingsOperations(runtime, [oauthMail, plainMail] as never, { syncBound: false }).map((o) => [o.name, o]),
+  )
 const runtimeFor = (vars: Record<string, string | undefined>): ConnectorSettingsRuntime => ({
   port: { read: async () => [], apply: async () => undefined, delete: async () => undefined },
   env: vars,
   invalidate: () => undefined,
 })
+/** The kit providers' entries: Gmail's, first in the list ([[API1147]] D10), is asserted by its own cases. */
 const list = async (vars: Record<string, string | undefined>, origin?: string) =>
   (
     (await opsFor(runtimeFor(vars))
@@ -42,7 +46,7 @@ const list = async (vars: Record<string, string | undefined>, origin?: string) =
       .run(env, { params: {}, query: {}, body: undefined, ...(origin ? { origin } : {}) })) as {
       data: Array<Record<string, unknown>>
     }
-  ).data
+  ).data.filter((e) => e.provider !== 'gmail')
 
 describe('the four operations are control operations on the meta surface (D1, D2)', () => {
   it('names, methods, paths, scopes and tag', () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GMAIL_SETTINGS_PATH } from '@vibase/api'
-import { APP_GMAIL_SETTINGS_PATH, createApi } from './api.js'
+import { createApi } from './api.js'
 
 // [[UI30]] D8: the three calls the page makes, nothing else, with a fresh token each and an `Authorization: Bearer` header.
 
@@ -244,13 +243,9 @@ describe('the Connected accounts calls', () => {
   })
 })
 
-// [[CHN749]] group 3 and 4: the three connector-settings calls, and a refusal's own fields.
+// [[CHN749]] group 3 and 4, [[API1147]] D11: Gmail's three calls are the `gmail` provider of the settings operations on /meta/v1, and a refusal's own fields.
 describe('createApi: the Gmail settings calls', () => {
-  const view = { connector: 'gmail', source: 'database' }
-
-  it("the app's copy of the route is @vibase/api's constant", () => {
-    expect(APP_GMAIL_SETTINGS_PATH).toBe(GMAIL_SETTINGS_PATH)
-  })
+  const view = { provider: 'gmail', source: 'database' }
   const seen = (calls: Call[]) =>
     calls.map((c) => [
       c.init.method,
@@ -259,17 +254,17 @@ describe('createApi: the Gmail settings calls', () => {
       c.init.body === undefined ? undefined : JSON.parse(c.init.body as string),
     ])
 
-  it('GET, PUT with the body, and DELETE with and without confirm_reconnect, each with a fresh bearer and no cookies', async () => {
+  it('GET, PATCH with the body, and DELETE with and without confirm_reconnect, each with a fresh bearer and no cookies', async () => {
     const { api, calls } = rig(() => json(view))
     const body = { settings: { client_id: 'c', topic_name: null, push_subscription: null, push_service_account: null } }
     expect((await api.gmailSettings()).body).toEqual(view)
     await api.saveGmailSettings(body)
     await api.removeGmailSettings(false)
     await api.removeGmailSettings(true)
-    const url = `${ORIGIN}/connector-settings/gmail`
+    const url = `${ORIGIN}/meta/v1/connector-settings/gmail`
     expect(seen(calls)).toEqual([
       ['GET', url, 'omit', undefined],
-      ['PUT', url, 'omit', body],
+      ['PATCH', url, 'omit', body],
       ['DELETE', url, 'omit', undefined],
       ['DELETE', `${url}?confirm_reconnect=true`, 'omit', undefined],
     ])

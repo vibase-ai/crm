@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setupView } from '../../test/gmail-rig.js'
 import { AccountsPage } from './accounts.js'
 
 // [[CHN1125]] group 7 ([[CHN213]] D12), [[API1146]] D11: the list is the operation's entries, `redirect_uri` null when there is none. The owner's form per kit provider with settings, on the accounts page, over a fake Api. A secret is write-only; Save sends what was typed; Remove sends DELETE.
@@ -29,19 +30,7 @@ const view = (over: { api_key?: boolean; region?: string | null } = {}) => ({
     { name: 'region', secret: false, required: true, set: over.region != null, value: over.region ?? null },
   ],
 })
-const GMAIL_VIEW = {
-  connector: 'gmail',
-  source: 'none',
-  settings: { client_id: null, topic_name: null, push_subscription: null, push_service_account: null },
-  secrets: { client_secret: { set: false, usable: false } },
-  status: { configured: false, push: false, problems: [] },
-  instance: { ready: true, missing: [] },
-  redirect_uri: 'https://x.test/cb',
-  push_endpoint: 'https://x.test/push',
-  connections: 0,
-  updated_at: null,
-  updated_by: null,
-}
+const GMAIL_VIEW = setupView()
 const fakeApi = (
   over: {
     index?: () => Promise<Res<unknown[]>>

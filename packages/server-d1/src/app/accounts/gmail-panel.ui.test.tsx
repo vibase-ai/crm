@@ -46,7 +46,7 @@ afterEach(() => {
 })
 beforeEach(() => history.replaceState(null, '', VIEW))
 
-const PATH = '/connector-settings/gmail'
+const PATH = '/meta/v1/connector-settings/gmail'
 
 describe('the four states (group 1: D14, P2)', () => {
   it('nothing stored: the set-up form with the client ID, a password secret field, push collapsed, the redirect URI with a copy button; no Remove', async () => {
@@ -172,7 +172,7 @@ const ready = async () => {
 
 describe('saving (group 3: P3, P5)', () => {
   it('the set-up form sends all four plain settings (blank as null) and the secret, then shows the configured view and "takes effect within a minute"', async () => {
-    const r = rig({ GET: ok(setupView()), PUT: ok(configuredView()) })
+    const r = rig({ GET: ok(setupView()), PATCH: ok(configuredView()) })
     show(r)
     await ready()
     await type(field('Client ID'), CLIENT)
@@ -181,7 +181,7 @@ describe('saving (group 3: P3, P5)', () => {
     await saved()
     expect(r.writes()).toEqual([
       {
-        method: 'PUT',
+        method: 'PATCH',
         url: PATH,
         body: { settings: { client_id: CLIENT, ...NO_PUSH }, secrets: { client_secret: SECRET } },
       },
@@ -192,7 +192,7 @@ describe('saving (group 3: P3, P5)', () => {
   })
 
   it('a blank field is sent as null: whitespace only, and the set-up form with no secret sends no secrets key', async () => {
-    const r = rig({ GET: ok(setupView()), PUT: refusal(400, 'validation_error') })
+    const r = rig({ GET: ok(setupView()), PATCH: refusal(400, 'validation_error') })
     show(r)
     await ready()
     await type(field('Client ID'), '   ')
@@ -203,7 +203,7 @@ describe('saving (group 3: P3, P5)', () => {
 
   it('configured with Replace closed: no secrets key; the collapsed push group sends its stored values', async () => {
     const stored = configuredView({ settings: { client_id: CLIENT, ...PUSH } })
-    const r = rig({ GET: ok(stored), PUT: ok(stored) })
+    const r = rig({ GET: ok(stored), PATCH: ok(stored) })
     show(r)
     await ready()
     expect(pushGroup().open).toBe(false)
@@ -214,7 +214,7 @@ describe('saving (group 3: P3, P5)', () => {
 
   it('an emptied stored push field is sent as null; an opened and blank Replace field sends no secrets key', async () => {
     const stored = configuredView({ settings: { client_id: CLIENT, ...PUSH } })
-    const r = rig({ GET: ok(stored), PUT: ok(stored) })
+    const r = rig({ GET: ok(stored), PATCH: ok(stored) })
     show(r)
     await ready()
     await userEvent.setup().click(screen.getByText('Push (optional)'))
@@ -226,7 +226,7 @@ describe('saving (group 3: P3, P5)', () => {
   })
 
   it('a filled Replace field is sent as the secret, then closed', async () => {
-    const r = rig({ GET: ok(configuredView({ connections: 2 })), PUT: ok(configuredView({ connections: 2 })) })
+    const r = rig({ GET: ok(configuredView({ connections: 2 })), PATCH: ok(configuredView({ connections: 2 })) })
     show(r)
     await ready()
     await click('Replace secret')
@@ -244,7 +244,7 @@ describe('saving (group 3: P3, P5)', () => {
   it('validation_error shows each message at its field, opens the push group, keeps the values and empties the secret', async () => {
     const r = rig({
       GET: ok(setupView()),
-      PUT: refusal(400, 'validation_error', {
+      PATCH: refusal(400, 'validation_error', {
         details: [
           { setting: 'client_id', message: 'client_id: not a client ID' },
           { setting: 'client_secret', message: 'client_secret: looks wrong' },
@@ -282,7 +282,7 @@ describe('saving (group 3: P3, P5)', () => {
     show(
       rig({
         GET: ok(configuredView()),
-        PUT: refusal(400, 'validation_error', {
+        PATCH: refusal(400, 'validation_error', {
           details: [{ setting: 'client_secret', message: 'client_secret: required' }],
         }),
       }),
@@ -296,7 +296,7 @@ describe('saving (group 3: P3, P5)', () => {
     show(
       rig({
         GET: ok(setupView()),
-        PUT: refusal(400, 'validation_error', {
+        PATCH: refusal(400, 'validation_error', {
           details: [
             { setting: 'client_id', message: 'client_id: required' },
             { setting: 'tenant_id', message: 'tenant_id: unknown' },
@@ -311,7 +311,7 @@ describe('saving (group 3: P3, P5)', () => {
   })
 
   it('the "Saved" notice clears on the next edit', async () => {
-    show(rig({ GET: ok(configuredView()), PUT: ok(configuredView()) }))
+    show(rig({ GET: ok(configuredView()), PATCH: ok(configuredView()) }))
     await ready()
     await click('Save')
     await saved()
@@ -320,7 +320,7 @@ describe('saving (group 3: P3, P5)', () => {
   })
 
   it('the notice clears on the next action too (Replace secret)', async () => {
-    show(rig({ GET: ok(configuredView()), PUT: ok(configuredView()) }))
+    show(rig({ GET: ok(configuredView()), PATCH: ok(configuredView()) }))
     await ready()
     await click('Save')
     await saved()
@@ -332,7 +332,7 @@ describe('saving (group 3: P3, P5)', () => {
     ['set_by_deployment', deploymentView(), 'Set by the deployment'],
     ['instance_keys_missing', keysMissingView(), 'vibase-server upgrade'],
   ])('409 %s reads the view again and shows that state', async (code, next, text) => {
-    const r = rig({ GET: [ok(setupView()), ok(next)], PUT: refusal(409, code) })
+    const r = rig({ GET: [ok(setupView()), ok(next)], PATCH: refusal(409, code) })
     show(r)
     await ready()
     await type(field('Client ID'), CLIENT)
@@ -341,7 +341,7 @@ describe('saving (group 3: P3, P5)', () => {
     const region = await panel()
     await waitFor(() => expect(screen.getByRole('region', { name: 'Gmail' }).textContent).toContain(text))
     expect(region).toBeTruthy()
-    expect(r.gmailCalls().map((c) => c.method)).toEqual(['GET', 'PUT', 'GET'])
+    expect(r.gmailCalls().map((c) => c.method)).toEqual(['GET', 'PATCH', 'GET'])
     expect(screen.queryByRole('alert')).toBeNull()
     expect(everythingRendered()).not.toContain(SECRET)
   })
@@ -352,7 +352,7 @@ describe('saving (group 3: P3, P5)', () => {
     ['a validation_error with no details', refusal(400, 'validation_error'), 'server says validation_error'],
     ['a thrown request', 'throw', 'Check your connection'],
   ])('%s: a panel alert, the values kept, the secret emptied, cleared by the next edit', async (_n, reply, text) => {
-    show(rig({ GET: ok(setupView()), PUT: reply }))
+    show(rig({ GET: ok(setupView()), PATCH: reply }))
     await ready()
     await type(field('Client ID'), CLIENT)
     await type(field('Client secret'), SECRET)
@@ -367,7 +367,7 @@ describe('saving (group 3: P3, P5)', () => {
   it('while a save runs, Save is busy and a second submit sends nothing', async () => {
     let release!: (r: Reply) => void
     const held = () => new Promise<Reply>((resolve) => (release = resolve))
-    const r = rig({ GET: ok(configuredView()), PUT: held })
+    const r = rig({ GET: ok(configuredView()), PATCH: held })
     show(r)
     await ready()
     await click('Save')
@@ -392,7 +392,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   it.each([1, 2])(
     'a client change with %i connected asks first, naming the count and reconnecting; Cancel sends nothing',
     async (n) => {
-      const r = rig({ GET: ok(configuredView({ connections: n })), PUT: ok(configuredView()) })
+      const r = rig({ GET: ok(configuredView({ connections: n })), PATCH: ok(configuredView()) })
       show(r)
       await changeClient()
       const box = await dialog()
@@ -409,7 +409,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   )
 
   it('confirming a client change sends confirm_reconnect with the secret and closes the dialog', async () => {
-    const r = rig({ GET: ok(configuredView({ connections: 2 })), PUT: ok(configuredView({ connections: 2 })) })
+    const r = rig({ GET: ok(configuredView({ connections: 2 })), PATCH: ok(configuredView({ connections: 2 })) })
     show(r)
     await changeClient()
     await inDialog('Change client')
@@ -426,7 +426,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   })
 
   it('a client change with no connected mailbox does not ask and sends no confirm_reconnect', async () => {
-    const r = rig({ GET: ok(configuredView()), PUT: ok(configuredView()) })
+    const r = rig({ GET: ok(configuredView()), PATCH: ok(configuredView()) })
     show(r)
     await changeClient()
     await saved()
@@ -435,7 +435,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   })
 
   it('the same client ID with surrounding spaces is no change', async () => {
-    const r = rig({ GET: ok(configuredView({ connections: 2 })), PUT: ok(configuredView({ connections: 2 })) })
+    const r = rig({ GET: ok(configuredView({ connections: 2 })), PATCH: ok(configuredView({ connections: 2 })) })
     show(r)
     await ready()
     await type(field('Client ID'), ` ${CLIENT} `)
@@ -447,7 +447,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   it('a 409 connections_exist after no dialog opens it with the server’s count; confirming resends the same body, secret included, with confirm_reconnect', async () => {
     const r = rig({
       GET: ok(configuredView()),
-      PUT: [refusal(409, 'connections_exist', { connections: 3 }), ok(configuredView({ connections: 3 }))],
+      PATCH: [refusal(409, 'connections_exist', { connections: 3 }), ok(configuredView({ connections: 3 }))],
     })
     show(r)
     await changeClient()
@@ -467,7 +467,7 @@ describe('confirmation (group 4: P4, 749.1)', () => {
   })
 
   it('Cancel on the reopened dialog sends nothing more', async () => {
-    const r = rig({ GET: ok(configuredView()), PUT: refusal(409, 'connections_exist', { connections: 3 }) })
+    const r = rig({ GET: ok(configuredView()), PATCH: refusal(409, 'connections_exist', { connections: 3 }) })
     show(r)
     await changeClient()
     await inDialog('Cancel')
@@ -571,7 +571,7 @@ describe('the view choice and the setup view (UI828 D1, D6)', () => {
   })
 
   it('a save leaves the person on the view', async () => {
-    show(rig({ GET: ok(setupView()), PUT: ok(configuredView()) }))
+    show(rig({ GET: ok(setupView()), PATCH: ok(configuredView()) }))
     await ready()
     await type(field('Client ID'), CLIENT)
     await type(field('Client secret'), SECRET)
@@ -590,7 +590,7 @@ describe('secrets stay out of view (group 5)', () => {
       ...configuredView(),
       secrets: { client_secret: { set: true, usable: true, value: SECRET } },
     }
-    const r = rig({ GET: [ok(setupView()), ok(leaky)], PUT: ok(leaky) })
+    const r = rig({ GET: [ok(setupView()), ok(leaky)], PATCH: ok(leaky) })
     show(r)
     await ready()
     await type(field('Client ID'), CLIENT)

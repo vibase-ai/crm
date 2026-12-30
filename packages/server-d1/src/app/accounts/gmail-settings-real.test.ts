@@ -93,24 +93,19 @@ async function connect() {
 
 const matrix: Array<[string, { rows?: number; env?: Env }, string, Record<string, unknown>]> = [
   ['no rows', {}, 'setup', { source: 'database', updated_at: null }],
-  [
-    'rows stored',
-    { rows: 1 },
-    'configured',
-    { source: 'database', secrets: { client_secret: { set: true, usable: true } } },
-  ],
+  ['rows stored', { rows: 1 }, 'configured', { source: 'database', gmail: { usable: { client_secret: true } } }],
   [
     'a secret sealed under another key version',
     { rows: 2 },
     'configured',
-    { secrets: { client_secret: { set: true, usable: false } } },
+    { gmail: { usable: { client_secret: false } } },
   ],
   ['the Gmail variables set', { env: DEPLOYED }, 'deployment', { source: 'deployment' }],
   [
     'CREDENTIALS_KEY absent',
     { env: { CREDENTIALS_KEY: undefined } },
     'keys-missing',
-    { instance: { ready: false, missing: ['CREDENTIALS_KEY'] } },
+    { gmail: { instance: { ready: false, missing: ['CREDENTIALS_KEY'] } } },
   ],
   [
     'CREDENTIALS_KEY absent with rows stored',
@@ -122,7 +117,7 @@ const matrix: Array<[string, { rows?: number; env?: Env }, string, Record<string
     'a deployment-set Worker with no CREDENTIALS_KEY',
     { env: { ...DEPLOYED, CREDENTIALS_KEY: undefined } },
     'deployment',
-    { source: 'deployment', instance: { ready: false, missing: ['CREDENTIALS_KEY'] } },
+    { source: 'deployment', gmail: { instance: { ready: false, missing: ['CREDENTIALS_KEY'] } } },
   ],
 ]
 
@@ -152,7 +147,7 @@ describe('the form’s writes over the real endpoint', () => {
     })
     // Saved again with Replace closed: the stored secret is kept.
     const again = await api().saveGmailSettings(saveBody(fieldsFromView(r.body!), ''))
-    expect([again.status, again.body!.secrets.client_secret]).toEqual([200, { set: true, usable: true }])
+    expect([again.status, again.body!.gmail.usable.client_secret]).toEqual([200, true])
     expect(answers.join('\n')).not.toContain('PLAIN_CANARY')
   })
 

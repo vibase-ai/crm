@@ -70,13 +70,38 @@ const compose = (extra: Env = {}) =>
     { fetch: fakeFetch, streams: nodeStreams(), clock: () => new Date(Date.now() + offsetMs) },
   )
 
-const call = async (method: string, path: string, init: Parameters<typeof request>[3] = {}) => {
+const callRaw = async (method: string, path: string, init: Parameters<typeof request>[3] = {}) => {
   const res = await request(worker, method, path, { token, ...init })
   if (path.startsWith(SETTINGS_URL)) answers.push(res.text)
   return res
 }
+/**
+ * [[API1147]] D10: Gmail's entry of `connector_settings.get`. The suite below was written against the root route's view ([[CHN737]] D8); `call` hands it that shape back
+ * (plain values by name, each secret's set and usable, the status, the instance, the URLs) so its assertions keep proving the same behaviour, and the entry's own shape is asserted
+ * once, on `callRaw`, in "the entry (D10)".
+ */
+const asView = (e: any) => ({
+  connector: e.provider,
+  source: e.source,
+  settings: Object.fromEntries(e.settings.filter((s: any) => !s.secret).map((s: any) => [s.name, s.value])),
+  secrets: Object.fromEntries(
+    e.settings.filter((s: any) => s.secret).map((s: any) => [s.name, { set: s.set, usable: e.gmail.usable[s.name] }]),
+  ),
+  status: { configured: e.configured, push: e.gmail.push, problems: e.gmail.problems },
+  instance: e.gmail.instance,
+  redirect_uri: e.redirect_uri,
+  push_endpoint: e.gmail.push_endpoint,
+  connections: e.gmail.connections,
+  updated_at: e.updated_at,
+  updated_by: e.updated_by,
+})
+const call = async (method: string, path: string, init: Parameters<typeof request>[3] = {}) => {
+  const res = await callRaw(method, path, init)
+  return res.status === 200 && res.body?.provider === 'gmail' ? { ...res, body: asView(res.body) } : res
+}
 const get = () => call('GET', SETTINGS_URL)
-const put = (body: unknown) => call('PUT', SETTINGS_URL, { body })
+/** A patch: a setting left out is unchanged, null clears a plain one ([[API1146]] D6). */
+const put = (body: unknown) => call('PATCH', SETTINGS_URL, { body })
 const del = (query = '') => call('DELETE', `${SETTINGS_URL}${query}`)
 const configure = (client = CLIENT, extra: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
   put({ settings: { client_id: client.id, ...extra }, secrets: { client_secret: client.secret }, ...more })
@@ -187,6 +212,74 @@ afterEach(async () => {
   const secrets = [CLIENT.secret, OTHER.secret, DEPLOYED.GOOGLE_CLIENT_SECRET, 'PLAIN_CANARY', ...sealed]
   const haystack = [...answers, ...lines, ...(await audits()).map((a) => a.detail as string)].join('\n')
   for (const s of secrets) expect(haystack).not.toContain(s)
+})
+
+describe('the entry (D10)', () => {
+  it('is the common entry plus the gmail object with its six fields, and never a secret', async () => {
+    await configure(CLIENT, PUSH)
+    await connect()
+    const res = await callRaw('GET', SETTINGS_URL)
+    expect(res.status, res.text).toBe(200)
+    expect(Object.keys(res.body).sort()).toEqual(
+      [
+        'configured',
+        'connectors',
+        'gmail',
+        'provider',
+        'redirect_uri',
+        'settings',
+        'source',
+        'updated_at',
+        'updated_by',
+      ].sort(),
+    )
+    expect(res.body).toMatchObject({
+      provider: 'gmail',
+      connectors: ['gmail'],
+      source: 'database',
+      configured: true,
+      redirect_uri: REDIRECT,
+      updated_by: owner.id,
+    })
+    expect(res.body.settings).toEqual([
+      { name: 'client_id', secret: false, required: true, set: true, value: CLIENT.id },
+      { name: 'client_secret', secret: true, required: true, set: true, value: null },
+      { name: 'topic_name', secret: false, required: false, set: true, value: PUSH.topic_name },
+      { name: 'push_subscription', secret: false, required: false, set: true, value: PUSH.push_subscription },
+      { name: 'push_service_account', secret: false, required: false, set: true, value: PUSH.push_service_account },
+    ])
+    expect(Object.keys(res.body.gmail).sort()).toEqual(
+      ['connections', 'instance', 'problems', 'push', 'push_endpoint', 'usable'].sort(),
+    )
+    expect(res.body.gmail).toEqual({
+      push: true,
+      problems: [],
+      instance: { ready: true, missing: [] },
+      push_endpoint: PUSH_URL,
+      connections: 1,
+      usable: { client_secret: true },
+    })
+    expect(res.text).not.toContain(CLIENT.secret)
+  })
+
+  it('under the deployment source its values come from the variables and source is deployment; a secret is only set', async () => {
+    worker = compose(DEPLOYED)
+    const res = await callRaw('GET', SETTINGS_URL)
+    expect(res.body.source).toBe('deployment')
+    expect(res.body.settings.slice(0, 2)).toEqual([
+      { name: 'client_id', secret: false, required: true, set: true, value: DEPLOYED.GOOGLE_CLIENT_ID },
+      { name: 'client_secret', secret: true, required: true, set: true, value: null },
+    ])
+    expect(res.text).not.toContain(DEPLOYED.GOOGLE_CLIENT_SECRET)
+  })
+
+  it('is first in the list, before the kit providers, and in no kit provider’s entry', async () => {
+    const list = await callRaw('GET', '/meta/v1/connector-settings')
+    expect(list.status, list.text).toBe(200)
+    expect(list.body.data[0].provider).toBe('gmail')
+    expect(list.body.data[0].gmail).toBeDefined()
+    expect(list.body.data.slice(1).every((e: any) => !('gmail' in e))).toBe(true)
+  })
 })
 
 describe('GET: the view (D8)', () => {
@@ -321,7 +414,7 @@ describe('GET: the view (D8)', () => {
   })
 })
 
-describe('PUT: writing (D9, P3)', () => {
+describe('PATCH: writing (D9, P3)', () => {
   it('the first write stores the sealed secret, one audit row, and answers the view', async () => {
     const res = await configure()
     expect(res.status, res.text).toBe(200)
@@ -361,10 +454,17 @@ describe('PUT: writing (D9, P3)', () => {
     expect(await openToken(KEY, second.value)).toBe(CLIENT.secret)
   })
 
-  it('replaces every plain setting (omitted or null is cleared) and keeps an omitted secret', async () => {
+  it('a patch: an omitted setting is unchanged, null clears a plain one, a secret is kept (D6, D10)', async () => {
     await configure(CLIENT, PUSH)
     const sealed = (await rows()).find((r) => r.name === 'client_secret')!.value
-    const res = await put({ settings: { client_id: CLIENT.id, topic_name: null } })
+    // Nothing named: nothing changes, and nothing is written.
+    const before = await state()
+    const none = await put({})
+    expect(none.status, none.text).toBe(200)
+    expect(none.body.settings).toEqual({ client_id: CLIENT.id, ...PUSH })
+    expect(await state()).toEqual(before)
+    // The trio is cleared together; the client and the secret stay.
+    const res = await put({ settings: NO_PUSH })
     expect(res.status, res.text).toBe(200)
     expect(res.body.settings).toEqual({ client_id: CLIENT.id, ...NO_PUSH })
     expect((await rows()).map((r) => [r.name, r.value])).toEqual([
@@ -374,10 +474,36 @@ describe('PUT: writing (D9, P3)', () => {
     const log = await audits()
     expect(log).toHaveLength(2)
     expect(JSON.parse(log[1].detail)).toEqual({
-      set: ['client_id'],
+      set: [],
       cleared: ['topic_name', 'push_subscription', 'push_service_account'],
       secrets_replaced: [],
     })
+  })
+
+  it('a blank secret is kept, and the client id alone is a change that leaves the secret usable', async () => {
+    await configure()
+    const sealed = (await rows()).find((r) => r.name === 'client_secret')!.value
+    const res = await put({ settings: { client_id: OTHER.id }, secrets: { client_secret: '  ' } })
+    expect(res.status, res.text).toBe(200)
+    expect([res.body.settings.client_id, res.body.secrets]).toEqual([
+      OTHER.id,
+      { client_secret: { set: true, usable: true } },
+    ])
+    expect((await rows()).find((r) => r.name === 'client_secret')!.value).toBe(sealed)
+  })
+
+  it('the push trio still goes together under a patch: clearing one stored value, or sending one beside none, is refused naming what would be missing', async () => {
+    await configure(CLIENT, PUSH)
+    const before = await state()
+    const one = await put({ settings: { topic_name: null } })
+    expect([one.status, one.body.error.code]).toEqual([400, 'validation_error'])
+    expect(one.body.error.details.map((d: any) => d.setting)).toEqual(['topic_name'])
+    expect(await state()).toEqual(before)
+    await k.w.control
+      .prepare("delete from connector_settings where name in ('topic_name','push_subscription','push_service_account')")
+      .run()
+    const partial = await put({ settings: { topic_name: PUSH.topic_name } })
+    expect(partial.body.error.details.map((d: any) => d.setting)).toEqual(['push_subscription', 'push_service_account'])
   })
 
   it('stores values trimmed', async () => {
@@ -396,7 +522,7 @@ describe('PUT: writing (D9, P3)', () => {
   })
 })
 
-describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)', () => {
+describe('PATCH: every refusal writes nothing and keeps the loader’s copy (P2)', () => {
   const GOOD = { settings: { client_id: OTHER.id }, secrets: { client_secret: OTHER.secret } }
   /** A stored configuration the isolate has loaded, then changed behind its back: a refusal that dropped the copy would show `OTHER`. */
   async function warm() {
@@ -414,21 +540,13 @@ describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)',
     return res
   }
   const raw = (text: string, contentType?: string) => () =>
-    call('PUT', SETTINGS_URL, {
+    call('PATCH', SETTINGS_URL, {
       raw: text,
       ...(contentType === undefined ? {} : { headers: { 'content-type': contentType } }),
     })
 
-  it.each([
-    ['text/plain', 'text/plain'],
-    ['a form', 'application/x-www-form-urlencoded'],
-    ['no media type', ''],
-  ])('415 unsupported_media_type: %s', async (_n, type) => {
-    await refused(raw(JSON.stringify(GOOD), type), 415, 'unsupported_media_type')
-  })
-
   it('application/json with a charset is JSON', async () => {
-    const res = await call('PUT', SETTINGS_URL, {
+    const res = await call('PATCH', SETTINGS_URL, {
       raw: JSON.stringify(GOOD),
       headers: { 'content-type': 'Application/JSON; charset=utf-8' },
     })
@@ -439,7 +557,6 @@ describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)',
     ['not JSON', '{'],
     ['an empty body', ''],
     ['not an object', '[]'],
-    ['no settings', JSON.stringify({ secrets: GOOD.secrets })],
     ['an unknown top-level key', JSON.stringify({ ...GOOD, extra: 1 })],
     ['an unknown setting', JSON.stringify({ settings: { ...GOOD.settings, client_secret: OTHER.secret } })],
     ['an unknown secret', JSON.stringify({ ...GOOD, secrets: { api_key: OTHER.secret } })],
@@ -490,7 +607,7 @@ describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)',
     }
   })
 
-  it('refuses in order: media type, shape, source, instance keys, checks, connections', async () => {
+  it('refuses in order: shape, source, instance keys, checks, connections', async () => {
     await seedClient()
     await connect()
     const BAD_VALUES = { settings: { client_id: 'nope' }, secrets: { client_secret: OTHER.secret } }
@@ -500,14 +617,12 @@ describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)',
     }
     const noKeys = { CREDENTIALS_KEY: undefined }
     expect([
-      await codeOf({ ...DEPLOYED, ...noKeys }, raw('{', 'text/plain')),
       await codeOf({ ...DEPLOYED, ...noKeys }, raw('{')),
       await codeOf({ ...DEPLOYED, ...noKeys }, () => put(BAD_VALUES)),
       await codeOf(noKeys, () => put(BAD_VALUES)),
       await codeOf({}, () => put(BAD_VALUES)),
       await codeOf({}, () => put(GOOD)),
     ]).toEqual([
-      'unsupported_media_type',
       'validation_error',
       'set_by_deployment',
       'instance_keys_missing',
@@ -517,7 +632,7 @@ describe('PUT: every refusal writes nothing and keeps the loader’s copy (P2)',
   })
 })
 
-describe('PUT: D2’s checks (737.45)', () => {
+describe('PATCH: D2’s checks (737.45)', () => {
   const secrets = { client_secret: CLIENT.secret }
   it.each([
     ['a client id without the Google suffix', { settings: { client_id: 'SUBMITTED-id' }, secrets }, ['client_id']],
@@ -564,7 +679,7 @@ describe('PUT: D2’s checks (737.45)', () => {
 })
 
 describe('DELETE (D10)', () => {
-  it('the 409 says mailboxes stop and resume with the same client; only the client change on PUT says each must reconnect (749.1)', async () => {
+  it('the 409 says mailboxes stop and resume with the same client; only the client change on PATCH says each must reconnect (749.1)', async () => {
     await configure()
     await connect()
     const removal = await del()
@@ -630,12 +745,10 @@ describe('DELETE (D10)', () => {
     expect([(await lastExecution()).status, await statusOf(box.id)]).toEqual(['done', 'active'])
   })
 
-  it('with no rows and no connections it answers 200 and records an empty removal', async () => {
+  it('with no rows and no connections it answers 200 and writes nothing, no audit row ([[API1146]] D7)', async () => {
     const res = await del()
     expect(res.status, res.text).toBe(200)
-    expect((await audits()).map((a) => [a.action, JSON.parse(a.detail).cleared])).toEqual([
-      ['connector_settings.deleted', []],
-    ])
+    expect(await state()).toEqual({ rows: [], audits: [] })
   })
 
   it('under the deployment source it clears stale rows; the environment still configures Gmail', async () => {

@@ -111,10 +111,26 @@ it('a read-scoped agent lists and gets through the derived commands, and is refu
   const list = await c.r.run(['connector-settings', 'list'])
   expect([list.code, list.stderr]).toEqual([0, ''])
   const body = JSON.parse(list.stdout)
-  expect(body.data.map((e: any) => [e.provider, e.connectors, e.configured])).toEqual([['acme', ['acme-mail'], false]])
+  expect(body.data.map((e: any) => [e.provider, e.connectors, e.configured])).toEqual([
+    ['gmail', ['gmail'], false],
+    ['acme', ['acme-mail'], false],
+  ])
   const one = await c.r.run(['connector-settings', 'get', 'acme'])
   expect(one.code, one.stderr).toBe(0)
   expect(JSON.parse(one.stdout).settings.map((s: any) => s.name)).toEqual(['api_key', 'region'])
+  // [[API1147]] D10: Gmail is a provider of the same commands; its delete derives --confirm-reconnect from the query.
+  const gmail = await c.r.run(['connector-settings', 'get', 'gmail'])
+  expect(gmail.code, gmail.stderr).toBe(0)
+  expect(Object.keys(JSON.parse(gmail.stdout).gmail).sort()).toEqual([
+    'connections',
+    'instance',
+    'problems',
+    'push',
+    'push_endpoint',
+    'usable',
+  ])
+  const deleteHelp = await c.r.run(['connector-settings', 'delete', '--help'])
+  expect(deleteHelp.stdout).toContain('--confirm-reconnect')
   const help = await c.r.run(['connector-settings', '--help'])
   expect(help.stdout).toMatch(/list/)
   expect(help.stdout).toMatch(/update/)

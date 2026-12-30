@@ -31,7 +31,7 @@ afterEach(() => {
 })
 beforeEach(() => history.replaceState(null, '', '/app/accounts'))
 
-const PATH = '/connector-settings/gmail'
+const PATH = '/meta/v1/connector-settings/gmail'
 const VIEW_HREF = '/app/accounts?channel=gmail'
 const REMOVED = 'Removed. It takes effect within a minute.'
 const NONE_YET = 'No channel set up yet.'

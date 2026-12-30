@@ -6,8 +6,8 @@ import { createVibaseRegistry } from '@vibase/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { authKitOver } from './test/auth-kit.js'
 
-// [[CHN737]] D7-D9 in workerd ([[CHN748]] group 6): the real Worker module with no Gmail variable and a real Better Auth session. The owner's PUT configures Gmail, and the connect operation of the
-// same Worker answers from it; a member is refused; with the deployment's Gmail variables the same PUT is 409.
+// [[CHN737]] D7-D9 in workerd ([[CHN748]] group 6): the real Worker module with no Gmail variable and a real Better Auth session. The owner's PATCH configures Gmail, and the connect operation of the
+// same Worker answers from it; a member is refused; with the deployment's Gmail variables the same PATCH is 409.
 const ENTRY = fileURLToPath(new URL('./test/entry-mint.ts', import.meta.url))
 const BINDINGS = {
   AUTH_PROVIDER: 'better-auth',
@@ -17,6 +17,7 @@ const BINDINGS = {
   OAUTH_STATE_SECRET: 'workerd-state-secret',
 }
 const CLIENT = { id: 'workerd-client.apps.googleusercontent.com', secret: 'PLAIN_CANARY_workerd_secret' }
+const GMAIL = '/meta/v1/connector-settings/gmail'
 const PUT = { settings: { client_id: CLIENT.id }, secrets: { client_secret: CLIENT.secret } }
 const declared = createVibaseRegistry().declaredScopes()
 
@@ -67,14 +68,14 @@ describe('the composed Worker in workerd', () => {
     const off = await connect()
     expect([off.status, off.body.error?.code]).toEqual([501, 'provider_not_configured'])
 
-    const refused = await call('PUT', '/connector-settings/gmail', member, PUT)
-    expect([refused.status, refused.body.error?.code]).toEqual([403, 'owner_required'])
+    const refused = await call('PATCH', GMAIL, member, PUT)
+    expect([refused.status, refused.body.error?.code]).toEqual([403, 'insufficient_scope'])
     expect(await w.controlRows('select * from connector_settings')).toEqual([])
 
-    const put = await call('PUT', '/connector-settings/gmail', owner, PUT)
+    const put = await call('PATCH', GMAIL, owner, PUT)
     expect(put.status, put.text).toBe(200)
-    const get = await call('GET', '/connector-settings/gmail', owner)
-    expect([get.status, get.body.source, get.body.status.configured, get.body.settings.client_id]).toEqual([
+    const get = await call('GET', GMAIL, owner)
+    expect([get.status, get.body.source, get.body.configured, get.body.settings[0].value]).toEqual([
       200,
       'database',
       true,
@@ -87,12 +88,12 @@ describe('the composed Worker in workerd', () => {
     expect([put.text, get.text, ...w.logs].join('\n')).not.toContain(CLIENT.secret)
   }, 60_000)
 
-  it('with the deployment’s Gmail variables the same PUT is 409 set_by_deployment', async () => {
+  it('with the deployment’s Gmail variables the same PATCH is 409 set_by_deployment', async () => {
     const { w, person, call } = await start({
       GOOGLE_CLIENT_ID: 'env-client.apps.googleusercontent.com',
       GOOGLE_CLIENT_SECRET: 'env-secret',
     })
-    const res = await call('PUT', '/connector-settings/gmail', await person('owner'), PUT)
+    const res = await call('PATCH', GMAIL, await person('owner'), PUT)
     expect([res.status, res.body.error?.code]).toEqual([409, 'set_by_deployment'])
     expect(await w.controlRows('select * from connector_settings')).toEqual([])
   }, 60_000)

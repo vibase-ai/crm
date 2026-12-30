@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { StorageBinding } from '@vibase/storage'
 import { createApp } from './app.js'
 
-// [[CHN737]] D7 ([[CHN748]] group 1): Gmail's route exists only when the composition hands `createApp` a settings port. The Postgres composition hands none.
-// [[API1146]] D1: the kit providers' root routes are gone whatever the composition hands: the operations are the only way in.
+// [[API1146]] D1, [[API1147]] D1: no connector's settings have a root route, whatever the composition hands `createApp`: the operations are the only way in.
 describe('an app composed with no connector settings port (the Postgres composition)', () => {
   const app = createApp({ storage: () => ({}) as StorageBinding })
 
@@ -13,7 +12,7 @@ describe('an app composed with no connector settings port (the Postgres composit
   })
 })
 
-describe('the root routes for kit providers are gone ([[API1146]] D1)', () => {
+describe('the root routes are gone, Gmail’s too ([[API1146]] D1, [[API1147]] D1)', () => {
   const app = createApp({
     storage: () => ({}) as StorageBinding,
     connectorSettings: {
@@ -24,6 +23,9 @@ describe('the root routes for kit providers are gone ([[API1146]] D1)', () => {
   })
   it.each([
     ['GET', '/connector-settings'],
+    ['GET', '/connector-settings/gmail'],
+    ['PUT', '/connector-settings/gmail'],
+    ['DELETE', '/connector-settings/gmail'],
     ['GET', '/connector-settings/zernio'],
     ['PUT', '/connector-settings/zernio'],
     ['DELETE', '/connector-settings/zernio'],

@@ -10811,7 +10811,7 @@ export interface paths {
         };
         /**
          * List the installed connectors’ settings
-         * @description Owners, and agents an owner granted connector_settings:read. One entry per installed provider that declares settings, sorted by provider id: which connectors use it, each setting’s name and whether it is secret, required and set, a plain setting’s value, whether every required setting is set (configured), and the redirect URI to register at the provider when its connector connects through the browser. A secret is never shown: set says whether it is stored. Not paged: there is one entry per provider. Answers 501 provider_not_configured when the deployment has no control-plane database.
+         * @description Owners, and agents an owner granted connector_settings:read. Gmail’s entry (provider gmail) comes first, then one entry per installed provider that declares settings, sorted by provider id: which connectors use it, each setting’s name and whether it is secret, required and set, a plain setting’s value, whether every required setting is set (configured), and the redirect URI to register at the provider when its connector connects through the browser. A secret is never shown: set says whether it is stored. Gmail’s entry also carries the gmail object (push, problems, instance, push_endpoint, connections, usable); a kit provider’s has none. Not paged: there is one entry per provider. Answers 501 provider_not_configured when the deployment has no control-plane database.
          */
         get: operations["connector_settings.list"];
         put?: never;
@@ -10831,21 +10831,21 @@ export interface paths {
         };
         /**
          * Read one provider’s settings
-         * @description Owners, and agents an owner granted connector_settings:read. The entry connector_settings.list gives for one provider id. A secret is never shown. An id that is not an installed provider with settings answers 404 not_found.
+         * @description Owners, and agents an owner granted connector_settings:read. The entry connector_settings.list gives for one provider id. A secret is never shown. The id gmail is Gmail’s entry, with the gmail object. An id that is not gmail or an installed provider with settings answers 404 not_found.
          */
         get: operations["connector_settings.get"];
         put?: never;
         post?: never;
         /**
          * Remove one provider’s settings
-         * @description Owners only. Removes every stored setting of the provider, secrets included: its connectors stop working until the settings are saved again. Answers the entry with nothing set. A provider with nothing stored changes nothing and writes no audit row. One write, recorded in the audit log with the setting names removed.
+         * @description Owners only. Removes every stored setting of the provider, secrets included: its connectors stop working until the settings are saved again. Answers the entry with nothing set. A provider with nothing stored changes nothing and writes no audit row. Gmail (provider gmail) is refused with 409 connections_exist and the count while mailboxes are connected, until the query carries confirm_reconnect=true (they stop syncing and resume when the same client is set again); it is allowed under the deployment source, where it only clears stale rows. One write, recorded in the audit log with the setting names removed.
          */
         delete: operations["connector_settings.delete"];
         options?: never;
         head?: never;
         /**
          * Change one provider’s settings
-         * @description Owners only (connector_settings:write cannot be granted to an agent or a delegated client). A patch: settings and secrets left out are unchanged; a plain setting sent null or blank is cleared; a secret sent blank is unchanged (delete clears it); values are stored trimmed and secrets are stored encrypted with the instance’s encryption secret. Refused before anything is written: 400 validation_error for an unknown setting name or a body of the wrong shape, 400 validation_error with details naming each setting that is required and neither sent nor stored or that the connector’s own check refuses, 409 instance_keys_missing with missing when a secret is sent and the instance has no CREDENTIALS_KEY. One write, recorded in the audit log (audit.list, needs audit:read) with the setting names and never a value. Answers the entry. From the CLI pass the body with --data @file or --data @- so a secret is not on the command line.
+         * @description Owners only (connector_settings:write cannot be granted to an agent or a delegated client). A patch: settings and secrets left out are unchanged; a plain setting sent null or blank is cleared; a secret sent blank is unchanged (delete clears it); values are stored trimmed and secrets are stored encrypted with the instance’s encryption secret. Refused before anything is written: 400 validation_error for an unknown setting name or a body of the wrong shape, 400 validation_error with details naming each setting that is required and neither sent nor stored or that the connector’s own check refuses, 409 instance_keys_missing with missing when a secret is sent and the instance has no CREDENTIALS_KEY. One write, recorded in the audit log (audit.list, needs audit:read) with the setting names and never a value. Gmail (provider gmail) also refuses, in this order and before anything is written: 409 set_by_deployment when the Worker’s Gmail variables set it, 409 instance_keys_missing (also naming OAUTH_STATE_SECRET), 400 validation_error with details from Gmail’s own checks of the stored values merged with the sent ones (the three push settings go together), and 409 connections_exist with the count of mailboxes when the client_id changes, until the body carries confirm_reconnect true. Answers the entry. From the CLI pass the body with --data @file or --data @- so a secret is not on the command line.
          */
         patch: operations["connector_settings.update"];
         trace?: never;
@@ -14595,11 +14595,31 @@ export interface operations {
                                 /** @description A plain setting’s stored value; null for a secret and for a setting that is not set. */
                                 value: string | null;
                             }[];
-                            /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser; null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
+                            /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser (always for gmail); null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
                             redirect_uri: string | null;
                             /** Format: date-time */
                             updated_at: string | null;
                             updated_by: string | null;
+                            /** @description Present on the gmail entry only. */
+                            gmail?: {
+                                /** @description Whether push notifications are on: the whole push trio is set and the GMAIL_SYNC binding is present. */
+                                push: boolean;
+                                /** @description What stops Gmail from working: the names of the missing or malformed variables or settings, never a value. */
+                                problems: string[];
+                                /** @description Whether the instance has the values a stored secret and a connect need (CREDENTIALS_KEY, CREDENTIALS_KEY_VERSION, OAUTH_STATE_SECRET); missing names the ones that are not. */
+                                instance: {
+                                    ready: boolean;
+                                    missing: string[];
+                                };
+                                /** @description The push endpoint for the Pub/Sub push subscription; null over MCP when the instance has no PUBLIC_BASE_URL. */
+                                push_endpoint: string | null;
+                                /** @description The organisation’s Gmail connections that are not disconnected, whatever their status. */
+                                connections: number;
+                                /** @description By secret name: whether the stored secret can be opened with this instance’s encryption key; false when it is not set or was stored under another key. */
+                                usable: {
+                                    [key: string]: boolean;
+                                };
+                            };
                         }[];
                     };
                 };
@@ -14646,11 +14666,31 @@ export interface operations {
                             /** @description A plain setting’s stored value; null for a secret and for a setting that is not set. */
                             value: string | null;
                         }[];
-                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser; null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
+                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser (always for gmail); null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
                         redirect_uri: string | null;
                         /** Format: date-time */
                         updated_at: string | null;
                         updated_by: string | null;
+                        /** @description Present on the gmail entry only. */
+                        gmail?: {
+                            /** @description Whether push notifications are on: the whole push trio is set and the GMAIL_SYNC binding is present. */
+                            push: boolean;
+                            /** @description What stops Gmail from working: the names of the missing or malformed variables or settings, never a value. */
+                            problems: string[];
+                            /** @description Whether the instance has the values a stored secret and a connect need (CREDENTIALS_KEY, CREDENTIALS_KEY_VERSION, OAUTH_STATE_SECRET); missing names the ones that are not. */
+                            instance: {
+                                ready: boolean;
+                                missing: string[];
+                            };
+                            /** @description The push endpoint for the Pub/Sub push subscription; null over MCP when the instance has no PUBLIC_BASE_URL. */
+                            push_endpoint: string | null;
+                            /** @description The organisation’s Gmail connections that are not disconnected, whatever their status. */
+                            connections: number;
+                            /** @description By secret name: whether the stored secret can be opened with this instance’s encryption key; false when it is not set or was stored under another key. */
+                            usable: {
+                                [key: string]: boolean;
+                            };
+                        };
                     };
                 };
             };
@@ -14658,7 +14698,10 @@ export interface operations {
     };
     "connector_settings.delete": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description gmail only: send true to confirm removing the settings while mailboxes are connected; they stop syncing and resume when the same client is set again. */
+                confirm_reconnect?: string;
+            };
             header?: never;
             path: {
                 /** @description A provider id, as listed by connector_settings.list */
@@ -14696,11 +14739,31 @@ export interface operations {
                             /** @description A plain setting’s stored value; null for a secret and for a setting that is not set. */
                             value: string | null;
                         }[];
-                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser; null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
+                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser (always for gmail); null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
                         redirect_uri: string | null;
                         /** Format: date-time */
                         updated_at: string | null;
                         updated_by: string | null;
+                        /** @description Present on the gmail entry only. */
+                        gmail?: {
+                            /** @description Whether push notifications are on: the whole push trio is set and the GMAIL_SYNC binding is present. */
+                            push: boolean;
+                            /** @description What stops Gmail from working: the names of the missing or malformed variables or settings, never a value. */
+                            problems: string[];
+                            /** @description Whether the instance has the values a stored secret and a connect need (CREDENTIALS_KEY, CREDENTIALS_KEY_VERSION, OAUTH_STATE_SECRET); missing names the ones that are not. */
+                            instance: {
+                                ready: boolean;
+                                missing: string[];
+                            };
+                            /** @description The push endpoint for the Pub/Sub push subscription; null over MCP when the instance has no PUBLIC_BASE_URL. */
+                            push_endpoint: string | null;
+                            /** @description The organisation’s Gmail connections that are not disconnected, whatever their status. */
+                            connections: number;
+                            /** @description By secret name: whether the stored secret can be opened with this instance’s encryption key; false when it is not set or was stored under another key. */
+                            usable: {
+                                [key: string]: boolean;
+                            };
+                        };
                     };
                 };
             };
@@ -14727,6 +14790,8 @@ export interface operations {
                     secrets?: {
                         [key: string]: string;
                     };
+                    /** @description gmail only: confirms a change of the Google client while mailboxes are connected, which each then have to reconnect. */
+                    confirm_reconnect?: boolean;
                 };
             };
         };
@@ -14759,11 +14824,31 @@ export interface operations {
                             /** @description A plain setting’s stored value; null for a secret and for a setting that is not set. */
                             value: string | null;
                         }[];
-                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser; null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
+                        /** @description The redirect URI to register at the provider, for a provider whose connector connects through the browser (always for gmail); null otherwise, and null over MCP when the instance has no PUBLIC_BASE_URL. */
                         redirect_uri: string | null;
                         /** Format: date-time */
                         updated_at: string | null;
                         updated_by: string | null;
+                        /** @description Present on the gmail entry only. */
+                        gmail?: {
+                            /** @description Whether push notifications are on: the whole push trio is set and the GMAIL_SYNC binding is present. */
+                            push: boolean;
+                            /** @description What stops Gmail from working: the names of the missing or malformed variables or settings, never a value. */
+                            problems: string[];
+                            /** @description Whether the instance has the values a stored secret and a connect need (CREDENTIALS_KEY, CREDENTIALS_KEY_VERSION, OAUTH_STATE_SECRET); missing names the ones that are not. */
+                            instance: {
+                                ready: boolean;
+                                missing: string[];
+                            };
+                            /** @description The push endpoint for the Pub/Sub push subscription; null over MCP when the instance has no PUBLIC_BASE_URL. */
+                            push_endpoint: string | null;
+                            /** @description The organisation’s Gmail connections that are not disconnected, whatever their status. */
+                            connections: number;
+                            /** @description By secret name: whether the stored secret can be opened with this instance’s encryption key; false when it is not set or was stored under another key. */
+                            usable: {
+                                [key: string]: boolean;
+                            };
+                        };
                     };
                 };
             };

@@ -16,7 +16,7 @@ export const INSTANCE = {
   CREDENTIALS_KEY: Buffer.from(KEY).toString('base64'),
   PUBLIC_BASE_URL: AUTH_BASE,
 }
-export const SETTINGS_URL = '/connector-settings/gmail'
+export const SETTINGS_URL = '/meta/v1/connector-settings/gmail'
 export const declared = createVibaseRegistry().declaredScopes()
 
 export type Env = Record<string, unknown>

@@ -7,21 +7,18 @@ import { describe, expect, it } from 'vitest'
 // appears as a literal only in the line that defines its constant (a comment may name it).
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..')
 // `channels/gmail/push.js` is a module path, not the URL
-const OLD = [/\/oauth\/google\/callback/, /\/gmail\/push(?!\.js)/, /\/webhooks\/clerk/]
-const NEW = ['/oauth/callback/google', '/inbound/gmail', '/inbound/clerk', '/connector-settings/gmail']
+// `/connector-settings/gmail` is no route since [[API1147]]: Gmail is the `gmail` provider of `/meta/v1/connector-settings/{provider}`, and no source holds the root path (the meta path ends the same way).
+const OLD = [
+  /\/oauth\/google\/callback/,
+  /\/gmail\/push(?!\.js)/,
+  /\/webhooks\/clerk/,
+  /(?<!\/meta\/v1)\/connector-settings\/gmail/,
+]
+const NEW = ['/oauth/callback/google', '/inbound/gmail', '/inbound/clerk']
 const DEFINITIONS = [
   /export const CALLBACK_PATH = '\/oauth\/callback\/google'/,
   /export const PUSH_PATH = '\/inbound\/gmail'/,
   /export const CLERK_WEBHOOK_PATH = '\/inbound\/clerk'/,
-  /export const GMAIL_SETTINGS_PATH = '\/connector-settings\/gmail'/,
-]
-// The workspace app's bundle holds no `@vibase/api` module (server-d1's `build-app.test.ts`), so it defines its own copy, in this one file
-// only; server-d1's `src/app/session/api.test.ts` holds it equal to the constant ([[CHN749]]).
-const APP_COPIES = [
-  {
-    file: 'packages/server-d1/src/app/session/api.ts',
-    line: /^export const APP_GMAIL_SETTINGS_PATH = '\/connector-settings\/gmail'$/,
-  },
 ]
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -67,10 +64,7 @@ describe('machine-endpoint paths in non-test source (API503 D2)', () => {
       readFileSync(f, 'utf8')
         .split('\n')
         .flatMap((l, i) =>
-          !isComment(l) &&
-          NEW.some((n) => l.includes(n)) &&
-          !DEFINITIONS.some((d) => d.test(l)) &&
-          !APP_COPIES.some((c) => c.file === relative(ROOT, f) && c.line.test(l))
+          !isComment(l) && NEW.some((n) => l.includes(n)) && !DEFINITIONS.some((d) => d.test(l))
             ? [`${relative(ROOT, f)}:${i + 1}: ${l.trim().slice(0, 100)}`]
             : [],
         ),

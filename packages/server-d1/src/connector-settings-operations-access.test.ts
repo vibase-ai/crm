@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineConnector, defineProvider } from '@vibase/connector'
 import { uuidv7 } from '@vibase/storage'
+import { clerkUser, mintClerkToken } from '@vibase/api/test/clerk'
+import { AUTH_BASE } from './test/auth-kit.js'
+import { INSTANCE, SETTINGS_URL } from './test/connector-settings-kit.js'
+import { bootstrapD1, clerkKit, composeD1Worker as composeKitWorker, openWorkerD1 } from './test/kit.js'
 import { openSettingsKit, request, type SettingsKit } from './test/connector-settings-kit.js'
 
 // [[API1146]] group 2 and 7: who may call `connector_settings.list|get|update|delete` (the matrix of caller x operation, REST and MCP), and that the surfaces carry the operations: OpenAPI, the MCP tool list.
@@ -29,37 +33,46 @@ const acmeMail = defineConnector({
   connect: async (input) => ({ account_id: input.address, capabilities: input.capabilities }),
 })
 const worker = () => k.compose({}, { connectors: [acmeMail] } as never)
-const BODY = { settings: { region: 'eu' }, secrets: { api_key: 'sk-matrix-PLAINTEXT' } }
 const BASE = '/meta/v1/connector-settings'
 
-const OPS = [
-  { op: 'list', tool: 'connector_settings_list', write: false, method: 'GET', path: BASE, args: {} },
-  {
-    op: 'get',
-    tool: 'connector_settings_get',
-    write: false,
-    method: 'GET',
-    path: `${BASE}/acme`,
-    args: { provider: 'acme' },
-  },
-  {
-    op: 'update',
-    tool: 'connector_settings_update',
-    write: true,
-    method: 'PATCH',
-    path: `${BASE}/acme`,
-    args: { provider: 'acme', ...BODY },
-    body: BODY,
-  },
-  {
-    op: 'delete',
-    tool: 'connector_settings_delete',
-    write: true,
-    method: 'DELETE',
-    path: `${BASE}/acme`,
-    args: { provider: 'acme' },
-  },
-] as const
+/** The four operations of one provider: a kit provider and Gmail ([[API1147]] D10: the matrix reruns with `gmail`, one case per caller kind and operation). */
+const opsOf = (provider: string, body: Record<string, unknown>) =>
+  [
+    { op: 'list', tool: 'connector_settings_list', write: false, method: 'GET', path: BASE, args: {} },
+    {
+      op: 'get',
+      tool: 'connector_settings_get',
+      write: false,
+      method: 'GET',
+      path: `${BASE}/${provider}`,
+      args: { provider },
+    },
+    {
+      op: 'update',
+      tool: 'connector_settings_update',
+      write: true,
+      method: 'PATCH',
+      path: `${BASE}/${provider}`,
+      args: { provider, ...body },
+      body,
+    },
+    {
+      op: 'delete',
+      tool: 'connector_settings_delete',
+      write: true,
+      method: 'DELETE',
+      path: `${BASE}/${provider}`,
+      args: { provider },
+    },
+  ] as const
+const PROVIDERS = {
+  acme: opsOf('acme', { settings: { region: 'eu' }, secrets: { api_key: 'sk-matrix-PLAINTEXT' } }),
+  gmail: opsOf('gmail', {
+    settings: { client_id: 'matrix.apps.googleusercontent.com' },
+    secrets: { client_secret: 'sk-matrix-PLAINTEXT' },
+  }),
+}
+const OPS = PROVIDERS.acme
 
 const agentKey = async (scopes: string[]) => {
   await k.w.d1.prepare('update agents set scopes = ?').bind(JSON.stringify(scopes)).run()
@@ -92,6 +105,10 @@ const who: Who[] = [
   },
 ]
 
+const MATRIX = who.flatMap((caller) =>
+  Object.entries(PROVIDERS).map(([provider, ops]) => ({ name: caller.name, provider, caller, ops })),
+)
+
 const mcp = (w: ReturnType<typeof worker>, token: string, name: string, args: Record<string, unknown>) =>
   request(w, 'POST', '/mcp', {
     token,
@@ -103,8 +120,8 @@ const mcpText = (res: { text: string }) => {
   return JSON.parse(data ? data.slice(5) : res.text)
 }
 
-describe.each(who)('REST: $name', (caller) => {
-  it.each(OPS)('$op answers the matrix', async (o) => {
+describe.each(MATRIX)('REST: $name, $provider', ({ caller, ops }) => {
+  it.each(ops)('$op answers the matrix', async (o) => {
     const w = worker()
     const token = await caller.token()
     const res = await request(w, o.method, o.path, { token, ...('body' in o ? { body: o.body } : {}) })
@@ -119,8 +136,8 @@ describe.each(who)('REST: $name', (caller) => {
   })
 })
 
-describe.each(who)('MCP: $name', (caller) => {
-  it.each(OPS)('$tool answers the matrix', async (o) => {
+describe.each(MATRIX)('MCP: $name, $provider', ({ caller, ops }) => {
+  it.each(ops)('$tool answers the matrix', async (o) => {
     const w = worker()
     const token = await caller.token()
     const res = await mcp(w, token, o.tool, o.args)
@@ -209,4 +226,43 @@ describe('the surfaces carry the operations (group 7)', () => {
       'connector_settings_list',
     ])
   })
+})
+
+// [[API1147]] D10, moved from the old route's suite ([[CHN737]] D7): Gmail's entry under the alternative provider, and its redirect URI and push endpoint built on the request's origin or PUBLIC_BASE_URL.
+describe('Clerk (the alternative provider)', () => {
+  it('the workspace authenticator’s owner may read Gmail’s entry; a member and an agent account may not; the two URLs follow PUBLIC_BASE_URL', async () => {
+    const w = await openWorkerD1()
+    try {
+      const ck = await clerkKit()
+      await w.d1.prepare('drop table if exists d1_migrations').run()
+      await bootstrapD1(w.d1, { organizationName: 'Clerk', agentName: 'seed', authOrgId: ck.issuer.issuer })
+      const wk = composeKitWorker({ ...ck.env, DB: w.d1, ...INSTANCE }, { fetch: ck.fetch })
+      const answers: unknown[] = []
+      for (const role of ['owner', 'member', 'agent']) {
+        const sub = `user_${role}`
+        ck.profiles.set(sub, clerkUser({ id: sub, email: `${role}@x.test`, role }))
+        const token = await mintClerkToken(ck.issuer, { sub, extra: { vibase_role: role } })
+        const res = await request(wk, 'GET', SETTINGS_URL, { token })
+        answers.push([role, res.status, res.body.error?.code])
+      }
+      const owner = await mintClerkToken(ck.issuer, { sub: 'user_owner', extra: { vibase_role: 'owner' } })
+      const urls = async (base: string | undefined) => {
+        const other = composeKitWorker({ ...ck.env, DB: w.d1, ...INSTANCE, PUBLIC_BASE_URL: base }, { fetch: ck.fetch })
+        const { body } = await request(other, 'GET', SETTINGS_URL, { token: owner })
+        return [body.redirect_uri, body.gmail.push_endpoint]
+      }
+      expect(await urls(undefined)).toEqual([`${AUTH_BASE}/oauth/callback/google`, `${AUTH_BASE}/inbound/gmail`])
+      expect(await urls('https://crm.example/')).toEqual([
+        'https://crm.example/oauth/callback/google',
+        'https://crm.example/inbound/gmail',
+      ])
+      expect(answers).toEqual([
+        ['owner', 200, undefined],
+        ['member', 403, 'insufficient_scope'],
+        ['agent', 403, 'insufficient_scope'],
+      ])
+    } finally {
+      await w.dispose()
+    }
+  }, 30_000)
 })

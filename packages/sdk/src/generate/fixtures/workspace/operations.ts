@@ -2251,7 +2251,8 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "http": "DELETE",
     "path": "/meta/v1/connector-settings/{provider}",
     "fields": {
-      "provider": "path"
+      "provider": "path",
+      "confirm_reconnect": "query"
     },
     "body": false,
     "output": "json",
@@ -2293,7 +2294,8 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "fields": {
       "provider": "path",
       "settings": "body",
-      "secrets": "body"
+      "secrets": "body",
+      "confirm_reconnect": "body"
     },
     "body": true,
     "output": "json",

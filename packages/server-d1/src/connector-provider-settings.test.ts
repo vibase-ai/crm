@@ -127,8 +127,8 @@ describe('group 3: the entry and the list (D4)', () => {
     const res = await request(w, 'GET', BASE, { token })
     expect(res.status).toBe(200)
     expect(Object.keys(res.body)).toEqual(['data'])
-    expect(res.body.data.map((p: any) => p.provider)).toEqual(['acme', 'zed'])
-    const [p, z] = res.body.data
+    expect(res.body.data.map((p: any) => p.provider)).toEqual(['gmail', 'acme', 'zed'])
+    const [, p, z] = res.body.data
     expect(p.connectors).toEqual(['acme-dms', 'acme-mail'])
     expect(p.source).toBe('database')
     expect(p.settings).toEqual([
@@ -143,18 +143,15 @@ describe('group 3: the entry and the list (D4)', () => {
     expect(res.text).not.toContain(KEY.api_key)
   })
 
-  it('a provider with no settings is absent; nothing installed with settings is an empty list', async () => {
+  it('a provider with no settings is absent; nothing installed with settings leaves Gmail’s entry alone in the list', async () => {
     const token = await owner()
     for (const connectors of [[quietMail], []] as const) {
       const res = await request(worker([...connectors]), 'GET', BASE, { token })
-      expect([res.status, res.body]).toEqual([200, { data: [] }])
+      expect([res.status, res.body.data.map((e: any) => e.provider)]).toEqual([200, ['gmail']])
     }
   })
 
   it.each([
-    ['GET', 'gmail (until API1147)', 'gmail'],
-    ['PATCH', 'gmail (until API1147)', 'gmail'],
-    ['DELETE', 'gmail (until API1147)', 'gmail'],
     ['GET', 'not installed', 'nope'],
     ['PATCH', 'not installed', 'nope'],
     ['DELETE', 'not installed', 'nope'],
@@ -372,12 +369,15 @@ describe('group 4: no secret leaves the store (D5)', () => {
   })
 })
 
-describe('group 7: the root routes are gone, Gmail’s stays', () => {
+describe('group 7: the root routes are gone, Gmail’s too', () => {
   it.each([
     ['GET', '/connector-settings'],
     ['GET', '/connector-settings/acme'],
     ['PUT', '/connector-settings/acme'],
     ['DELETE', '/connector-settings/acme'],
+    ['GET', '/connector-settings/gmail'],
+    ['PUT', '/connector-settings/gmail'],
+    ['DELETE', '/connector-settings/gmail'],
   ])('%s %s at the root is no route, for the owner', async (method, path) => {
     const res = await request(worker(), method, path, {
       token: await owner(),
@@ -387,24 +387,34 @@ describe('group 7: the root routes are gone, Gmail’s stays', () => {
     expect([await stored(), await audits()]).toEqual([[], []])
   })
 
-  it('with a kit provider installed, /connector-settings/gmail is still Gmail’s route (its view, its refusals)', async () => {
+  it('with a kit provider declaring the id gmail installed, the operations’ gmail is still Gmail’s (its entry, its refusals)', async () => {
     const w = k.compose({}, { connectors: [acmeMail, connector('gmail-like', gmailLike)] } as never)
     const token = await owner()
     const res = await request(w, 'GET', SETTINGS_URL, { token })
     expect(res.status).toBe(200)
-    expect(res.body.connector).toBe('gmail')
-    expect(res.body.secrets).toBeDefined()
-    const bad = await request(w, 'PUT', SETTINGS_URL, { token, body: { settings: { k: 'x' } } })
+    expect([res.body.provider, res.body.connectors]).toEqual(['gmail', ['gmail']])
+    expect(res.body.gmail).toBeDefined()
+    const bad = await request(w, 'PATCH', SETTINGS_URL, { token, body: { secrets: { k: 'x' } } })
     expect([bad.status, bad.body.error.code]).toEqual([400, 'validation_error'])
   })
 
-  it('a kit provider declaring the id gmail is not listed and writes nothing under gmail through the operations', async () => {
+  it('confirm_reconnect is Gmail’s: a kit provider’s update and delete refuse it (API1147 D10)', async () => {
+    const w = worker()
+    const token = await owner()
+    const update = await request(w, 'PATCH', `${BASE}/acme`, { token, body: { ...GOOD, confirm_reconnect: true } })
+    expect([update.status, update.body.error.code]).toEqual([400, 'validation_error'])
+    const remove = await request(w, 'DELETE', `${BASE}/acme?confirm_reconnect=true`, { token })
+    expect([remove.status, remove.body.error.code]).toEqual([400, 'validation_error'])
+    expect([await stored(), await audits()]).toEqual([[], []])
+  })
+
+  it('a kit provider declaring the id gmail is not listed beside Gmail’s entry and writes nothing under gmail', async () => {
     const w = k.compose({}, { connectors: [acmeMail, connector('gmail-like', gmailLike)] } as never)
     const token = await owner()
     const idx = await request(w, 'GET', BASE, { token })
-    expect(idx.body.data.map((p: any) => p.provider)).toEqual(['acme'])
+    expect(idx.body.data.map((p: any) => p.provider)).toEqual(['gmail', 'acme'])
     const via = await request(w, 'PATCH', `${BASE}/gmail`, { token, body: { secrets: { k: 'x' } } })
-    expect(via.status).toBe(404)
+    expect([via.status, via.body.error.code]).toEqual([400, 'validation_error'])
     expect(await stored()).toEqual([])
   })
 })
