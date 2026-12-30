@@ -545,11 +545,15 @@ it('OpenAPI send request and 202 receipt publish the same strict schema as the g
     type: 'string',
     description: expect.stringContaining('65536 UTF-8 bytes'),
   })
+  // [[CHN1151]] D1/D8: `to` is not email-only, so its items carry no email format and say so; cc and bcc keep it.
   expect(schema.properties.to).toMatchObject({
     type: 'array',
     maxItems: 50,
-    items: { type: 'string', format: 'email' },
+    description: expect.stringContaining('E.164'),
+    items: { type: 'string' },
   })
+  expect(schema.properties.to.items.format).toBeUndefined()
+  for (const field of ['cc', 'bcc']) expect(schema.properties[field].items).toMatchObject({ format: 'email' })
   expect(schema.properties.mode.enum).toEqual(['new', 'reply'])
   expect(op.responses['202'].content['application/json'].schema.properties).toMatchObject({
     id: { type: 'string', format: 'uuid' },

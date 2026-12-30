@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sendInput } from './send-input.js'
+import { PHONE_REFUSAL, sendInput } from './send-input.js'
 
 const base = {
   connection_id: '019a0000-0000-7000-8000-000000000001',
@@ -43,5 +43,51 @@ describe('Gmail send input contract', () => {
       mode: 'reply',
       body: base.body,
     })
+  })
+})
+
+// [[CHN1151]] D1: `to` takes an email or an E.164 phone; cc and bcc stay email only.
+describe('the recipient forms of `to`', () => {
+  const to = (...v: string[]) => sendInput.safeParse({ ...base, to: v })
+  it.each([
+    ['+1 (555) 010-0200', '+15550100200'],
+    ['+44.20.7946.0958', '+442079460958'],
+    [' +15550100200 ', '+15550100200'],
+  ])('normalises the phone %j to %j', (entry, bare) => {
+    expect(to(entry).data?.to).toEqual([bare])
+  })
+  it.each(['+1555', '+1555010020012345678', '+0155501002', '+1555abc0200', '+', '+ 1 2'])(
+    'refuses the + entry %j with the phone message',
+    (entry) => {
+      const out = to(entry)
+      expect(out.success).toBe(false)
+      expect(out.error?.issues[0]?.message).toBe(PHONE_REFUSAL)
+    },
+  )
+  it('keeps a + entry with an @ as an email, lower-cased', () => {
+    expect(to('+Tag@Example.test').data?.to).toEqual(['+tag@example.test'])
+  })
+  it('refuses a bare national number with the email message', () => {
+    const out = to('5550100200')
+    expect(out.success).toBe(false)
+    expect(out.error?.issues[0]?.message).toBe('Invalid email address')
+  })
+  it('deduplicates across both forms', () => {
+    expect(to('+1 555 0100 200', '+15550100200', 'a@example.test', 'A@example.test').data?.to).toEqual([
+      '+15550100200',
+      'a@example.test',
+    ])
+  })
+  it('answers a too-long email in to exactly as in cc', () => {
+    const long = `${'a'.repeat(250)}@example.test`
+    const messages = (field: string) =>
+      sendInput.safeParse({ ...base, [field]: [long] }).error?.issues.map((i) => i.message)
+    expect(messages('to')?.length).toBeGreaterThan(0)
+    expect(messages('to')).toEqual(messages('cc'))
+  })
+  it.each(['cc', 'bcc'])('refuses a phone in %s with the email message', (field) => {
+    const out = sendInput.safeParse({ ...base, [field]: ['+15550100200'] })
+    expect(out.success).toBe(false)
+    expect(out.error?.issues[0]?.message).toBe('Invalid email address')
   })
 })

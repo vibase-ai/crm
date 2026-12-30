@@ -536,3 +536,95 @@ describe('group 8: the approval path (invariant 9, decision 4)', () => {
 })
 
 void DM_ID
+
+// [[CHN1151]] D3, D4, D7: a phone in `to` answers by the channel of the send.
+describe('CHN1151: a phone in `to`', () => {
+  const PHONE = '+14155550177'
+  const EMAIL_REFUSAL = 'Invalid email address'
+  const mailThread = async () => {
+    const connection = await k.connect(mailer, MAIL_OWN)
+    await k.hostFor(mailer).capture(connection, [
+      {
+        provider_message_id: 'e1',
+        provider_thread_id: 'mail-thread-1',
+        external_id: '<e1@x.test>',
+        in_reply_to: null,
+        thread_hints: [],
+        occurred_at: '2026-12-01T09:00:00.000Z',
+        subject: 'Question',
+        participants: [
+          { kind: 'email', value: 'ann@example.test', role: 'from' },
+          { kind: 'email', value: MAIL_OWN, role: 'to' },
+        ],
+        sent_by_connection: false,
+        text: 'a question',
+        attachments: [],
+        original: { bytes: bytes('x'), ext: 'eml', content_type: 'message/rfc822' },
+      } as never,
+    ])
+    return { connection, thread: (await k.rows('threads', "channel = 'email'"))[0]!.id as string }
+  }
+  const newMail = (connection: string, to: string[]) =>
+    k.call(writer, 'POST', SEND, {
+      connection_id: connection,
+      mode: 'new',
+      subject: 'Hi',
+      to,
+      body: 'x',
+      idempotency_key: `n${keys++}`,
+    })
+  it('an email connector new send is 400 Invalid email address, nothing queued or sent', async () => {
+    const connection = await k.connect(mailer, MAIL_OWN)
+    const events = (await k.events()).length
+    const out = await newMail(connection, [PHONE])
+    expect([...code(out), out.body.error.message]).toEqual([400, 'validation_error', EMAIL_REFUSAL])
+    await noExecution()
+    expect((await k.events()).length).toBe(events)
+    expect(mailSend).not.toHaveBeenCalled()
+  })
+  it('an email connector reply is 400 Invalid email address, nothing queued or sent', async () => {
+    const { connection, thread } = await mailThread()
+    const events = (await k.events()).length
+    const out = await reply(connection, thread, { to: [PHONE] })
+    expect([...code(out), out.body.error.message]).toEqual([400, 'validation_error', EMAIL_REFUSAL])
+    await noExecution()
+    expect((await k.events()).length).toBe(events)
+    expect(mailSend).not.toHaveBeenCalled()
+  })
+  it.each([THEM, OTHER])('a WhatsApp reply with %s in to is 422 recipients_not_allowed', async (number) => {
+    const { connection, thread } = await dmThread()
+    const out = await reply(connection, thread, { to: [number] })
+    expect(code(out)).toEqual([422, 'recipients_not_allowed'])
+    expect(out.body.error.message).toBe('a WhatsApp reply goes to the conversation; send no recipients')
+    await noExecution()
+    expect(dmCalls.sent).toEqual([])
+  })
+  it('new on the DM connection with a phone and a subject is 422 template_required', async () => {
+    const connection = await k.connect(dm, OWN)
+    expect(code(await newMail(connection, [PHONE]))).toEqual([422, 'template_required'])
+    await noExecution()
+  })
+  it('new on the DM connection with a phone and no subject is 400', async () => {
+    const connection = await k.connect(dm, OWN)
+    const out = await k.call(writer, 'POST', SEND, {
+      connection_id: connection,
+      mode: 'new',
+      to: [PHONE],
+      body: 'x',
+      idempotency_key: 'nosubject',
+    })
+    expect(code(out)).toEqual([400, 'validation_error'])
+    expect(out.body.error.message).toContain(
+      'reply requires thread_id and forbids subject; new requires subject and forbids thread_id',
+    )
+    await noExecution()
+  })
+  it('a proposal with a phone on a WhatsApp reply is created, then refused at approval with 422', async () => {
+    const { connection, thread } = await dmThread()
+    const p = await proposeReply(connection, thread, { to: [THEM] })
+    expect(p.status).toBe(201)
+    expect(code(await approve(p.body.id))).toEqual([422, 'recipients_not_allowed'])
+    await noExecution()
+    expect(dmCalls.sent).toEqual([])
+  })
+})

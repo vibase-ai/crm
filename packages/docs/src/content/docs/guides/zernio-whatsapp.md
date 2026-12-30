@@ -70,7 +70,7 @@ Each hourly sweep first reads the account in Zernio. If Zernio says the account 
 
 ## Reply
 
-`messages.send` on a WhatsApp thread, with no recipients, replies in the conversation. The rules are WhatsApp's:
+`messages.send` on a WhatsApp thread, with no recipients, replies in the conversation: the message goes to the thread's one other participant. A reply that names a recipient, a phone number in `to` (the customer's own included) or an address in `cc` or `bcc`, is refused with `422 recipients_not_allowed`. The rules are WhatsApp's:
 
 - A free-form reply is allowed only **within 24 hours of the customer's last message**. After that, or to start a conversation, WhatsApp needs an approved template, which Vibase does not send yet: Zernio's `template_required` is the send's outcome.
 - A customer who opted out (`recipient_opted_out`) or a number WhatsApp restricted (`whatsapp_account_restricted`) is refused with that code.

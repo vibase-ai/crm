@@ -1,5 +1,5 @@
 import { enqueuedOperation } from '../executions/enqueue.js'
-import { RECIPIENTS_REQUIRED, recipientCountOk, sendInput } from './send-input.js'
+import { isPhoneRecipient, RECIPIENTS_REQUIRED, recipientCountOk, sendInput } from './send-input.js'
 import { CONNECTOR_CHANNELS } from '../vocabularies.js'
 import { sql, type SqlBool } from 'kysely'
 import { defineOperation, memberOf, readAll, readMaybe, unit, type QueryContext, type Row } from '@vibase/storage'
@@ -178,7 +178,12 @@ async function authorise(
         'recipients_not_allowed',
         `a ${labelOf(channel)} reply goes to the conversation; send no recipients`,
       )
-  } else if (reply && !recipientCountOk(args)) throw new ApiError(400, 'validation_error', RECIPIENTS_REQUIRED)
+  } else {
+    // [[CHN1151]] D3: an email send takes addresses only; a phone in `to` is the email rule's refusal, after the connection, anchor and channel and before the count, the counterpart and do-not-contact.
+    if (((args.to ?? []) as string[]).some(isPhoneRecipient))
+      throw new ApiError(400, 'validation_error', 'Invalid email address')
+    if (reply && !recipientCountOk(args)) throw new ApiError(400, 'validation_error', RECIPIENTS_REQUIRED)
+  }
   // D9, decision 2: the one other participant the reply goes to.
   const other = direct ? (planned.counterparts.length === 1 ? planned.counterparts[0]! : null) : null
   if (direct && !other)
@@ -235,7 +240,7 @@ export function messageSendOperation(connectors: readonly InstalledConnector[] =
     name: 'messages.send',
     summary: 'Send plain-text email, or reply on a direct-message thread',
     description:
-      "Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact.",
+      "Sends from a connected Gmail mailbox or from a connector's connection that can send (an installed connector's, as schema.get lists it). Email: mode new with a subject and one to fifty recipients, or mode reply with a thread_id and one to fifty recipients. A direct-message thread (WhatsApp): mode reply with a thread_id and no recipients (422 recipients_not_allowed if you pass any); the message goes to the thread's one other participant (409 no_counterpart when there is not exactly one), from the connection's own number. Mode new on a direct-message connection is 422 template_required. A recipient in to is an email address, or a phone number in E.164 form (+ then 7 to 15 digits) for a direct-message channel; a phone in to on an email send is 400 validation_error ('Invalid email address'), and cc and bcc take email only. A send is category outreach unless you pass category: service, and outreach to a recipient whose contact has do_not_contact is 409 recipient_do_not_contact.",
     path: '/messages/send',
     scope: { resource: 'messages', action: 'write' },
     readScope: { resource: 'messages', action: 'read' },

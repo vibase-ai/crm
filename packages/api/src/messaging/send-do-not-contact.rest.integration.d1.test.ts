@@ -535,3 +535,42 @@ describe('the window that stays open (853.4)', () => {
     expect(await k.rows('action_executions')).toHaveLength(1)
   })
 })
+
+// [[CHN1151]] D3: a phone in `to` on a Gmail send is the email rule's refusal, in `authorise`'s order.
+describe('a phone in `to` on a Gmail send (CHN1151 D3)', () => {
+  const PHONE = '+15550100200'
+  const EMAIL_REFUSAL = 'Invalid email address'
+  it.each(MODES)('%s: 400 validation_error, and nothing is queued or recorded', async (mode) => {
+    const patch = { ...(await inMode(mode)), to: [PHONE] }
+    const before = await state()
+    const out = await direct(patch)
+    expect([out.status, out.body.error?.code, out.body.error?.message]).toEqual([
+      400,
+      'validation_error',
+      EMAIL_REFUSAL,
+    ])
+    expect(await state()).toEqual(before)
+    expect(await k.rows('action_executions')).toEqual([])
+  })
+  it('a connection that cannot send answers first', async () => {
+    await k.d1.prepare('update connections set granted_scopes=? where id=?').bind('[]', connection).run()
+    expect(code(await direct({ to: [PHONE] }))).toEqual([409, 'connection_cannot_send'])
+  })
+  it('a reply with no anchor on the connection answers first', async () => {
+    const out = await direct({ mode: 'reply', thread_id: uuidv7(), subject: undefined, to: [PHONE] })
+    expect(code(out)).toEqual([409, 'no_sendable_connection'])
+  })
+  it('a phone beside a do-not-contact email is 400, not 409', async () => {
+    await person(FLAGGED)
+    expect(code(await direct({ to: [PHONE, FLAGGED] }))).toEqual([400, 'validation_error'])
+    expect(await k.rows('action_executions')).toEqual([])
+  })
+  it('a proposal with a phone is created and refused at approval with 400, executing nothing', async () => {
+    const p = await ok(propose({ to: [PHONE] }), 201)
+    const out = await approve(p.id)
+    expect(code(out)).toEqual([400, 'validation_error'])
+    expect(out.body.error.message).toBe(EMAIL_REFUSAL)
+    expect(await k.rows('action_executions')).toEqual([])
+  })
+})
+const code = (out: Res) => [out.status, out.body?.error?.code]
