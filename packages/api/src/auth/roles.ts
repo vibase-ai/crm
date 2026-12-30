@@ -91,6 +91,9 @@ export const SCOPE_POLICY: ScopePolicy = {
   'oauth_clients:write': { member: false, agentGrantable: false },
   // The control-plane audit log ([[CORE261]] P2): owner-held, never a member scope; an owner may grant it to an agent, but it is not in any default grant (`NOT_DEFAULT_GRANT`). No write scope: only the control store writes the log.
   'audit:read': { member: false, agentGrantable: true },
+  // Connector settings ([[API1146]] D3): `read` shows which connectors are installed and whether they are set up (never a secret): owners and the agents they grant, in the default grant. `write` sets a provider credential: the owner's, never an agent's or a delegated client's.
+  'connector_settings:read': { member: false, agentGrantable: true },
+  'connector_settings:write': { member: false, agentGrantable: false },
 }
 
 /**

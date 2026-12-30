@@ -32,6 +32,15 @@ Sign in as an owner and open **Connected accounts** (`https://<your host>/app/ac
 
 Later, **Edit** and **Remove** are on the Gmail row of the **Channels** card. Changing the client over connected mailboxes means each of them has to be reconnected.
 
+The same from the command line, signed in as the owner (`vibase login`): Gmail is the provider `gmail` of the connector settings operations. Put the body in a file or on stdin, so the secret is not on the command line:
+
+```bash
+vibase connector-settings update gmail --data @gmail.json
+vibase connector-settings get gmail
+```
+
+where `gmail.json` holds `{"settings":{"client_id":"<id>.apps.googleusercontent.com"},"secrets":{"client_secret":"<secret>"}}`. A setting you leave out is unchanged, and `null` clears a plain one. `get` shows whether each value is set, whether the stored secret is usable, the redirect URI and push endpoint, and the connected mailboxes; the secret is never shown. Changing the client ID while mailboxes are connected is refused with the count until the body also holds `"confirm_reconnect": true`, and each of them then has to be reconnected. `vibase connector-settings delete gmail` removes the settings; with mailboxes connected add `--confirm-reconnect true`, and they resume when the same client is set again. When the deployment's variables set Gmail (see below) the update is refused with `set_by_deployment`.
+
 ### 3. Optional: live push
 
 Without push, Vibase reads each mailbox every 15 minutes. With push, Gmail tells Vibase about new mail through Google Pub/Sub, and it arrives within about a minute. In the same Google Cloud project:

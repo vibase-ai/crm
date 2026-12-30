@@ -16,7 +16,7 @@ export async function expectWorkerAccepts(keys: {
     const owner = await k.person('owner')
     const answer = await request(worker, 'GET', SETTINGS_URL, { token: await owner.session() })
     expect(answer.status, answer.text).toBe(200)
-    expect(answer.body.instance).toEqual({ ready: true, missing: [] })
+    expect(answer.body.gmail.instance).toEqual({ ready: true, missing: [] })
   } finally {
     await k.dispose()
   }

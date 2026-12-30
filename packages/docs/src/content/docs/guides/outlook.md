@@ -49,15 +49,15 @@ In the [Microsoft Entra admin center](https://entra.microsoft.com/), under **App
 
 ## Enter it in Vibase
 
-Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). In **Connector settings**, for `microsoft`, save:
+Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add**, then **Set up** beside Microsoft, and save:
 
 | Setting | |
 | --- | --- |
-| `client_id` | the app's **Application (client) ID**, a GUID (required) |
-| `client_secret` | the secret's value (stored sealed, never shown again; required) |
-| `tenant` | `common` (the default: work, school and personal accounts), `organizations`, `consumers`, a tenant id or a domain name |
+| `client_id` (**Client ID**) | the app's **Application (client) ID**, a GUID (required) |
+| `client_secret` (**Client secret**) | the secret's value (stored sealed, never shown again; required) |
+| `tenant` (**Tenant**) | `common` (the default: work, school and personal accounts), `organizations`, `consumers`, a tenant id or a domain name |
 
-The same can be done from the command line as the owner: `PUT /connector-settings/microsoft` with `{"settings":{"client_id":"…"},"secrets":{"client_secret":"…"}}`.
+The same can be done from the command line as the owner, with the body on stdin so the secret is not on the command line: `vibase connector-settings update microsoft --data @-`, given `{"settings":{"client_id":"…"},"secrets":{"client_secret":"…"}}`. `vibase connector-settings get microsoft` shows what is set (a secret only as set, never its value), and the redirect URI to register at Microsoft.
 
 ## Connect a mailbox
 

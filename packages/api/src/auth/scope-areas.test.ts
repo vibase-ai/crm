@@ -38,7 +38,7 @@ describe('scope areas (UI449 D1, D2)', () => {
       ['crm', ['contacts', 'companies', 'deals', 'pipelines', 'tasks', 'notes', 'tags', 'associations']],
       ['messages', ['interactions', 'calendar_events', 'messages', 'files', 'connections', 'blocked_senders', 'forms']],
       ['activity', ['events', 'action_requests']],
-      ['integrations', ['webhooks', 'inbound_endpoints', 'inbound_webhooks', 'schema']],
+      ['integrations', ['webhooks', 'inbound_endpoints', 'inbound_webhooks', 'schema', 'connector_settings']],
       ['admin', ['members', 'agents', 'invitations', 'oauth_clients', 'audit']],
       ['custom', []],
     ])
@@ -47,6 +47,15 @@ describe('scope areas (UI449 D1, D2)', () => {
   it('covers every declared scope’s resource exactly once, with a name and a sentence each', () => {
     expect(problems(SCOPE_AREAS)).toEqual([])
     for (const s of declared) expect(areaOfScope(s), s).not.toBeNull()
+  })
+
+  it('[[API1146]] D3: connector_settings sits in integrations, labelled, and the area’s sentence names it', () => {
+    expect(areaOfScope('connector_settings:read')).toBe('integrations')
+    expect(areaOfScope('connector_settings:write')).toBe('integrations')
+    expect(RESOURCE_LABELS.connector_settings).toBe('Connector settings')
+    expect(SCOPE_AREAS.find((a) => a.key === 'integrations')!.sentence).toContain(
+      'which connectors are installed and how they are set up',
+    )
   })
 
   it('absence mutations: a dropped, an undeclared and a doubled resource are each caught', () => {

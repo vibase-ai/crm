@@ -29,6 +29,8 @@ describe('identity definitions', () => {
       'companies:write',
       'connections:read',
       'connections:write',
+      'connector_settings:read',
+      'connector_settings:write',
       'contacts:read',
       'contacts:request_approval',
       'contacts:write',

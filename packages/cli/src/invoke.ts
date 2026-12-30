@@ -38,7 +38,8 @@ function coerce(flag: FlagSpec, raw: string): unknown {
 
 async function readData(spec: string, io: InvokeIo): Promise<unknown> {
   let text: string
-  if (spec === '-') text = await io.readStdin()
+  // `-` and `@-` both mean stdin ([[API1146]] D6: a secret goes in a body read from stdin, never on the command line); `@<path>` is a file.
+  if (spec === '-' || spec === '@-') text = await io.readStdin()
   else if (spec.startsWith('@')) {
     try {
       text = await io.readFile(spec.slice(1))

@@ -116,3 +116,29 @@ describe('audit:read ([[CORE261]] P2)', () => {
     expect(defaultGrantScopes(all)).toEqual(grantableScopes(all).filter((s) => s !== 'audit:read'))
   })
 })
+
+// [[API1146]] D3 (group 1): connector settings scopes.
+describe('connector_settings scopes ([[API1146]] D3)', () => {
+  const all = createVibaseRegistry().declaredScopes()
+  it('read: declared, owner-held, never a member scope, agent-grantable and in the default grant', () => {
+    expect(all).toContain('connector_settings:read')
+    expect(SCOPE_POLICY['connector_settings:read']).toEqual({ member: false, agentGrantable: true })
+    expect(scopesForRole('owner', all).toStrings()).toContain('connector_settings:read')
+    expect(scopesForRole('member', all).toStrings()).not.toContain('connector_settings:read')
+    expect(grantableScopes(all)).toContain('connector_settings:read')
+    expect(defaultGrantScopes(all)).toContain('connector_settings:read')
+  })
+  it('write: declared, owner-held, never a member scope, not agent-grantable, in no grant', () => {
+    expect(all).toContain('connector_settings:write')
+    expect(SCOPE_POLICY['connector_settings:write']).toEqual({ member: false, agentGrantable: false })
+    expect(scopesForRole('owner', all).toStrings()).toContain('connector_settings:write')
+    expect(scopesForRole('member', all).toStrings()).not.toContain('connector_settings:write')
+    expect(grantableScopes(all)).not.toContain('connector_settings:write')
+    expect(defaultGrantScopes(all)).not.toContain('connector_settings:write')
+    expect(() => assertAgentGrantable(['connector_settings:write'], all)).toThrow(/not grantable/)
+  })
+  it('both have a description', () => {
+    for (const s of ['connector_settings:read', 'connector_settings:write'])
+      expect(SCOPE_DESCRIPTIONS[s], s).toMatch(/connector/i)
+  })
+})

@@ -69,9 +69,11 @@ export function useGmailSettings(api: GmailApi, enabled: boolean): GmailSettings
     if (!enabled) return
     try {
       const r = await api.gmailSettings()
-      const count = r.status === 200 ? r.body?.connections : undefined
+      const count = r.status === 200 ? r.body?.gmail.connections : undefined
       if (count === undefined) return
-      setLoad((l) => (l.kind === 'ready' ? { ...l, view: { ...l.view, connections: count } } : l))
+      setLoad((l) =>
+        l.kind === 'ready' ? { ...l, view: { ...l.view, gmail: { ...l.view.gmail, connections: count } } } : l,
+      )
     } catch {
       // The count stays as it was; a write that needs another one is answered `409` with the right number.
     }
@@ -79,7 +81,7 @@ export function useGmailSettings(api: GmailApi, enabled: boolean): GmailSettings
 
   return {
     load,
-    configured: load.kind === 'ready' && load.view.status.configured,
+    configured: load.kind === 'ready' && load.view.configured,
     replace,
     reread: () => setAttempt((n) => n + 1),
     recount: () => void recount(),
@@ -162,19 +164,19 @@ function GmailView(props: ViewProps) {
 export function KeysMissing({ view }: { view: GmailSettingsView }) {
   return (
     <p className="text-sm">
-      This instance is missing {view.instance.missing.join(', ')}. Run{' '}
+      This instance is missing {view.gmail.instance.missing.join(', ')}. Run{' '}
       <code className="break-all">vibase-server upgrade</code> to add what is missing, then reload this page.
     </p>
   )
 }
 
 function Problems({ view }: { view: GmailSettingsView }) {
-  if (view.status.problems.length === 0) return null
+  if (view.gmail.problems.length === 0) return null
   return (
     <div className="flex flex-col gap-1 text-sm">
       <p className="font-medium">Needs attention</p>
       <ul className="list-disc pl-5 break-words">
-        {view.status.problems.map((p) => (
+        {view.gmail.problems.map((p) => (
           <li key={p}>{p}</li>
         ))}
       </ul>
@@ -195,7 +197,7 @@ function PushEndpoint({ view }: { view: GmailSettingsView }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-sm">Push endpoint, for the Pub/Sub push subscription:</p>
-      <CommandBlock command={view.push_endpoint} label="push endpoint" />
+      <CommandBlock command={view.gmail.push_endpoint} label="push endpoint" />
     </div>
   )
 }
@@ -212,7 +214,10 @@ function ReadOnlyView({ view }: { view: GmailSettingsView }) {
         {(['client_id', ...PUSH_SETTINGS] as const).map((name) => (
           <ReadOnlyRow key={name} label={LABELS[name]} value={fields[name] || 'not set'} />
         ))}
-        <ReadOnlyRow label={LABELS.client_secret} value={view.secrets.client_secret.set ? 'set' : 'not set'} />
+        <ReadOnlyRow
+          label={LABELS.client_secret}
+          value={view.settings.find((s) => s.name === 'client_secret')?.set ? 'set' : 'not set'}
+        />
       </dl>
       <RedirectUri view={view} />
       <PushEndpoint view={view} />
@@ -309,7 +314,7 @@ function GmailForm({ api, view, stored, onNotice, onView, onStale }: ViewProps &
     if (inFlight.current) return
     clear()
     const body = saveBody(fields, secretOpen ? secret : '')
-    if (view.connections > 0 && clientChanged(view, fields.client_id)) ask(body, view.connections)
+    if (view.gmail.connections > 0 && clientChanged(view, fields.client_id)) ask(body, view.gmail.connections)
     else void send(body, false)
   }
 

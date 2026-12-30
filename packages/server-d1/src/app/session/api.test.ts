@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GMAIL_SETTINGS_PATH } from '@vibase/api'
-import { APP_GMAIL_SETTINGS_PATH, createApi } from './api.js'
+import { createApi } from './api.js'
 
 // [[UI30]] D8: the three calls the page makes, nothing else, with a fresh token each and an `Authorization: Bearer` header.
 
@@ -244,13 +243,9 @@ describe('the Connected accounts calls', () => {
   })
 })
 
-// [[CHN749]] group 3 and 4: the three connector-settings calls, and a refusal's own fields.
+// [[CHN749]] group 3 and 4, [[API1147]] D11: Gmail's three calls are the `gmail` provider of the settings operations on /meta/v1, and a refusal's own fields.
 describe('createApi: the Gmail settings calls', () => {
-  const view = { connector: 'gmail', source: 'database' }
-
-  it("the app's copy of the route is @vibase/api's constant", () => {
-    expect(APP_GMAIL_SETTINGS_PATH).toBe(GMAIL_SETTINGS_PATH)
-  })
+  const view = { provider: 'gmail', source: 'database' }
   const seen = (calls: Call[]) =>
     calls.map((c) => [
       c.init.method,
@@ -259,17 +254,17 @@ describe('createApi: the Gmail settings calls', () => {
       c.init.body === undefined ? undefined : JSON.parse(c.init.body as string),
     ])
 
-  it('GET, PUT with the body, and DELETE with and without confirm_reconnect, each with a fresh bearer and no cookies', async () => {
+  it('GET, PATCH with the body, and DELETE with and without confirm_reconnect, each with a fresh bearer and no cookies', async () => {
     const { api, calls } = rig(() => json(view))
     const body = { settings: { client_id: 'c', topic_name: null, push_subscription: null, push_service_account: null } }
     expect((await api.gmailSettings()).body).toEqual(view)
     await api.saveGmailSettings(body)
     await api.removeGmailSettings(false)
     await api.removeGmailSettings(true)
-    const url = `${ORIGIN}/connector-settings/gmail`
+    const url = `${ORIGIN}/meta/v1/connector-settings/gmail`
     expect(seen(calls)).toEqual([
       ['GET', url, 'omit', undefined],
-      ['PUT', url, 'omit', body],
+      ['PATCH', url, 'omit', body],
       ['DELETE', url, 'omit', undefined],
       ['DELETE', `${url}?confirm_reconnect=true`, 'omit', undefined],
     ])
@@ -303,6 +298,57 @@ describe('createApi: the Gmail settings calls', () => {
       json({ error: { code: 'x', details: [{ setting: 1, message: 'm' }], connections: '2' } }, 400),
     )
     expect(await api.gmailSettings()).toEqual({ status: 400, body: null, code: 'x' })
+  })
+})
+
+// [[API1146]] D11 group 7: the kit card's calls go to the documented operations on /meta/v1, PATCH for a save, and answer the list unwrapped.
+describe('createApi: the kit provider settings calls (connector_settings.*)', () => {
+  const entry = { provider: 'acme', connectors: ['acme-mail'], source: 'database', redirect_uri: null }
+  it('list is GET /meta/v1/connector-settings and answers the entries; save is PATCH and delete is DELETE of /meta/v1/connector-settings/<provider>, each with a fresh bearer and no cookies', async () => {
+    let i = 0
+    const { api, calls } = rig(() => json(i++ === 0 ? { data: [entry] } : entry))
+    expect((await api.providerSettings()).body).toEqual([entry])
+    const body = { settings: { region: 'us' }, secrets: {} }
+    expect((await api.saveProviderSettings('ac/me', body)).body).toEqual(entry)
+    expect((await api.removeProviderSettings('ac/me')).body).toEqual(entry)
+    expect(
+      calls.map((c) => [
+        c.init.method,
+        c.url.slice(ORIGIN.length),
+        c.init.credentials,
+        c.init.body === undefined ? undefined : JSON.parse(c.init.body as string),
+      ]),
+    ).toEqual([
+      ['GET', '/meta/v1/connector-settings', 'omit', undefined],
+      ['PATCH', '/meta/v1/connector-settings/ac%2Fme', 'omit', body],
+      ['DELETE', '/meta/v1/connector-settings/ac%2Fme', 'omit', undefined],
+    ])
+    expect(calls.map((c) => new Headers(c.init.headers).get('authorization'))).toEqual(
+      [1, 2, 3].map((n) => `Bearer token-${n}`),
+    )
+  })
+  // [[UI1145]] D2, D6: the list is whole (Gmail's entry included), and one provider is read by `connector_settings.get`.
+  it('list answers every entry, Gmail’s first; get is GET /meta/v1/connector-settings/<provider>', async () => {
+    const gmail = { provider: 'gmail', connectors: ['gmail'], source: 'database', gmail: { connections: 0 } }
+    let i = 0
+    const { api, calls } = rig(() => json(i++ === 0 ? { data: [gmail, entry] } : entry))
+    expect((await api.providerSettings()).body).toEqual([gmail, entry])
+    expect((await api.providerSetting('ac/me')).body).toEqual(entry)
+    expect(calls.map((c) => `${c.init.method} ${c.url.slice(ORIGIN.length)}`)).toEqual([
+      'GET /meta/v1/connector-settings',
+      'GET /meta/v1/connector-settings/ac%2Fme',
+    ])
+  })
+  it('a refusal carries error.details', async () => {
+    const details = [{ setting: 'region', message: 'region: is required' }]
+    const { api } = rig(() => json({ error: { code: 'validation_error', message: 'm', details } }, 400))
+    expect(await api.saveProviderSettings('acme', { settings: {}, secrets: {} })).toEqual({
+      status: 400,
+      body: null,
+      code: 'validation_error',
+      message: 'm',
+      details,
+    })
   })
 })
 

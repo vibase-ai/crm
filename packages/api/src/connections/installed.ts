@@ -6,7 +6,7 @@ export interface InstalledConnector {
     readonly id: string
     /** CHN1070 D18: present when the provider receives webhooks on `/connectors/<provider>/*`; answers `{ events }` or `{ refused }`, parsed at runtime. */
     readonly ingress?: (...args: never[]) => unknown
-    /** [[CHN1125]] D12: the provider's settings (the kit's `SettingDefinition`s), which the owner sets through `/connector-settings/<provider>`. */
+    /** [[CHN1125]] D12: the provider's settings (the kit's `SettingDefinition`s), which the owner sets through the `connector_settings.*` operations ([[API1146]]). */
     readonly settings?: readonly {
       readonly name: string
       readonly secret?: boolean | undefined

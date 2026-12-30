@@ -9,6 +9,8 @@ import { apiKeyOperations } from './admin/api-keys.js'
 import type { ApiKeyStorePort } from './admin/api-key-port.js'
 import { auditOperations } from './audit/operations.js'
 import type { AuditRuntime } from './audit/port.js'
+import { connectorSettingsOperations } from './connections/settings-operations.js'
+import type { ConnectorSettingsRuntime } from './connections/settings-endpoint.js'
 import { invitationOperations } from './invitations/operations.js'
 import { resetLinkOperation, withMembershipWrites } from './members/operations.js'
 import type { MembersRuntime } from './members/port.js'
@@ -82,7 +84,8 @@ export function createVibaseRegistry(
     audit?: AuditRuntime | null /** [[CORE351]] P5: the control-plane store of the four `api_keys.*` operations; absent or null: they answer `501 provider_not_configured`. The registry has them all the same. */
     apiKeys?: ApiKeyStorePort | null /** [[CORE315]] D23: the custom objects' definitions (`defineCustomObject`), registered before the queue's so `action_requests.create` lists their writes. Absent or empty: the registry of every deployment without one. */
     definitions?: readonly AnyResource[] /** [[CORE559]] P1: the validated `extend` of the schema file ([[CORE555]]'s validator output): the four built-ins' definitions are built from their declaration plus this, once, and every operation that names one of their records uses the same. Absent or empty: the definitions of a deployment without one. */
-    extend?: ExtendDeclarations
+    extend?: ExtendDeclarations /** [[API1146]] D9: the connector settings' control-plane port, the Worker's variables and the loader's invalidate; absent or null: `connector_settings.*` answer `501 provider_not_configured`. The registry has them all the same. */
+    connectorSettings?: ConnectorSettingsRuntime | null
   } = {},
 ): Registry {
   const b = options.extend ? createBuiltIns(options.extend) : defaultBuiltIns()
@@ -148,6 +151,10 @@ export function createVibaseRegistry(
   for (const op of invitationOperations(options.invitations ?? null)) registry.register(op)
   for (const op of oauthClientOperations(options.oauthClients ?? null)) registry.register(op)
   for (const op of auditOperations(options.audit ?? null)) registry.register(op)
+  for (const op of connectorSettingsOperations(options.connectorSettings ?? null, options.connectors ?? [], {
+    syncBound: options.connections?.instances !== undefined,
+  }))
+    registry.register(op)
   registry.register(resetLinkOperation(options.members ?? null))
   for (const op of identityOperations(b, options.definitions ?? [])) registry.register(op)
   // [[CORE885]]: the classifier reads by the same composed definitions every other operation uses.
