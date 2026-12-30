@@ -1,9 +1,13 @@
-# Lint and format check (Biome, biome.json) on every pull request and every push to main. Check only: it never writes.
-# The full gate (tests, typecheck, build) stays in scripts/gate.sh and release.yml.
+# The checks on a pull request to main: the full gate (scripts/gate.sh's steps: both test runs, typecheck, build, the Biome lint/format check),
+# split into parallel jobs so the run takes as long as its slowest step, not the sum. Every job must leave the tree clean.
+# A push to main runs lint alone (it catches a direct push that skipped `pnpm format`); no other branch or push runs anything.
+# `pull_request`, never `pull_request_target`: a fork's PR gets a read-only token and no secrets. The suites need none (release.yml runs them bare).
 name: ci
 
 on:
   pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -32,3 +36,42 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint and format (Biome)
         run: pnpm lint
+
+  gate:
+    if: github.event_name == 'pull_request'
+    name: ${{ matrix.step }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - step: test (packages)
+            run: pnpm -r --workspace-concurrency=1 --filter '!@vibase/api' test --reporter=dot
+          - step: test (api)
+            run: pnpm -C packages/api test --reporter=dot
+          - step: typecheck
+            run: pnpm -r typecheck
+          - step: build
+            run: pnpm -r build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: ${{ matrix.step }}
+        run: ${{ matrix.run }}
+      - name: The step leaves the tree clean
+        run: |
+          status="$(git status --porcelain)"
+          if [ -n "$status" ]; then
+            echo "the step changed or added files:"
+            echo "$status"
+            exit 1
+          fi
