@@ -211,6 +211,8 @@ export interface D1WorkerEnv {
   WEBHOOK_ALLOW_INSECURE_URLS?: string
   PUBLIC_BASE_URL?: string
   CONNECT_RETURN_URL?: string
+  GMAIL_BACKFILL_DAYS?: string
+  ATTACHMENT_MAX_BYTES?: string
   /**
    * Gmail push ([[CHN5]] D87): `GMAIL_TOPIC_NAME` (`projects/<p>/topics/<t>`), `GMAIL_PUSH_SUBSCRIPTION` (`projects/<p>/subscriptions/<s>`), `GMAIL_PUSH_SERVICE_ACCOUNT` (the
    * email Pub/Sub signs its token as) and `PUBLIC_BASE_URL` (the endpoint's origin; `https`) must all be set, with Gmail and the `GMAIL_SYNC` binding, for push to be on.
@@ -351,6 +353,8 @@ const STRING_VARS = [
   'CREDENTIALS_KEY_VERSION',
   'PUBLIC_BASE_URL',
   'CONNECT_RETURN_URL',
+  'GMAIL_BACKFILL_DAYS',
+  'ATTACHMENT_MAX_BYTES',
   'GOOGLE_RECORDING_UNTIL',
   'GMAIL_TOPIC_NAME',
   'GMAIL_PUSH_SUBSCRIPTION',
