@@ -12,7 +12,7 @@ import { fakeUserAuthenticator, mintTestUserToken } from '../test/user-auth.js'
 // [[UI827]] D1-D5: the derived `syncing` field of a connection record. The expression compares with D1's real clock (D3), so every stamp here is
 // relative to `Date.now()`, never the engine's fixed fixture time.
 const DESCRIPTION =
-  'Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only.'
+  "Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only."
 const registry = createVibaseRegistry()
 let e: Engine
 let app: ReturnType<typeof createApp>

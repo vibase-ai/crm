@@ -38,6 +38,7 @@ describe('buildZernioDms', () => {
       'ingress',
       'map',
       'read',
+      'record',
       'run',
       'send',
       'signature',

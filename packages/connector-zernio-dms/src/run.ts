@@ -4,6 +4,8 @@ import { PAGE_BUDGET, STEP_CONFIG, type StepLike } from './step.js'
 
 export class Run {
   used = 0
+  /** The `429` sleeps this instance took (CHN1152 D8). */
+  rateWaits = 0
   private n = 0
   constructor(
     readonly step: StepLike,
@@ -23,6 +25,7 @@ export class Run {
   }
   async sleep(prefix: string, ms: number): Promise<void> {
     this.used++
+    if (prefix === 'rate') this.rateWaits++
     await this.step.sleep(this.name(prefix), ms)
   }
   /** A step outside the budget (loading the connection, starting the next instance). */

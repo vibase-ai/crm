@@ -135,6 +135,16 @@ export async function hostTyped(host: ConnectorHost): Promise<void> {
   await host.setStatus('c', 'closed')
 }
 
+// CHN1152 (D3): `recordSync` takes a success or a failure with a code, and nothing else.
+export async function recordSyncTyped(host: ConnectorHost): Promise<void> {
+  await host.recordSync('c', { ok: true })
+  await host.recordSync('c', { ok: false, code: 'zernio_unreachable' })
+  // @ts-expect-error a failure carries its code
+  await host.recordSync('c', { ok: false })
+  // @ts-expect-error a success is a boolean true, not a string
+  await host.recordSync('c', { ok: 'yes' })
+}
+
 // CHN1131 ([[CHN211]] D9-D11): `known`, `cursor` and `setCursor` are typed, and an ingress may answer the request itself.
 export async function syncHelpersTyped(host: ConnectorHost): Promise<void> {
   const ids: string[] = await host.known('c', ['m1'])
@@ -226,6 +236,7 @@ export const fakeIsAHost: ConnectorHost = createFakeHost()
 export const incompleteHost: ConnectorHost = {
   capture: async () => ({ captured: 0, existing: 0, skipped: 0 }),
   setStatus: async () => undefined,
+  recordSync: async () => undefined,
   connections: async () => [],
   settings: async () => ({}),
   credentials: async () => null,

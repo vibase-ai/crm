@@ -36,7 +36,7 @@ import { EMPTY_SCHEMA_FILE } from './schema-file.js'
 import { addConnector } from './test-kit.js'
 import { prepareWorker } from './worker-build.js'
 
-const AGENT_SCOPES = ['messages:read', 'contacts:read', 'contacts:write', 'schema:read']
+const AGENT_SCOPES = ['messages:read', 'contacts:read', 'contacts:write', 'schema:read', 'connections:read']
 const KEY_BYTES = new Uint8Array(32).fill(7)
 
 let pkg: string
@@ -493,6 +493,17 @@ describe('CHN1126 group 9: the backfill and the hourly sweep in the real bundle'
       ).toEqual(['whatsapp', 'whatsapp'])
       expect(swept.map((m) => m.external_id).sort()).toEqual(['wamid.c0m0', 'wamid.c0m1'])
 
+      // CHN1152 group 9 (D3, D7): the sweep ran before any backfill, so no success fact exists and the connection reads "not synced yet" on the REST surface.
+      const syncState = async () => {
+        const res = await mf.dispatchFetch(`http://localhost/meta/v1/connections/${connectionId}`, {
+          headers: { authorization: `Bearer ${boot.key}` },
+        })
+        expect(res.status, logs.join('')).toBe(200)
+        const body = (await res.json()) as { last_synced_at: string | null; last_error_code: string | null }
+        return { last_synced_at: body.last_synced_at, last_error_code: body.last_error_code }
+      }
+      expect(await syncState()).toEqual({ last_synced_at: null, last_error_code: null })
+
       // A backfill started through its binding: the same history again, captured once (the connection is already holding it).
       const env = await mf.getBindings<Record<string, { create(o: unknown): Promise<unknown> }>>()
       const older = createFakeZernio({ conversationList: [conv(1)], history: { 'conv-1': messagesOf(1, 3) } })
@@ -506,6 +517,14 @@ describe('CHN1126 group 9: the backfill and the hourly sweep in the real bundle'
         'wamid.c1m1',
         'wamid.c1m2',
       ])
+      // The record step runs after the last page: the history has arrived once `last_synced_at` is set, with no error (and the step's return crossed workerd's structured clone, invariant 7).
+      let state = await syncState()
+      for (let i = 0; i < 60 && state.last_synced_at === null; i++) {
+        await new Promise((r) => setTimeout(r, 500))
+        state = await syncState()
+      }
+      expect(state.last_synced_at, logs.join('')).not.toBeNull()
+      expect(state.last_error_code).toBeNull()
       // The seeded connection's contact_creation is none and this test makes no contact: history capture created none (213.4).
       const contacts = (await (
         await mf.dispatchFetch('http://localhost/api/v1/contacts', { headers: { authorization: `Bearer ${boot.key}` } })

@@ -61,13 +61,21 @@ const choose = async (address: string, item: string) => {
 }
 
 describe('CHN1072 group 8: a connector connection’s row', () => {
-  it('shows its connector and its provider, and not the Gmail sync lines', async () => {
-    show(fakeApi([dm('amy')]))
+  it('shows its connector and its provider, then Gmail’s sync line (CHN1152 D10) and never Syncing…', async () => {
+    show(fakeApi([dm('amy'), dm('bo', { last_synced_at: '2026-11-01T10:00:00.000Z', syncing: true })]))
     await screen.findByText('amy@x.test')
     const row = within(rowOf('amy@x.test'))
     expect(row.getByText('Connector zernio-dms')).toBeTruthy()
     expect(row.getByText('Provider zernio')).toBeTruthy()
-    expect(row.queryByText(/Not synced yet|Last synced|Syncing/)).toBeNull()
+    expect(row.getByText('Not synced yet')).toBeTruthy()
+    expect(within(rowOf('bo@x.test')).getByText(/^Last synced /)).toBeTruthy()
+    expect(within(rowOf('bo@x.test')).queryByText(/Syncing/)).toBeNull()
+  })
+
+  it('shows the recorded failure in words, with its code', async () => {
+    show(fakeApi([dm('amy', { last_error_code: 'zernio_unreachable' })]))
+    await screen.findByText('amy@x.test')
+    expect(within(rowOf('amy@x.test')).getByText(/^Zernio is not answering\..*\(zernio_unreachable\)$/)).toBeTruthy()
   })
 
   it('its menu holds Disconnect and Remove mailbox and mail, and not Settings, Sync now or Reconnect', async () => {

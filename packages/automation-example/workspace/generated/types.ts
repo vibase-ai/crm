@@ -11605,11 +11605,11 @@ export interface operations {
                             created_by: string;
                             created_at: string;
                             updated_at: string;
-                            /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                            /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                             last_synced_at?: string | null;
                             /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                             last_error_code?: string | null;
-                            /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                            /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                             syncing?: boolean;
                             /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                             disconnected_at?: string | null;
@@ -11708,11 +11708,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -11799,11 +11799,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -11939,11 +11939,11 @@ export interface operations {
                         created_by: string;
                         created_at: string;
                         updated_at: string;
-                        /** @description When the mailbox was last brought up to date; null until a sync has finished. Derived, read-only. */
+                        /** @description When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one. Derived, read-only. */
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this mailbox is running or about to start: a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;

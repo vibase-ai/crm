@@ -13,6 +13,7 @@ import {
   CONNECTOR_DESCRIPTION,
   DISCONNECTED_AT_DESCRIPTION,
   LAST_ERROR_DESCRIPTION,
+  LAST_SYNCED_DESCRIPTION,
   SYNCING_DESCRIPTION,
 } from '../resources/connections.js'
 
@@ -420,8 +421,7 @@ export const CATALOG: Catalog = {
         ...CALENDAR_SETTING_DESCRIPTIONS,
       },
       derived: {
-        last_synced_at:
-          'When the mailbox was last brought up to date; null until a sync has finished. Derived from the sync cursor, read-only.',
+        last_synced_at: `${LAST_SYNCED_DESCRIPTION} Derived from the sync state, read-only.`,
         last_error_code: `${LAST_ERROR_DESCRIPTION} Derived from the sync state, read-only.`,
         syncing: SYNCING_DESCRIPTION,
         disconnected_at: DISCONNECTED_AT_DESCRIPTION,

@@ -305,3 +305,41 @@ describe('CHN1131 group 3: host.cursor and host.setCursor (D11)', () => {
     expect(host.recorded).toMatchObject({ captures: [], statuses: [], storedCredentials: [] })
   })
 })
+
+// CHN1152 group 2 (D3): `recordSync` refuses what core's host refuses, with its codes, and records what the connector reported.
+describe('CHN1152: the fake host’s recordSync', () => {
+  it.each([
+    ['an empty string', ''],
+    ['an uppercase code', 'Zernio_unreachable'],
+    ['a message with spaces', 'could not reach zernio'],
+    ['65 characters', `a${'b'.repeat(64)}`],
+  ])('%s as a code is invalid_reason and records nothing', async (_n, c) => {
+    const host = seeded()
+    expect(await code(host.recordSync('c1', { ok: false, code: c }))).toBe('invalid_reason')
+    expect(host.recorded.syncs).toEqual([])
+  })
+  it('an outcome of neither shape is invalid_reason; a bad code is refused before the connection is looked up; an unknown connection is connection_not_found', async () => {
+    const host = seeded()
+    for (const bad of [undefined, null, {}, { ok: 'yes' }, { ok: false }, 'ok'] as never[])
+      expect(await code(host.recordSync('c1', bad))).toBe('invalid_reason')
+    expect(await code(host.recordSync('nope', { ok: false, code: 'Bad' }))).toBe('invalid_reason')
+    expect(await code(host.recordSync('nope', { ok: true }))).toBe('connection_not_found')
+    expect(host.recorded.syncs).toEqual([])
+  })
+  it('records each outcome in order, a 64-character code included', async () => {
+    const host = seeded()
+    const long = `z${'a'.repeat(63)}`
+    await host.recordSync('c1', { ok: true })
+    await host.recordSync('c1', { ok: false, code: long })
+    expect(host.recorded.syncs).toEqual([
+      { connection_id: 'c1', outcome: { ok: true } },
+      { connection_id: 'c1', outcome: { ok: false, code: long } },
+    ])
+  })
+  it('the fake reads the one exported pattern: no second copy of its parts in the kit’s sources', async () => {
+    const { readFileSync } = await import('node:fs')
+    const fake = readFileSync(new URL('./fake-host.ts', import.meta.url), 'utf8')
+    expect(fake).toContain('STATUS_REASON_PATTERN')
+    expect(fake).not.toContain('a-z0-9_')
+  })
+})

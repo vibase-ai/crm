@@ -37,6 +37,7 @@ export type {
   OAuthDeclaration,
   ConnectInput,
   ConnectionStatus,
+  SyncOutcome,
   ConnectorChannel,
   ConnectorConfig,
   ConnectorDeclaration,

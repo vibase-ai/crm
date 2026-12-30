@@ -103,6 +103,8 @@ export interface ConnectorHostApi {
   /** [[CHN1101]] D4: the events of a calendar connector, through the capture Google Calendar's run uses. */
   captureEvents(connectionId: string, events: readonly unknown[]): Promise<CalendarCaptureResult>
   setStatus(connectionId: string, status: string, reason?: string): Promise<void>
+  /** [[CHN1152]] D3: a sync's outcome on the connection's `mail` stream row. */
+  recordSync(connectionId: string, outcome: { ok: true } | { ok: false; code: string }): Promise<void>
   connections(): Promise<
     Array<{ id: string; account_id: string; capabilities: string[]; address?: string; status: string }>
   >
@@ -654,10 +656,66 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
     await execute(deps.binding, internal, op)
   }
 
+  /**
+   * [[CHN1152]] D3, D4: a connector's sync outcome on the connection's `mail` stream row (the row `setStatus` writes its reason to): `ok` sets `last_synced_at` and clears the error, an error sets `last_error_code` and `last_error_at` and keeps the last success.
+   * Machinery, no event (invariant 5, the row is on `api-routes`' list); `ON CONFLICT`, as the status reason's upsert (invariant 3). The code is checked, like `setStatus`'s reason, before the connection is read.
+   */
+  async function recordSync(connectionId: string, outcome: { ok: true } | { ok: false; code: string }): Promise<void> {
+    const o = outcome as { ok?: unknown; code?: unknown } | null | undefined
+    const valid =
+      typeof o === 'object' &&
+      o !== null &&
+      (o.ok === true || (o.ok === false && typeof o.code === 'string' && STATUS_REASON_PATTERN.test(o.code)))
+    if (!valid)
+      throw new ConnectorHostError(
+        'invalid_reason',
+        'a sync outcome is { ok: true } or { ok: false, code }, a code being a lower-case letter, then lower-case letters, digits and underscores (at most 64)',
+      )
+    const { row } = await own(connectionId)
+    const at = deps.clock().toISOString()
+    const failure = o.ok === false ? (o.code as string) : null
+    const op = defineOperation<void>({
+      name: 'connectors.host_record_sync',
+      mutates: true,
+      reads: () => ({}),
+      build: (_found, qc) =>
+        unit({
+          steps: [
+            step(
+              qc.db
+                .insertInto('connection_sync_streams')
+                .values({
+                  connection_id: connectionId,
+                  stream: MAIL_STREAM,
+                  last_synced_at: failure === null ? at : null,
+                  last_error_code: failure,
+                  last_error_at: failure === null ? null : at,
+                  created_by: row.owner_id,
+                  created_at: at,
+                })
+                .onConflict((oc) =>
+                  oc
+                    .columns(['connection_id', 'stream'])
+                    .doUpdateSet(
+                      failure === null
+                        ? { last_synced_at: at, last_error_code: null, last_error_at: null }
+                        : { last_error_code: failure, last_error_at: at },
+                    ),
+                ),
+            ),
+          ],
+          events: [],
+          decode: () => undefined,
+        }),
+    })
+    await execute(deps.binding, internal, op)
+  }
+
   return {
     capture,
     captureEvents,
     setStatus,
+    recordSync,
     async connections() {
       const op = defineOperation<ConnectionRow[]>({
         name: 'connectors.host_connections',

@@ -166,6 +166,9 @@ export interface CaptureResult {
 /** A connection's status: what `host.setStatus` accepts (D15). */
 export type ConnectionStatus = 'active' | 'reauth_required' | 'suspended'
 
+/** [[CHN1152]] D3: what a connector reports of a sync through `host.recordSync`: it worked, or it did not and why (a code, [[CHN1150]]'s reason rule). */
+export type SyncOutcome = { ok: true } | { ok: false; code: string }
+
 /** One of the calling connector's live connections, as `host.connections()` lists it. */
 export interface HostConnection {
   id: string
@@ -188,6 +191,11 @@ export interface ConnectorHost {
    * read back as the connection's `last_error_code`, cleared when the status becomes `active` or the person reconnects ([[CHN1150]], which replaces 1070.3's "logged, never stored"). A call that changes no status writes nothing, its reason included.
    */
   setStatus(connectionId: string, status: ConnectionStatus, reason?: string): Promise<void>
+  /**
+   * [[CHN1152]] D3: records the outcome of a sync (a history import, a periodic read) on the connection, read back as `last_synced_at` and `last_error_code` on `connections.get` and `connections.list`. `{ ok: true }` sets the success time and
+   * clears the error; `{ ok: false, code }` sets the error (a code: `STATUS_REASON_PATTERN`, else `invalid_reason`) and keeps the last success. The connection must be this connector's and live. No event; additive in contract 1.
+   */
+  recordSync(connectionId: string, outcome: SyncOutcome): Promise<void>
   connections(): Promise<readonly HostConnection[]>
   settings(): Promise<Readonly<Record<string, string>>>
   credentials(connectionId: string): Promise<unknown>
