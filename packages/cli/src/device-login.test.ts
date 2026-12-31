@@ -311,6 +311,57 @@ describe('device login: polling (D11)', () => {
     expect(w.r.sleeps).toEqual([3000, 3000, 8000, 8000])
   })
 
+  it('a 429 that names no wait backs off by 5 s, as slow_down does, and the login completes (#696)', async () => {
+    for (const limited of ['limited', 'limited_html'] as const) {
+      const w = world({ issuer: { script: ['pending', limited, 'pending', 'ok'] } })
+      const res = await login(w)
+      expect(res.code).toBe(0)
+      expect(w.r.sleeps).toEqual([5000, 5000, 10_000, 10_000])
+    }
+  })
+
+  it('a 429 waits the Retry-After or X-Retry-After seconds once, then polls at the interval again (#696)', async () => {
+    for (const header of ['retry-after', 'x-retry-after']) {
+      const w = world({ issuer: { script: ['limited', 'pending', 'ok'], limitedHeaders: { [header]: '30' } } })
+      const res = await login(w)
+      expect(res.code).toBe(0)
+      expect(w.r.sleeps).toEqual([5000, 30_000, 5000])
+    }
+  })
+
+  it('a 429 never polls sooner than the interval, and backs off when the wait is not a number of seconds (#696)', async () => {
+    for (const [value, wait] of [
+      ['1', 5000],
+      ['soon', 10_000],
+    ] as const) {
+      const w = world({ issuer: { script: ['limited', 'ok'], limitedHeaders: { 'retry-after': value } } })
+      const res = await login(w)
+      expect(res.code).toBe(0)
+      expect(w.r.sleeps).toEqual([5000, wait])
+    }
+  })
+
+  it('a 429 whose wait outlives the code fails at once, names the rate limit and stores nothing (#696)', async () => {
+    const w = world({
+      issuer: { script: ['limited'], device: { expires_in: 60 }, limitedHeaders: { 'retry-after': '3600' } },
+    })
+    const res = await login(w)
+    expect(res.code).toBe(1)
+    expect(errCode(res.stderr)).toBe('rate_limited')
+    expect(res.stderr).toContain('429')
+    expect(w.r.sleeps).toEqual([5000])
+    expect(existsSync(w.r.configFile)).toBe(false)
+    clean(w, res)
+  })
+
+  it('a 429 on every poll stops when the code would expire, and names the rate limit (#696)', async () => {
+    const w = world({ issuer: { script: ['limited'], device: { expires_in: 60 } } })
+    const res = await login(w)
+    expect(res.code).toBe(1)
+    expect(errCode(res.stderr)).toBe('rate_limited')
+    expect(w.r.sleeps).toEqual([5000, 10_000, 15_000, 20_000])
+  })
+
   it('access_denied and expired_token are exit 1 and store nothing', async () => {
     for (const [outcome, code] of [
       ['denied', 'access_denied'],
