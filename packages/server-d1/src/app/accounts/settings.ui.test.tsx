@@ -40,7 +40,11 @@ const fakeApi = (
   } = {},
 ) => ({
   connection: vi.fn(over.connection ?? (async () => ok(rec()))),
-  identityAddress: vi.fn(over.identityAddress ?? (async () => ok('mailbox@e2e.test'))),
+  // [[CHN1163]]: the view reads the identity whole (value and kind) with `identities.get`.
+  identity: vi.fn(async (id: string) => {
+    const r = await (over.identityAddress ?? (async () => ok('mailbox@e2e.test')))(id)
+    return { ...r, body: r.body === null ? null : { value: r.body, kind: 'email' } }
+  }),
   updateConnection: vi.fn(over.updateConnection ?? (async () => ok(rec()))),
   deleteConnection: vi.fn(over.deleteConnection ?? (async () => ({ status: 204, body: null }))),
   syncConnection: vi.fn(async () => ({ status: 202, body: { requested_at: 't' } })),
@@ -86,7 +90,7 @@ describe('the settings view and its access (group 2: D6, D12, P4)', () => {
     show(api)
     await heading()
     expect(api.connection).toHaveBeenCalledExactlyOnceWith(CID)
-    expect(api.identityAddress).toHaveBeenCalledExactlyOnceWith('i-1')
+    expect(api.identity).toHaveBeenCalledExactlyOnceWith('i-1')
     expect(api.connections).not.toHaveBeenCalled()
     await waitFor(() => expect(document.title).toBe('mailbox@e2e.test · Connected accounts · Vibase'))
   })
@@ -131,7 +135,7 @@ describe('the settings view and its access (group 2: D6, D12, P4)', () => {
     show(api)
     expect(await screen.findByText('This mailbox is not connected.')).toBeTruthy()
     expect(api.connection).not.toHaveBeenCalled()
-    expect(api.identityAddress).not.toHaveBeenCalled()
+    expect(api.identity).not.toHaveBeenCalled()
   })
 
   it('a failed read is the page error, and Retry reads again', async () => {
@@ -151,7 +155,7 @@ describe('the settings view and its access (group 2: D6, D12, P4)', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(api.connection).not.toHaveBeenCalled()
     expect(api.connections).not.toHaveBeenCalled()
-    expect(api.identityAddress).not.toHaveBeenCalled()
+    expect(api.identity).not.toHaveBeenCalled()
   })
 
   it('axe: zero violations on the form, the read-only view and not-connected, each with the h1 above', async () => {
