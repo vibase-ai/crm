@@ -4,7 +4,13 @@
 //     plain run does not start a second walk over a folder a live walker holds, decision 4);
 //   - a page that cannot go on returns a plain answer (`reset`, `throttled`, `ended`) rather than throwing, so the run sleeps, restarts or ends where it can; a failure past the step's retries stops the run with the point kept (decision 5).
 import type { CapturedMessage, ConnectorHost, SyncOutcome } from '@vibase/connector'
-import { GraphRequestError, GraphThrottledError, OutlookWorkflowParamsError, SyncStoppedError } from './errors.js'
+import {
+  GraphRequestError,
+  GraphThrottledError,
+  OutlookWorkflowParamsError,
+  SyncStoppedError,
+  ThrottleGaveUpError,
+} from './errors.js'
 import { GraphError, graph as defaultGraph, type Graph } from './graph.js'
 import { Budget } from './budget.js'
 import { MESSAGE_MAX_BYTES, PREFER_IMMUTABLE, readBody, readMeta, tooLarge } from './read.js'
@@ -412,7 +418,7 @@ export async function runSync(
           return summary('stopped')
         }
         if (r.kind === 'throttled') {
-          if (throttles >= MAX_THROTTLES) throw new SyncStoppedError('Graph kept throttling the walk')
+          if (throttles >= MAX_THROTTLES) throw new ThrottleGaveUpError('Graph kept throttling the walk')
           await run.sleep('throttled', (r.seconds ?? BASE_BACKOFF_S * 2 ** throttles) * 1000)
           throttles++
           continue
@@ -440,14 +446,15 @@ export async function runSync(
     // CHN1152: an outage (Graph unavailable past the retries, or throttling that did not lift) is recorded; a failure of another kind is not named here.
     const outage =
       (err instanceof GraphError && err.code === 'microsoft_unavailable') ||
-      (err instanceof SyncStoppedError && err.message.includes('throttling')) ||
-      err instanceof GraphRequestError
+      err instanceof ThrottleGaveUpError ||
+      (err instanceof GraphRequestError && err.status >= 500)
     if (outage) await record(run, host, id, { ok: false, code: UNREACHABLE }).catch(() => undefined)
     if (err instanceof SyncStoppedError) throw err
     throw new SyncStoppedError(`the sync stopped (${err instanceof Error ? err.name : 'error'})`, { cause: err })
   }
-  if (walked === 0 && held > 0) return summary('held')
-  // CHN1152 D4: every folder is at its delta link: brought up to date (the connect sync's walk and every later one).
+  // A folder held by a live walker is still arriving: only a run that walked every folder is "brought up to date" (1158.5); the next unheld run records.
+  if (held > 0) return summary(walked === 0 ? 'held' : 'done')
+  // CHN1152 D4: every folder is at its delta link (the connect sync's walk and every later one).
   await record(run, host, id, { ok: true })
   return summary('done')
 }

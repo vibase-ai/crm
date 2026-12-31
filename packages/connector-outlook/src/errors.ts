@@ -6,6 +6,8 @@ export class OutlookWorkflowParamsError extends Error {
 export class SyncStoppedError extends Error {
   override name = 'SyncStoppedError'
 }
+/** The throttling sleeps ran out: Graph is, for this run, an outage (recorded as one, CHN1152). */
+export class ThrottleGaveUpError extends SyncStoppedError {}
 /** Graph answered a request with a status this connector does not handle; the step is retried. */
 export class GraphRequestError extends Error {
   override name = 'GraphRequestError'

@@ -545,11 +545,80 @@ describe('#1158: the sync records its outcome', () => {
     expect(outcomes(r)).toEqual([{ ok: true }, { ok: true }])
   })
 
-  it('a run that ends without being brought up to date records nothing: held, gone, a 401, a chain', async () => {
+  it('a chained run records nothing', async () => {
     const r = rig()
     fill(r, 'inbox', 60)
     const { out } = await run(r, { connection_id: 'c1' }, { budget: 2 })
     expect(out.ended).toBe('chained')
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('a run that holds every folder (a live resume point on both) records nothing', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    const link = (f: string) => `https://graph.microsoft.com/v1.0/me/mailFolders/${f}/messages/delta?$skiptoken=0~5~25~`
+    for (const [name, f] of [
+      ['inbox', 'inbox'],
+      ['sent', 'sentitems'],
+    ] as const)
+      await r.host.setCursor('c1', `${name}-resume`, JSON.stringify({ link: link(f), at: T0 - 10 * MINUTE }))
+    const { out } = await run(r)
+    expect(out.ended).toBe('held')
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('a mixed run (Sent walked to its delta link, Inbox held by a live walker) records nothing: the Inbox history is still arriving', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    fill(r, 'sentitems', 1)
+    await r.host.setCursor(
+      'c1',
+      'inbox-resume',
+      JSON.stringify({
+        link: 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=0~5~25~',
+        at: T0 - 10 * MINUTE,
+      }),
+    )
+    const { out } = await run(r)
+    expect(out.captured).toBe(1)
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('a connection that is gone records nothing', async () => {
+    const r = rig({ connections: [] })
+    const { out } = await run(r)
+    expect(out.ended).toBe('gone')
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('a Graph 401 (stopped, the status is the reauth reason) records nothing', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    r.mailbox.fail(/\/inbox\/messages\/delta/, { status: 401, code: 'InvalidAuthenticationToken' })
+    const { out } = await run(r)
+    expect(out.ended).toBe('stopped')
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('throttling that never lifts (429 past the five sleeps) records microsoft_unavailable', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    r.mailbox.fail(
+      /\/inbox\/messages\/delta/,
+      ...Array.from({ length: 6 }, () => ({ status: 429, code: 'TooManyRequests' })),
+    )
+    await expect(run(r)).rejects.toMatchObject({ name: 'SyncStoppedError' })
+    expect(outcomes(r)).toEqual([{ ok: false, code: 'microsoft_unavailable' }])
+  })
+
+  it('a Graph 4xx past the retries stops the run and records nothing (not an outage)', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    r.mailbox.fail(
+      /\/inbox\/messages\/delta/,
+      ...Array.from({ length: 3 }, () => ({ status: 400, code: 'BadRequest' })),
+    )
+    await expect(run(r)).rejects.toMatchObject({ name: 'SyncStoppedError' })
     expect(outcomes(r)).toEqual([])
   })
 
