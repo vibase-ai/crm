@@ -3,7 +3,9 @@ import type { ConnectorHost } from '@vibase/connector'
 import outlook from './index.js'
 import { connected } from './connected.js'
 import { dispatch } from './tick.js'
-import { MINUTE, rig } from './rig.js'
+import { createFakeStep } from './fake-step.js'
+import { MINUTE, fill, resetMessages, rig } from './rig.js'
+import { runSync } from './sync.js'
 
 // [[CHN1132]] group 8 ([[CHN211]] D17, D20, planner decision 6): `connected` starts the first round and the subscriptions; the tick only dispatches (invariant 11).
 const at = (iso: string) => Date.parse(iso)
@@ -138,5 +140,34 @@ describe('CHN1132 group 8: the tick', () => {
     await dispatch(refusing, at('2026-12-22T12:15:00Z'))
     expect(logs.filter((l) => l.includes('c1') && l.includes('RangeError'))).toHaveLength(1)
     expect(host.recorded.workflowCreations.map((c) => connOf(c))).toEqual(['c5'])
+  })
+})
+
+// #1175: an account connected before the record step existed is given its sync state by the tick alone, with no reconnect (the 15-minute tick starts its sync; the sync, at its delta links, records ok).
+describe('#1175: an already-connected account gets its sync state from the tick', () => {
+  beforeEach(() => resetMessages())
+
+  it('the tick starts a sync for a connection whose delta links are already held, and running that instance records ok', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    fill(r, 'sentitems', 1)
+    // The account's first round ran earlier, under code that did not record: both folders hold a delta link, nothing was ever recorded.
+    const first = createFakeStep()
+    await runSync({ payload: { connection_id: 'c1' }, instanceId: 'c1-old' }, first.step, r.host, r.deps)
+    r.host.recorded.syncs.length = 0
+    expect(r.host.recorded.syncs).toEqual([])
+
+    await dispatch(r.host, r.clock.now + 15 * MINUTE)
+    const created = r.host.recorded.workflowCreations.filter((c) => c.name === 'sync')
+    expect(created).toHaveLength(1)
+
+    const step = createFakeStep()
+    await runSync(
+      { payload: created[0]!.options?.params, instanceId: created[0]!.options?.id },
+      step.step,
+      r.host,
+      r.deps,
+    )
+    expect(r.host.recorded.syncs.map((s) => [s.connection_id, s.outcome])).toEqual([['c1', { ok: true }]])
   })
 })
