@@ -10,10 +10,12 @@ export interface SettingsSectionProps {
   description?: string
   /** The children are read-only `SettingsRow`s, rendered as a `<dl>`. */
   readOnly?: boolean
+  /** UI1165 D3: a control at the right end of the header's title line. */
+  action?: ReactNode
   children: ReactNode
 }
 
-export function SettingsSection({ title, description, readOnly = false, children }: SettingsSectionProps) {
+export function SettingsSection({ title, description, readOnly = false, action, children }: SettingsSectionProps) {
   const headingId = useId()
   return (
     <Card asChild>

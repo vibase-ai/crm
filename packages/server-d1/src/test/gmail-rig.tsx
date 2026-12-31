@@ -135,6 +135,8 @@ export function rig(
     list?: Script
     /** `connector_settings.get|update|delete` of a kit provider: the reply, or undefined for 404 not_found. */
     kitCall?: (method: string, id: string, body: any) => Reply | undefined | Promise<Reply | undefined>
+    /** UI1165: the installed connectors `schema.get` answers (the page's Connect menu reads those that connect in the browser). */
+    installed?: Array<{ id: string; connect: string }>
   } = {},
 ) {
   const calls: Call[] = []
@@ -171,6 +173,7 @@ export function rig(
           const id = decodeURIComponent(url.pathname.slice(LIST_PATH.length + 1))
           return (await options.kitCall?.(method, id, body)) ?? refusal(404, 'not_found')
         }
+        if (url.pathname === '/meta/v1/schema') return ok({ connectors: options.installed ?? [] })
         if (url.pathname === '/meta/v1/connections/authorize')
           return options.authorize ?? refusal(501, 'provider_not_configured')
         if (url.pathname === '/meta/v1/connections')

@@ -26,12 +26,16 @@ export interface ActionMenuProps {
   /** The button's accessible name, and so the menu's. */
   label: string
   items: ActionMenuItem[]
+  /** UI1165 D3: visible text on the trigger (named by it, with a chevron); without it the trigger is the icon named by `label`. */
+  text?: string
+  /** UI1165: the trigger ignores clicks (a busy add menu). */
+  disabled?: boolean
 }
 
 const itemClass =
   'flex w-full cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[variant=destructive]:text-destructive'
 
-export function ActionMenu({ label, items }: ActionMenuProps) {
+export function ActionMenu({ label, items, text, disabled = false }: ActionMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const pending = useRef<(() => void) | null>(null)
   return (
