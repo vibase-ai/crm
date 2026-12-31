@@ -32,6 +32,8 @@ Relationship to other specs, Non-goals, Open questions only where genuinely defe
   why it does not fit, and the options.
 - Usability, whoever decides (`spec-author` §3, 1b): walk every flow at a realistic large size and drop any
   option, list or setting a person could not actually use there; no control that only looks granular.
+- Reuse (`spec-author` §3, Design, "Controls with the same function share one component"): a page's spec names
+  the existing component each new control reuses, or the shared one it creates; never a second, similar control.
 - If the design needs a capability that no spec in the sprint covers, don't open a spec for it and don't
   fold it into this one: name it under `Next` in your report as `admission: <the capability, and why this
   spec needs it>`. The user decides whether it joins the sprint.
@@ -80,6 +82,10 @@ row, is a finding. Be strict about:
 - usability at real sizes (`spec-author` §3, 1b): a page, list or choice that a person could not use with a
   realistic large data set (hundreds or thousands of rows) is a finding, even when the spec asked for it;
   say so and name the spec decision to revisit;
+- **one component per function** (`spec-author` §3, Design, "Controls with the same function share one
+  component"): a control in the diff that does the job of another control, in the diff or already shipped
+  (`packages/ui/src/components`, `packages/server-d1/src/app`), with its own component, words or placement is a
+  finding, even when the spec asked for it; grep the shipped UI for the action's words and role before approving;
 - anything committed that shouldn't be (secrets, `.env*`, stray generated files).
 
 Don't restyle working code. Verdict: `approve` or `changes requested`, with each finding as
