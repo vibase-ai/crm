@@ -22,8 +22,8 @@ export const STEP_CONFIG: StepConfig = {
 export const STEP_CAP = 1024
 /** Work steps (a page, a sleep) one instance runs before it continues in a new one. */
 export const PAGE_BUDGET = 300
-/** Steps outside the budget: loading the connection, the two folder starts, the chain step, a reset and slack. */
-export const TERMINAL_STEPS = 6
+/** Steps outside the budget: loading the connection, the two folder starts, the chain step, a reset, the record and slack. */
+export const TERMINAL_STEPS = 7
 /** The worst case the cap must hold: every step retried as far as its config allows. */
 export const worstCaseSteps = (pages = PAGE_BUDGET, terminal = TERMINAL_STEPS, retries = STEP_RETRIES): number =>
   (pages + terminal) * (retries + 1)

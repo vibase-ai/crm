@@ -523,3 +523,79 @@ describe('CHN1132 review 1: a page step holds bounded bytes', () => {
     expect(out.ended).toBe('chained')
   })
 })
+
+// CHN1152 (D3, D4) for Outlook (#1158): what a sync tells the connection through `host.recordSync`.
+describe('#1158: the sync records its outcome', () => {
+  const outcomes = (r: Rig) => r.host.recorded.syncs.map((s) => s.outcome)
+
+  it('a sync that brings every folder up to date records ok once, as its own plain-data step', async () => {
+    const r = rig()
+    fill(r, 'inbox', 2)
+    const { out, step } = await run(r)
+    expect(out.ended).toBe('done')
+    expect(outcomes(r)).toEqual([{ ok: true }])
+    expect(step.names().filter((n) => n.startsWith('record'))).toHaveLength(1)
+  })
+
+  it('a later sync (delta links held) records ok again', async () => {
+    const r = rig()
+    fill(r, 'inbox', 1)
+    await run(r)
+    await run(r, { connection_id: 'c1' }, { instanceId: 'c1-2' })
+    expect(outcomes(r)).toEqual([{ ok: true }, { ok: true }])
+  })
+
+  it('a run that ends without being brought up to date records nothing: held, gone, a 401, a chain', async () => {
+    const r = rig()
+    fill(r, 'inbox', 60)
+    const { out } = await run(r, { connection_id: 'c1' }, { budget: 2 })
+    expect(out.ended).toBe('chained')
+    expect(outcomes(r)).toEqual([])
+  })
+
+  it('a 5xx past the step’s retries records the outage code microsoft_unavailable and still stops the run', async () => {
+    const r = rig()
+    fill(r, 'inbox', 1)
+    const real = r.ms.graphRequestHandler!
+    r.ms.graphRequestHandler = async (req, url, account) => {
+      if (url.pathname.endsWith('/delta'))
+        return new Response(JSON.stringify({ error: { code: 'InternalServerError', message: 'x' } }), { status: 500 })
+      return real(req, url, account)
+    }
+    const step = createFakeStep()
+    await expect(
+      runSync({ payload: { connection_id: 'c1' }, instanceId: 'c1-1' }, step.step, r.host, r.deps),
+    ).rejects.toMatchObject({ name: 'SyncStoppedError' })
+    expect(outcomes(r)).toEqual([{ ok: false, code: 'microsoft_unavailable' }])
+  })
+
+  it('a replay of the instance (its steps cached by name) records once', async () => {
+    const r = rig()
+    fill(r, 'inbox', 1)
+    const cache = new Map<string, unknown>()
+    const cached = {
+      async do<T>(name: string, a: unknown, b?: unknown): Promise<T> {
+        if (cache.has(name)) return cache.get(name) as T
+        const fn = (typeof a === 'function' ? a : b) as () => Promise<T>
+        const v = await fn()
+        cache.set(name, v)
+        return v
+      },
+      async sleep() {},
+    }
+    for (let i = 0; i < 2; i++)
+      await runSync({ payload: { connection_id: 'c1' }, instanceId: 'c1-1' }, cached, r.host, r.deps)
+    expect(outcomes(r)).toEqual([{ ok: true }])
+  })
+
+  it('a connection that is gone at the record step is not a failure of the run', async () => {
+    const r = rig()
+    fill(r, 'inbox', 1)
+    const real = r.host.recordSync.bind(r.host)
+    r.host.recordSync = async (id, o) => {
+      await real('nope', o)
+    }
+    const { out } = await run(r)
+    expect(out.ended).toBe('done')
+  })
+})

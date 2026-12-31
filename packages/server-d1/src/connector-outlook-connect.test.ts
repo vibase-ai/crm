@@ -4,6 +4,7 @@ import { MIGRATIONS } from '@vibase/storage-d1'
 import { createMigrationTracker, recordMigrations } from '@vibase/storage-d1/test'
 import { createFakeStep } from '../../connector-outlook/src/fake-step.js'
 import outlook from '../../connector-outlook/src/index.js'
+import { createFakeMailbox } from '../../connector-outlook/src/fake-mailbox.js'
 import { runSync } from '../../connector-outlook/src/sync.js'
 import {
   FAKE_CLIENT_ID,
@@ -215,6 +216,58 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
     const back = await signIn(via)
     expect(new URL(back.headers.get('location')!).searchParams.get('status')).toBe('connected')
     expect(await read()).toMatchObject({ status: 'active', last_error_code: null })
+  })
+
+  // #1158: the real host once. The connect sync's walk ends brought up to date and the owner reads it over REST; an outage past the retries stores the code and keeps the last success.
+  it('#1158: a completed sync sets last_synced_at over REST, an outage sets last_error_code and keeps it, and a replay records nothing twice', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const via = worker()
+    await setSettings(via)
+    await signIn(via)
+    const [conn] = await rows('select * from connections')
+    const id = String(conn!.id)
+    const read = async () => {
+      const res = await via.fetch(new Request(`${AUTH_BASE}/meta/v1/connections/${id}`, { headers: await bearer() }))
+      expect(res.status, await res.clone().text()).toBe(200)
+      return (await res.json()) as { last_synced_at: string | null; last_error_code: string | null }
+    }
+    expect(await read()).toMatchObject({ last_synced_at: null, last_error_code: null })
+    createFakeMailbox(ms)
+    const host = await via.connectorHost('outlook')
+    const cache = new Map<string, unknown>()
+    const cached = {
+      async do(name: string, a: unknown, b?: unknown) {
+        if (cache.has(name)) return cache.get(name)
+        const v = await ((typeof a === 'function' ? a : b) as () => Promise<unknown>)()
+        cache.set(name, v)
+        return v
+      },
+      async sleep() {},
+    }
+    await runSync({ payload: { connection_id: id }, instanceId: 'run-1' }, cached as never, host as never)
+    const first = await read()
+    expect(first.last_synced_at).not.toBeNull()
+    expect(first.last_error_code).toBeNull()
+    // the same instance replays: its steps are cached, nothing is written again
+    await runSync({ payload: { connection_id: id }, instanceId: 'run-1' }, cached as never, host as never)
+    expect((await read()).last_synced_at).toBe(first.last_synced_at)
+
+    // Graph answers 5xx on every attempt: the run stops, the code is stored, the last success is kept.
+    const down = ms.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const u = new URL(new Request(input as never).url)
+      return u.host === 'graph.microsoft.com' && u.pathname.endsWith('/delta')
+        ? new Response(JSON.stringify({ error: { code: 'InternalServerError', message: 'x' } }), { status: 500 })
+        : down(input, init)
+    })
+    await expect(
+      runSync({ payload: { connection_id: id }, instanceId: 'run-2' }, createFakeStep().step as never, host as never),
+    ).rejects.toMatchObject({ name: 'SyncStoppedError' })
+    expect(await read()).toMatchObject({
+      last_synced_at: first.last_synced_at,
+      last_error_code: 'microsoft_unavailable',
+    })
   })
 
   // #1162: the owner signs in by an alias that is another connection's captured address; the mailbox itself is a different address.
