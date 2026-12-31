@@ -48,7 +48,7 @@ const hex = () => randomBytes(6).toString('hex')
 const jsonRes = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-export type PollOutcome = 'pending' | 'slow_down' | 'denied' | 'expired' | 'ok' | 'html'
+export type PollOutcome = 'pending' | 'slow_down' | 'denied' | 'expired' | 'ok' | 'html' | 'limited' | 'limited_html'
 
 export interface FakeIssuerOptions {
   origin?: string
@@ -57,6 +57,8 @@ export interface FakeIssuerOptions {
   device?: { expires_in?: number; interval?: number; complete?: boolean }
   /** One outcome per poll of the device grant; the last repeats. */
   script?: PollOutcome[]
+  /** The headers of a `limited` poll's 429 (Better Auth names the wait in `X-Retry-After`); default none. */
+  limitedHeaders?: Record<string, string>
   /** Access token life in seconds. */
   expiresIn?: number
   revocation?: 'ok' | 'fail' | 'none'
@@ -178,6 +180,14 @@ export function fakeIssuer(opts: FakeIssuerOptions = {}) {
             return err('expired_token')
           case 'html':
             return new Response('<html>blocked</html>', { status: 403, headers: { 'content-type': 'text/html' } })
+          case 'limited':
+            // Better Auth's rate limiter: a JSON body with no OAuth `error`.
+            return new Response(JSON.stringify({ message: 'Too many requests. Please try again later.' }), {
+              status: 429,
+              headers: { 'content-type': 'application/json', ...opts.limitedHeaders },
+            })
+          case 'limited_html':
+            return new Response('<html>rate limited</html>', { status: 429, headers: { 'content-type': 'text/html' } })
           case 'ok':
             return jsonRes(await issue(d.scope, sub))
         }

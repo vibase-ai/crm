@@ -37,7 +37,7 @@ async function postForm(
   url: string,
   params: Record<string, string>,
   deps: Deps,
-): Promise<{ ok: boolean; status: number; body: any }> {
+): Promise<{ ok: boolean; status: number; body: any; retryAfter: number | undefined }> {
   let res: Response
   try {
     res = await deps.fetch(url, {
@@ -60,7 +60,13 @@ async function postForm(
   } catch {
     // not JSON
   }
-  return { ok: res.ok, status: res.status, body }
+  return { ok: res.ok, status: res.status, body, retryAfter: retryAfterOf(res.headers) }
+}
+
+/** The wait an answer names, in whole seconds. Better Auth sends `X-Retry-After`. Anything else (the HTTP-date form included) is undefined: back off. */
+function retryAfterOf(headers: Headers): number | undefined {
+  const value = (headers.get('retry-after') ?? headers.get('x-retry-after'))?.trim()
+  return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined
 }
 
 /** The OAuth error of an answer as a CliError (exit 1). Provider text only: never the request. */
@@ -211,8 +217,10 @@ export async function deviceGrant(
     `To sign in, ${where}\nThe code expires in ${humanDuration(expiresIn)}. Waiting for approval...\n`,
   )
 
+  let wait = interval
   for (;;) {
-    await deps.sleep(interval * 1000)
+    await deps.sleep(wait * 1000)
+    wait = interval
     if (deps.now() > deadline)
       throw new CliError(
         1,
@@ -230,6 +238,7 @@ export async function deviceGrant(
         continue
       case 'slow_down':
         interval += 5
+        wait = interval
         continue
       case 'access_denied':
         throw new CliError(1, 'access_denied', 'the sign-in was denied')
@@ -240,7 +249,16 @@ export async function deviceGrant(
           'the sign-in code expired before it was approved: run `vibase login` again',
         )
       default:
-        throw oauthError(res)
+        if (res.status !== 429) throw oauthError(res)
+        // A rate limit is not a refusal: wait as long as it asks, or back off as on slow_down, unless the code expires first.
+        if (res.retryAfter === undefined) interval += 5
+        wait = Math.max(interval, res.retryAfter ?? 0)
+        if (deps.now() + wait * 1000 > deadline)
+          throw new CliError(
+            1,
+            'rate_limited',
+            'the authorization server is limiting requests (HTTP 429) and the sign-in code expires before the next try: wait a few minutes, then run `vibase login` again',
+          )
     }
   }
 }
