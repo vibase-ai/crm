@@ -685,11 +685,12 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
         },
         body: JSON.stringify({ address }),
       })
-    const valueOf = async (identityId: unknown) => (await rows('identities')).find((r) => r.id === identityId)!.value
+    const identityValue = async (identityId: unknown) =>
+      (await rows('identities')).find((r) => r.id === identityId)!.value
 
     it('a first connect takes the address complete answers', async () => {
       const id = ok(await connect())
-      expect(await valueOf((await live()).find((c) => c.id === id)!.identity_id)).toBe('ann@example.test')
+      expect(await identityValue((await live()).find((c) => c.id === id)!.identity_id)).toBe('ann@example.test')
     })
 
     it('after the owner corrected the address, a reconnect through complete’s alias keeps the identity, the hook is told the kept address, and no identity is made for the alias', async () => {
@@ -699,7 +700,7 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
       const identities = (await rows('identities')).length
       ok(await connect())
       expect((await live())[0]!.identity_id).toBe(kept)
-      expect(await valueOf(kept)).toBe('real.name@example.test')
+      expect(await identityValue(kept)).toBe('real.name@example.test')
       expect((await rows('identities')).length).toBe(identities)
       expect(oauthCalls.connected.at(-1)).toMatchObject({ id, address: 'real.name@example.test' })
     })
