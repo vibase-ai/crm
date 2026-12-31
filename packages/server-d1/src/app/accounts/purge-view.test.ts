@@ -166,7 +166,7 @@ describe('Disconnected mailboxes (861.3)', () => {
         id: 'c1',
         title: 'c1@x.test',
         status: { text: 'Disconnected', tone: 'neutral' },
-        meta: ['Disconnected 1 day ago'],
+        meta: ['Gmail', 'Disconnected 1 day ago'],
         actions: ['purge'],
       }),
     ])
@@ -178,7 +178,7 @@ describe('Disconnected mailboxes (861.3)', () => {
       { addresses: { c1: 'zed@x.test', c2: 'amy@x.test' } },
     )
     expect(v.disconnected.map((r) => r.title)).toEqual(['amy@x.test', 'zed@x.test'])
-    expect(v.disconnected[1]!.meta).toEqual(["Another member's mailbox", 'Disconnected 1 day ago'])
+    expect(v.disconnected[1]!.meta).toEqual(["Another member's mailbox", 'Gmail', 'Disconnected 1 day ago'])
   })
 })
 

@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
-// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its connector and provider, and its menu holds Disconnect and Remove mailbox and mail only; Gmail rows are unchanged.
+// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its channel in words (UI1165 D7), and its menu holds Disconnect and Remove mailbox and mail only; Gmail rows are unchanged.
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
@@ -61,12 +61,13 @@ const choose = async (address: string, item: string) => {
 }
 
 describe('CHN1072 group 8: a connector connection’s row', () => {
-  it('shows its connector and its provider, then Gmail’s sync line (CHN1152 D10) and never Syncing…', async () => {
+  it('shows its channel label (UI1165 D7), then Gmail’s sync line (CHN1152 D10) and never Syncing…', async () => {
     show(fakeApi([dm('amy'), dm('bo', { last_synced_at: '2026-11-01T10:00:00.000Z', syncing: true })]))
     await screen.findByText('amy@x.test')
     const row = within(rowOf('amy@x.test'))
-    expect(row.getByText('Connector zernio-dms')).toBeTruthy()
-    expect(row.getByText('Provider zernio')).toBeTruthy()
+    expect(row.getByText('WhatsApp (Zernio)')).toBeTruthy()
+    expect(row.queryByText(/^Connector /)).toBeNull()
+    expect(row.queryByText(/^Provider /)).toBeNull()
     expect(row.getByText('Not synced yet')).toBeTruthy()
     expect(within(rowOf('bo@x.test')).getByText(/^Last synced /)).toBeTruthy()
     expect(within(rowOf('bo@x.test')).queryByText(/Syncing/)).toBeNull()
@@ -112,10 +113,11 @@ describe('CHN1072 group 8: a connector connection’s row', () => {
     await waitFor(() => expect(api.purgeConnection).toHaveBeenCalledExactlyOnceWith('amy', 'amy@x.test'))
   })
 
-  it('a page with Gmail and connector rows keeps the Gmail row’s menu and carries no connector line on it', async () => {
+  it('a page with Gmail and connector rows keeps the Gmail row’s menu and carries the Gmail label and no connector line on it', async () => {
     show(fakeApi([conn('gus'), dm('amy')]))
     await screen.findByText('amy@x.test')
     expect(await menuLabels('gus@x.test')).toEqual(['Settings', 'Sync now', 'Disconnect', 'Remove mailbox and mail'])
+    expect(within(rowOf('gus@x.test')).getByText('Gmail')).toBeTruthy()
     expect(within(rowOf('gus@x.test')).queryByText(/^Connector /)).toBeNull()
     expect(within(rowOf('gus@x.test')).queryByText(/^Provider /)).toBeNull()
   })

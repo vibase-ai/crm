@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
-// [[CHN211]] group 7 (D8): Connect <connector id> for each installed connector whose `connect` is `oauth`, and Reconnect on its `reauth_required` connections, both through `connections.authorize { connector }`, as Gmail's are.
+// [[CHN211]] group 7 (D8): Connect <label> in the header menu for each installed connector whose `connect` is `oauth`, and Reconnect on its `reauth_required` connections, both through `connections.authorize { connector }`, as Gmail's are.
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
@@ -65,13 +65,19 @@ const show = (api: ReturnType<typeof fakeApi>, scopes: string[] = RW) => {
   return navigate
 }
 
+/** [[UI1165]]: the header's Connect account menu holds Gmail and each connector; this opens it and chooses one by its label. */
+const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(await screen.findByRole('button', { name: 'Connect account' }))
+  await user.click(await screen.findByRole('menuitem', { name }))
+}
+
 describe('Connect <connector> (D8)', () => {
   it('shows a button for an installed OAuth connector only, calls connections.authorize with the connector and navigates to the URL', async () => {
     const api = fakeApi()
     const navigate = show(api)
-    const button = await screen.findByRole('button', { name: 'Connect outlook' })
-    expect(screen.queryByRole('button', { name: 'Connect sandbox' })).toBeNull()
-    await userEvent.setup().click(button)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Connect account' }))
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Gmail', 'Outlook'])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Outlook' }))
     expect(api.authorizeConnector).toHaveBeenCalledExactlyOnceWith('outlook')
     expect(api.authorizeGmail).not.toHaveBeenCalled()
     await waitFor(() =>
@@ -82,8 +88,7 @@ describe('Connect <connector> (D8)', () => {
   it('Gmail’s Connect is unchanged beside it: it calls authorizeGmail and never the connector', async () => {
     const api = fakeApi()
     const navigate = show(api)
-    await screen.findByRole('button', { name: 'Connect outlook' })
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Connect Gmail' }))
+    await choose(userEvent.setup(), 'Gmail')
     expect(api.authorizeGmail).toHaveBeenCalledTimes(1)
     expect(api.authorizeConnector).not.toHaveBeenCalled()
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('https://accounts.google.test/consent'))
@@ -101,11 +106,11 @@ describe('Connect <connector> (D8)', () => {
   it('no installed OAuth connector, or a connector list that cannot be read: no button and the page is otherwise as before', async () => {
     show(fakeApi({ connectors: async () => ok([SANDBOX]) }))
     await screen.findByText('No account connected yet')
-    expect(screen.queryByRole('button', { name: /Connect outlook|Connect sandbox/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Connect account|Connect outlook|Connect sandbox/ })).toBeNull()
     cleanup()
     show(fakeApi({ connectors: async () => ({ status: 403, body: null, code: 'forbidden' }) }))
     await screen.findByText('No account connected yet')
-    expect(screen.queryByRole('button', { name: /Connect outlook/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Connect account|Connect outlook|Connect Outlook/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -120,13 +125,15 @@ describe('Connect <connector> (D8)', () => {
     })
     const navigate = show(api)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Connect outlook' }))
+    await choose(user, 'Outlook')
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not start connecting. Try again. (settings_missing)',
     )
     expect(navigate).not.toHaveBeenCalled()
-    expect((screen.getByRole('button', { name: 'Connect outlook' }) as HTMLButtonElement).disabled).toBe(false)
-    await user.click(screen.getByRole('button', { name: 'Connect outlook' }))
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Connect account' }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    await choose(user, 'Outlook')
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -136,9 +143,9 @@ describe('Connect <connector> (D8)', () => {
       authorizeConnector: async () => ({ status: 501, body: null, code: 'provider_not_configured' }),
     })
     show(api)
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Connect outlook' }))
+    await choose(userEvent.setup(), 'Outlook')
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'outlook is not set up yet. Ask the workspace owner to set it up.',
+      'Outlook is not set up yet. Ask the workspace owner to set it up.',
     )
   })
 
@@ -149,9 +156,11 @@ describe('Connect <connector> (D8)', () => {
       },
     })
     show(api)
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Connect outlook' }))
+    await choose(userEvent.setup(), 'Outlook')
     expect((await screen.findByRole('alert')).textContent).toBe('Could not start connecting. Try again.')
-    expect((screen.getByRole('button', { name: 'Connect outlook' }) as HTMLButtonElement).disabled).toBe(false)
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Connect account' }) as HTMLButtonElement).disabled).toBe(false),
+    )
   })
 })
 

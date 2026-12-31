@@ -73,10 +73,16 @@ describe('split, order and title', () => {
     expect(v.yours.map((r) => r.title)).toEqual(['Gmail account', 'Gmail account'])
   })
 
+  it('a connector row with no address is titled "<label> account" (UI1165 D7)', () => {
+    const v = view([conn('c1', { provider: 'microsoft', connector: 'outlook' })])
+    expect(v.yours[0]!.title).toBe('Outlook account')
+    expect(JSON.stringify(v)).not.toMatch(/Connector |Provider |Connected account/)
+  })
+
   it('Other members’ accounts is empty when nobody else owns one, and says "Another member\'s mailbox" in the meta otherwise, never an owner', () => {
     expect(view([conn('c1')]).others).toEqual([])
     const v = view([conn('c2', { owner_id: OTHER })], { addresses: { c2: 'b@x.test' } })
-    expect(v.others[0]!.meta[0]).toBe("Another member's mailbox")
+    expect(v.others[0]!.meta.slice(0, 2)).toEqual(["Another member's mailbox", 'Gmail'])
     expect(JSON.stringify(v)).not.toContain(OTHER)
     expect(v.yours).toEqual([])
   })
@@ -91,7 +97,8 @@ describe('meta, status and actions', () => {
       conn('d', { status: 'suspended', last_error_code: 'owner_not_admitted' }),
       conn('e', { last_error_code: 'rate_limited' }),
     ])
-    const metaOf = (id: string) => [...v.yours, ...v.others].find((r) => r.id === id)!.meta
+    // The channel's own line ("Gmail", UI1165 D7) comes first; the sync lines follow.
+    const metaOf = (id: string) => [...v.yours, ...v.others].find((r) => r.id === id)!.meta.filter((l) => l !== 'Gmail')
     expect(metaOf('a')).toEqual(['Not synced yet'])
     expect(metaOf('b')).toEqual(['Last synced 3 hours ago'])
     expect(metaOf('c')).toEqual([
@@ -161,11 +168,12 @@ describe('Syncing… on the row (UI827 D7)', () => {
     [true, SYNCED, ['Syncing…', 'Last synced 3 hours ago']],
   ]
   it.each(table)('own row: syncing %s, last_synced_at %s -> %j', (syncing, last_synced_at, lines) => {
-    expect(view([conn('a', { syncing, last_synced_at })]).yours[0]!.meta).toEqual(lines)
+    expect(view([conn('a', { syncing, last_synced_at })]).yours[0]!.meta).toEqual(['Gmail', ...lines])
   })
   it.each(table)("another member's row: syncing %s, last_synced_at %s -> %j", (syncing, last_synced_at, lines) => {
     expect(view([conn('a', { syncing, last_synced_at, owner_id: OTHER })]).others[0]!.meta).toEqual([
       "Another member's mailbox",
+      'Gmail',
       ...lines,
     ])
   })
@@ -175,19 +183,19 @@ describe('Syncing… on the row (UI827 D7)', () => {
     [SYNCED, ['Syncing…', 'Last synced 3 hours ago']],
   ])('the sync error line stays last (last_synced_at %s)', (last_synced_at, lines) => {
     const v = view([conn('a', { syncing: true, last_synced_at, last_error_code: 'rate_limited' })])
-    expect(v.yours[0]!.meta).toEqual([...lines, 'Last sync failed. (rate_limited)'])
+    expect(v.yours[0]!.meta).toEqual(['Gmail', ...lines, 'Last sync failed. (rate_limited)'])
   })
 
   it.each([null, SYNCED])('a record with no syncing key reads like syncing: false (last_synced_at %s)', (at) => {
     const without = conn('a', { last_synced_at: at })
     expect('syncing' in without).toBe(false)
-    const expected = [at ? 'Last synced 3 hours ago' : 'Not synced yet']
+    const expected = ['Gmail', at ? 'Last synced 3 hours ago' : 'Not synced yet']
     expect(view([without]).yours[0]!.meta).toEqual(expected)
     expect(view([{ ...without, syncing: false }]).yours[0]!.meta).toEqual(expected)
   })
 
   it('the ellipsis is the one character U+2026, not three dots', () => {
-    const line = view([conn('a', { syncing: true })]).yours[0]!.meta[0]!
+    const line = view([conn('a', { syncing: true })]).yours[0]!.meta[1]!
     expect([...line].map((c) => c.codePointAt(0))).toEqual([...[...'Syncing'].map((c) => c.codePointAt(0)), 0x2026])
   })
 })
@@ -214,17 +222,12 @@ describe('CHN1152: a connector row’s sync line (D10)', () => {
   const metaOf = (c: ConnectionLike, owner = true) => (owner ? view([c]).yours : view([c]).others)[0]!.meta
   const SYNCED = '2026-11-18T09:00:00.000Z'
 
-  it('Not synced yet with no sync, Last synced <time> after one, after its connector and provider', () => {
-    expect(metaOf(dm('a'))).toEqual(['Connector zernio-dms', 'Provider zernio', 'Not synced yet'])
-    expect(metaOf(dm('b', { last_synced_at: SYNCED }))).toEqual([
-      'Connector zernio-dms',
-      'Provider zernio',
-      'Last synced 3 hours ago',
-    ])
+  it('Not synced yet with no sync, Last synced <time> after one, after its channel label (UI1165 D7), with no Connector or Provider line', () => {
+    expect(metaOf(dm('a'))).toEqual(['WhatsApp (Zernio)', 'Not synced yet'])
+    expect(metaOf(dm('b', { last_synced_at: SYNCED }))).toEqual(['WhatsApp (Zernio)', 'Last synced 3 hours ago'])
     expect(metaOf(dm('c', { owner_id: OTHER }), false)).toEqual([
       "Another member's mailbox",
-      'Connector zernio-dms',
-      'Provider zernio',
+      'WhatsApp (Zernio)',
       'Not synced yet',
     ])
   })
@@ -237,8 +240,7 @@ describe('CHN1152: a connector row’s sync line (D10)', () => {
     ['zernio_history_incomplete', 'The history import stopped after 7 days. Older messages may be missing.'],
   ])('%s reads in words, with the code after it', (code, words) => {
     expect(metaOf(dm('a', { last_error_code: code, last_synced_at: SYNCED }))).toEqual([
-      'Connector zernio-dms',
-      'Provider zernio',
+      'WhatsApp (Zernio)',
       'Last synced 3 hours ago',
       `${words} (${code})`,
     ])
@@ -254,11 +256,11 @@ describe('CHN1152: a connector row’s sync line (D10)', () => {
       const meta = metaOf(dm('a', { syncing: true, last_synced_at }))
       expect(meta.join('|')).not.toContain('Syncing')
     }
-    expect(metaOf(dm('a', { syncing: true }))).toEqual(['Connector zernio-dms', 'Provider zernio', 'Not synced yet'])
+    expect(metaOf(dm('a', { syncing: true }))).toEqual(['WhatsApp (Zernio)', 'Not synced yet'])
   })
 
   it('a Gmail row beside it is unchanged', () => {
     const v = view([dm('a'), conn('g', { syncing: true })])
-    expect(v.yours.find((r) => r.id === 'g')!.meta).toEqual(['Syncing…'])
+    expect(v.yours.find((r) => r.id === 'g')!.meta).toEqual(['Gmail', 'Syncing…'])
   })
 })

@@ -21,6 +21,7 @@ import {
   settle,
   setupView,
   show,
+  ZERNIO,
 } from '../../test/gmail-rig.js'
 import { confirmTexts } from './gmail-settings-model.js'
 
@@ -45,8 +46,8 @@ const loadedCard = async () => {
   return region
 }
 const rows = (region: HTMLElement) => within(region).queryByRole('list', { name: 'Channels' })
-const inCard = async (name: string) => within(await card()).queryByRole('button', { name })
-const addButton = () => inCard('Add')
+/** [[UI1165]] D2: the Channels card's only add control is the AddMenu in its header. */
+const addControl = async () => (await card()).querySelector('[data-slot="card-header"] [data-slot="add-menu"]')
 const remove = async () => {
   await loadedCard()
   await click('Remove: Gmail')
@@ -127,13 +128,17 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     await noViolations()
   })
 
-  it('nothing stored: no row, "No channel set up yet." and Add', async () => {
+  it('nothing stored: no row, "No channel set up yet." and the header link Set up Gmail', async () => {
     show(rig())
     const region = await loadedCard()
     expect(rows(region)).toBeNull()
     expect(region.textContent).toContain(NONE_YET)
-    expect(await addButton()).toBeTruthy()
-    expect(within(region).queryByRole('link')).toBeNull()
+    expect(await addControl()).toBeTruthy()
+    expect(
+      within(region)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Set up Gmail'])
     await noViolations()
   })
 
@@ -145,7 +150,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
       expect(alert.textContent).toContain(text)
     expect(rows(region)).toBeNull()
     expect(region.textContent).not.toContain(NONE_YET)
-    expect(await addButton()).toBeNull()
+    expect(await addControl()).toBeNull()
     await noViolations()
   })
 
@@ -157,7 +162,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
     await waitFor(() => expect(release).toBeTruthy())
     expect(region.textContent).toContain('Loading channels…')
     expect(region.textContent).not.toContain(NONE_YET)
-    expect(await addButton()).toBeNull()
+    expect(await addControl()).toBeNull()
     release(ok(setupView()))
     await waitFor(() => expect(region.textContent).toContain(NONE_YET))
     expect(region.textContent).not.toContain('Loading channels…')
@@ -178,7 +183,7 @@ describe('the card’s states (UI828 D3, group 1)', () => {
       'The connector settings could not be read.',
     )
     expect(region.textContent).not.toContain(NONE_YET)
-    expect(await addButton()).toBeNull()
+    expect(await addControl()).toBeNull()
     await screen.findByRole('region', { name: 'Your accounts' })
     expect(screen.getByRole('button', { name: 'Actions: amy@x.test' })).toBeTruthy()
     await noViolations()
@@ -250,7 +255,7 @@ describe('owner only (UI828 group 2: CHN749 P1, P6)', () => {
   })
 })
 
-describe('Add (UI828 D4, group 3)', () => {
+describe('The add menu (UI828 D4, group 3; UI1165)', () => {
   it.each<[string, Script]>([
     ['configured', ok(configuredView())],
     [
@@ -260,28 +265,24 @@ describe('Add (UI828 D4, group 3)', () => {
     ['set by the deployment', ok(deploymentView())],
     ['keys missing', ok(keysMissingView())],
     ['unread', refusal(500, 'internal_error')],
-  ])('there is no Add when Gmail is %s', async (_n, get) => {
+  ])('there is no add control when Gmail is %s', async (_n, get) => {
     show(rig({ GET: get }))
     await loadedCard()
     await settle()
-    expect(await addButton()).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Set up: Gmail' })).toBeNull()
+    expect(await addControl()).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Set up/ })).toBeNull()
   })
 
-  it('Add opens the list of channels not set up and closes it again; Set up links to the view; nothing is written', async () => {
+  it('the header link Set up Gmail goes to the view; there is no Add button or toggled list; nothing is written', async () => {
     const r = rig()
     show(r)
     const region = await loadedCard()
+    const link = within(region).getByRole('link', { name: 'Set up Gmail' })
+    expect(link.getAttribute('href')).toBe(VIEW_HREF)
+    expect(region.querySelector('[data-slot="card-header"]')?.contains(link)).toBe(true)
+    expect(within(region).queryByRole('button', { name: 'Add' })).toBeNull()
     expect(screen.queryByRole('list', { name: 'Channels you can add' })).toBeNull()
-    await click('Add')
-    const list = within(region).getByRole('list', { name: 'Channels you can add' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(list).getByText('Gmail')).toBeTruthy()
-    expect(within(list).getByRole('link', { name: 'Set up: Gmail' }).getAttribute('href')).toBe(VIEW_HREF)
     await noViolations()
-    await click('Add')
-    expect(screen.queryByRole('list', { name: 'Channels you can add' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Set up: Gmail' })).toBeNull()
     expect(r.writes()).toEqual([])
   })
 })
@@ -315,7 +316,7 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     [2, `${PATH}?confirm_reconnect=true`],
     [0, PATH],
   ])(
-    'confirming Remove with %i connected sends DELETE %s; the row goes, Add offers Gmail, "Removed"',
+    'confirming Remove with %i connected sends DELETE %s; the row goes, the header offers Set up Gmail, "Removed"',
     async (n, url) => {
       const r = rig(
         { GET: ok(configuredView({ connections: n })), DELETE: ok(setupView({ connections: n })) },
@@ -337,8 +338,7 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
       expect(region.textContent).toContain(NONE_YET)
       expect(connectButtons()).toEqual([])
       expect(within(yours).getByText(SENTENCE)).toBeTruthy()
-      await click('Add')
-      expect(screen.getByRole('link', { name: 'Set up: Gmail' })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Set up Gmail' })).toBeTruthy()
       // Your accounts is neither read again nor drawn again.
       expect(screen.getByRole('region', { name: 'Your accounts' })).toBe(yours)
       expect(listReads()).toBe(before)
@@ -410,12 +410,13 @@ describe('Remove on the row (UI828 D5, group 4: CHN749 P4, 749.1, 749.10)', () =
     expect(r.gmailCalls().map((c) => c.method)).toEqual(['GET', 'DELETE', 'GET'])
   })
 
-  it('the "Removed" notice clears on the next action', async () => {
-    show(rig({ GET: ok(configuredView()), DELETE: ok(setupView()) }))
+  it('the "Removed" notice clears on the next action (opening another Remove)', async () => {
+    const kit = ZERNIO({ api_key: true, webhook_secret: true })
+    show(rig({ GET: ok(configuredView()), DELETE: ok(setupView()) }, { kit: () => [kit] }))
     await remove()
     await inDialog('Remove')
     await screen.findByText(REMOVED)
-    await click('Add')
+    await click('Remove: Zernio')
     expect(screen.queryByText(REMOVED)).toBeNull()
   })
 

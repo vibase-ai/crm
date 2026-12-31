@@ -5,6 +5,7 @@
 // Every string from the vault is rendered as text, never markup. Without `connections:read` nothing is read (D12).
 import { useEffect, useRef, useState } from 'react'
 import {
+  AddMenu,
   Alert,
   Button,
   ResourceList,
@@ -25,6 +26,8 @@ import type { GmailApi } from './gmail-panel.js'
 import { type ChannelsApi, useChannels } from './use-channels.js'
 import { ConnectionSettings, type SettingsApi } from './settings.js'
 import { PurgeDialog } from './purge-dialog.js'
+import { GMAIL_CHANNEL } from './channels.js'
+import { label } from './labels.js'
 import { useConnectGmail } from './use-connect-gmail.js'
 import { useOAuthConnectors } from './use-oauth-connectors.js'
 import { usePurgePolling } from './use-purge-polling.js'
@@ -253,22 +256,28 @@ function AccountsList({
       </SettingsPage>
     )
 
-  // [[UI828]] D7, 830.1: Connect sits in Your accounts, once: the list's empty action, or below the list. [[CHN749]] P6: the owner, who sees why,
-  // is offered it only once Gmail is configured, and is pointed at the Channels card when the view says it is not; before the view is read, neither (830.2).
-  const connectSlot = !view.canConnect ? undefined : !owner || gmail.configured ? (
-    <Button busy={busy} onClick={() => void connect()}>
-      Connect Gmail
-    </Button>
-  ) : gmail.load.kind === 'ready' ? (
-    <p className="text-sm text-muted-foreground">{SET_UP_ABOVE}</p>
-  ) : undefined
-  const connectorButtons = view.canConnect
-    ? oauthConnectors.map((id) => (
-        <Button key={id} variant="secondary" busy={busy} onClick={() => void connect(id)}>
-          {`Connect ${id}`}
-        </Button>
-      ))
-    : []
+  // [[UI1165]] D4: what the header menu offers. Gmail by 830.2/830.5-830.8: a member always; the owner once the channels read says it is configured (before that, nothing; after a failed read, no Gmail).
+  // A connector: a member always (they cannot read its settings); the owner unless a `connector_settings.list` entry lists it and is not configured. Gmail first, then the connectors by label.
+  const kit = channels.load.kind === 'ready' ? channels.load.kit : []
+  const connectorOffered = (id: string): boolean =>
+    !owner ||
+    channels.load.kind === 'error' ||
+    (channels.load.kind === 'ready' && kit.every((e) => !e.connectors.includes(id) || e.configured))
+  const gmailOffered = !owner || gmail.configured
+  const connectable = !view.canConnect
+    ? []
+    : [
+        ...(gmailOffered ? [{ id: GMAIL_CHANNEL.id, label: GMAIL_CHANNEL.label, connector: undefined }] : []),
+        ...oauthConnectors
+          .filter(connectorOffered)
+          .map((id) => ({ id, label: label(id), connector: id }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      ]
+  // [[CHN749]] P6: the owner who sees why is pointed at the Channels card when the view says nothing can be connected yet.
+  const setUpFirst =
+    view.canConnect && owner && connectable.length === 0 && gmail.load.kind === 'ready' ? (
+      <p className="text-sm text-muted-foreground">{SET_UP_ABOVE}</p>
+    ) : undefined
   const action = (r: AccountRowModel, a: AccountRowModel['actions'][number]): ResourceRowAction => {
     switch (a) {
       case 'settings':
@@ -341,16 +350,33 @@ function AccountsList({
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : (
             <>
-              <SettingsSection title="Your accounts">
+              <SettingsSection
+                title="Your accounts"
+                {...(connectable.length > 0
+                  ? {
+                      action: (
+                        <AddMenu
+                          label="Connect account"
+                          singleLabel={(l) => `Connect ${l}`}
+                          busy={busy}
+                          items={connectable.map((c) => ({
+                            id: c.id,
+                            label: c.label,
+                            onClick: () => void connect(c.connector),
+                          }))}
+                        />
+                      ),
+                    }
+                  : {})}
+              >
                 <div className="flex flex-col gap-3">
                   <ResourceList
                     label="Your connected accounts"
                     items={items(view.yours)}
                     emptyText="No account connected yet"
-                    {...(connectSlot ? { emptyAction: connectSlot } : {})}
+                    {...(setUpFirst && view.yours.length === 0 ? { emptyAction: setUpFirst } : {})}
                   />
-                  {view.yours.length > 0 && connectSlot ? <div>{connectSlot}</div> : null}
-                  {connectorButtons.length > 0 ? <div className="flex flex-wrap gap-2">{connectorButtons}</div> : null}
+                  {view.yours.length > 0 && setUpFirst ? <div>{setUpFirst}</div> : null}
                 </div>
               </SettingsSection>
               {view.others.length > 0 ? (

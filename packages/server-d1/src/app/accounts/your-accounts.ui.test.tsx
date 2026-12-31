@@ -111,12 +111,13 @@ describe('where Connect Gmail is (group 2: D7, 830.1, 830.2)', () => {
     })
   })
 
-  it('a non-empty list has the button below the list', async () => {
+  it('a non-empty list has the button in the card header, above the list (UI1165 D5)', async () => {
     show(rig({ GET: ok(configuredView()) }, { connections: () => [connection('amy')] }))
     const mine = await yours()
     const button = await within(mine).findByRole('button', { name: 'Connect Gmail' })
     const list = within(mine).getByRole('list', { name: 'Your connected accounts' })
-    expect(list.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(list.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    expect(mine.querySelector('[data-slot="card-header"]')?.contains(button)).toBe(true)
   })
 
   it('the button comes when the owner’s view arrives', async () => {

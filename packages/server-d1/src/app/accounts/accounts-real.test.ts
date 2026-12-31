@@ -138,7 +138,7 @@ describe('syncing over real responses', () => {
     ).toBe(true)
     const { view } = await viewAs('owner')
     const meta = Object.fromEntries(view.yours.map((r) => [r.id, r.meta]))
-    expect(meta).toEqual({ [ownerConn]: ['Syncing…'], [idle]: ['Not synced yet'] })
+    expect(meta).toEqual({ [ownerConn]: ['Gmail', 'Syncing…'], [idle]: ['Gmail', 'Not synced yet'] })
   })
 })
 
@@ -164,6 +164,7 @@ describe('the view model over real responses', () => {
         actions: ['settings', 'disconnect', 'purge'],
         meta: [
           "Another member's mailbox",
+          'Gmail',
           'Not synced yet',
           'Google no longer accepts this connection. Reconnect to resume syncing. (invalid_grant)',
         ],
