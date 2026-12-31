@@ -44,6 +44,7 @@ describe('buildZernioDms', () => {
       'signature',
       'step',
       'sweep',
+      'sync-now',
       'tick',
       'walk',
       'workflows',

@@ -41,6 +41,8 @@ const connectors = [
     capabilities: ['capture', 'send'],
     authorize: (async () => ({})) as never,
     complete: (async () => ({})) as never,
+    // [[CHN1178]] D7: declaring `sync` is what `syncable` says; the others above declare none.
+    sync: (async () => undefined) as never,
   } as never),
 ]
 
@@ -69,6 +71,7 @@ describe('schema.get lists the installed connectors', () => {
         capabilities: ['capture', 'send'],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: ['email', 'calendar'],
       },
       {
@@ -78,6 +81,7 @@ describe('schema.get lists the installed connectors', () => {
         capabilities: ['capture'],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: ['email'],
       },
       {
@@ -87,6 +91,7 @@ describe('schema.get lists the installed connectors', () => {
         capabilities: ['send', 'delivery_events'],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: [],
       },
       {
@@ -96,6 +101,7 @@ describe('schema.get lists the installed connectors', () => {
         capabilities: ['capture', 'send'],
         address_kind: 'email',
         connect: 'oauth',
+        syncable: true,
         injects: [],
       },
     ])
@@ -153,6 +159,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         capabilities: [],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: [],
         integrations: [
           { name: 'forms-cb', verify: 'callback', unsigned: true, normalizes: true },
@@ -168,6 +175,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         capabilities: ['capture'],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: [],
         integrations: [{ name: 'mail-hook', verify: 'callback', unsigned: false, normalizes: false }],
       },
@@ -178,6 +186,7 @@ describe('schema.get lists each connector’s integrations (API1093 D33)', () =>
         capabilities: ['capture', 'send'],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
         injects: ['email', 'calendar'],
       },
     ])

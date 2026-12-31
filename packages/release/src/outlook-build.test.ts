@@ -49,6 +49,7 @@ describe('buildOutlook', () => {
       'start',
       'step',
       'sync',
+      'sync-now',
       'tick',
       'workflows',
     ]

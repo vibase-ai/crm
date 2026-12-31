@@ -28,11 +28,12 @@ import {
   valuesFromRecord,
 } from './settings-model.js'
 import { useConnectGmail } from './use-connect-gmail.js'
-import { disconnected, statusOf } from './view-model.js'
+import { useConnectors } from './use-connectors.js'
+import { abilitiesOf, disconnected, statusOf } from './view-model.js'
 
 export type SettingsApi = Pick<
   Api,
-  'connection' | 'identity' | 'updateConnection' | 'deleteConnection' | 'authorizeGmail'
+  'connection' | 'identity' | 'updateConnection' | 'deleteConnection' | 'authorizeGmail' | 'connectors'
 >
 
 export interface ConnectionSettingsProps {
@@ -84,6 +85,8 @@ export function ConnectionSettings({
 }: ConnectionSettingsProps) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  // [[CHN1178]] D10: the badge's words come from what the connection can do, as the row's do; read under the same permission, so both pages agree.
+  const { abilities } = useConnectors(api, scopes.includes('connections:write'))
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is Retry's (and a refused save's) trigger: bumping it re-runs the read
   useEffect(() => {
     // D6: a malformed id is the same as an unknown one, and asks nothing.
@@ -167,6 +170,7 @@ export function ConnectionSettings({
       canDisconnect={scopes.includes('connections:write')}
       own={load.record.owner_id === userId}
       workspaceOwner={workspaceOwner}
+      reconnectable={abilitiesOf(load.record, abilities).reconnectable}
       navigate={navigate}
       reload={() => setAttempt((n) => n + 1)}
     />
@@ -183,6 +187,7 @@ function SettingsBody({
   canDisconnect,
   own,
   workspaceOwner,
+  reconnectable,
   navigate,
   reload,
 }: {
@@ -197,6 +202,8 @@ function SettingsBody({
   canDisconnect: boolean
   own: boolean
   workspaceOwner: boolean
+  /** [[CHN1178]] D10: the connection can be reconnected in the browser, which decides the badge's words. */
+  reconnectable: boolean
   navigate: (url: string) => void
   reload: () => void
 }) {
@@ -209,7 +216,10 @@ function SettingsBody({
   const [formError, setFormError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const inFlight = useRef(false)
-  const status = statusOf(record.status)
+  const status = statusOf(record.status, reconnectable)
+  // [[CHN1178]] D12: sections by what the connection's capture honours. Labels and Calendar are Google's; blocked senders, filters and contact creation apply to any connection that captures.
+  const google = record.provider === 'google'
+  const captures = record.capabilities?.includes('capture') ?? true
   // 986.6: Reconnect only for the connection's owner (a reconnect moves ownership to whoever consents, [[UI458]] D3), who can write.
   const reconnect = useConnectGmail(api, workspaceOwner, navigate)
 
@@ -300,52 +310,9 @@ function SettingsBody({
                   </SettingsRow>
                 </SettingsSection>
               ) : null}
-              <LabelsSection id={id} values={values} edit={edit} />
-              <SettingsSection
-                title="Blocked senders"
-                description="Mail from these addresses and domains is left out of this mailbox's capture. The workspace blocklist is separate and applies as well."
-              >
-                <ListEditor
-                  label="Blocked addresses and domains"
-                  values={values.blocked}
-                  onChange={(blocked) => edit({ blocked })}
-                  addLabel="Add blocked sender"
-                  placeholder="name@example.com or example.com"
-                  emptyText="None"
-                  emptyEntryMessage="Enter an address or a domain."
-                  duplicateMessage="Already blocked."
-                  max={500}
-                  maxMessage="A mailbox can block at most 500 senders."
-                />
-              </SettingsSection>
-              <SettingsSection title="Filters">
-                <div className="flex flex-col gap-4">
-                  <SettingsRow label="Leave out mail from group addresses" htmlFor={`${id}-group`}>
-                    <ui.Switch
-                      id={`${id}-group`}
-                      checked={values.excludeGroupAddresses}
-                      onCheckedChange={(excludeGroupAddresses) => edit({ excludeGroupAddresses })}
-                    />
-                  </SettingsRow>
-                  <SettingsRow label="Leave out mail from personal email domains" htmlFor={`${id}-personal`}>
-                    <ui.Switch
-                      id={`${id}-personal`}
-                      checked={values.excludePersonalDomains}
-                      onCheckedChange={(excludePersonalDomains) => edit({ excludePersonalDomains })}
-                    />
-                  </SettingsRow>
-                </div>
-              </SettingsSection>
-              <SettingsSection title="Contacts" description="This applies to mail captured from now on.">
-                <ChoiceGroup
-                  legend="Create contacts for"
-                  name={`${id}-contacts`}
-                  options={CONTACT_OPTIONS}
-                  value={values.contactCreation}
-                  onChange={(contactCreation) => edit({ contactCreation: contactCreation as ContactCreation })}
-                />
-              </SettingsSection>
-              {record.provider === 'google' ? (
+              {google ? <LabelsSection id={id} values={values} edit={edit} /> : null}
+              {captures ? <CaptureSections id={id} values={values} edit={edit} /> : null}
+              {google ? (
                 <CalendarSection
                   id={id}
                   record={record}
@@ -365,8 +332,8 @@ function SettingsBody({
           ) : (
             <>
               <p className="text-sm text-muted-foreground">{READ_ONLY_LINE}</p>
-              <ReadOnlySections values={base} />
-              {record.provider === 'google' ? <ReadOnlyCalendarSection record={record} values={base} /> : null}
+              <ReadOnlySections values={base} google={google} captures={captures} />
+              {google ? <ReadOnlyCalendarSection record={record} values={base} /> : null}
             </>
           )}
         </div>
@@ -380,6 +347,66 @@ function SettingsBody({
           onConfirm={disconnect}
         />
       ) : null}
+    </>
+  )
+}
+
+/** [[CHN1178]] D12: the sections of a connection that holds `capture`, whoever carries it: the host's capture applies the blocklist, the two filters and the contact policy to every connection. */
+function CaptureSections({
+  id,
+  values,
+  edit,
+}: {
+  id: string
+  values: SettingsValues
+  edit: (next: Partial<SettingsValues>) => void
+}) {
+  return (
+    <>
+      <SettingsSection
+        title="Blocked senders"
+        description="Mail from these addresses and domains is left out of this mailbox's capture. The workspace blocklist is separate and applies as well."
+      >
+        <ListEditor
+          label="Blocked addresses and domains"
+          values={values.blocked}
+          onChange={(blocked) => edit({ blocked })}
+          addLabel="Add blocked sender"
+          placeholder="name@example.com or example.com"
+          emptyText="None"
+          emptyEntryMessage="Enter an address or a domain."
+          duplicateMessage="Already blocked."
+          max={500}
+          maxMessage="A mailbox can block at most 500 senders."
+        />
+      </SettingsSection>
+      <SettingsSection title="Filters">
+        <div className="flex flex-col gap-4">
+          <SettingsRow label="Leave out mail from group addresses" htmlFor={`${id}-group`}>
+            <ui.Switch
+              id={`${id}-group`}
+              checked={values.excludeGroupAddresses}
+              onCheckedChange={(excludeGroupAddresses) => edit({ excludeGroupAddresses })}
+            />
+          </SettingsRow>
+          <SettingsRow label="Leave out mail from personal email domains" htmlFor={`${id}-personal`}>
+            <ui.Switch
+              id={`${id}-personal`}
+              checked={values.excludePersonalDomains}
+              onCheckedChange={(excludePersonalDomains) => edit({ excludePersonalDomains })}
+            />
+          </SettingsRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Contacts" description="This applies to mail captured from now on.">
+        <ChoiceGroup
+          legend="Create contacts for"
+          name={`${id}-contacts`}
+          options={CONTACT_OPTIONS}
+          value={values.contactCreation}
+          onChange={(contactCreation) => edit({ contactCreation: contactCreation as ContactCreation })}
+        />
+      </SettingsSection>
     </>
   )
 }
@@ -425,13 +452,31 @@ function LabelsSection({
   )
 }
 
-function ReadOnlySections({ values }: { values: SettingsValues }) {
+function ReadOnlySections({
+  values,
+  google,
+  captures,
+}: {
+  values: SettingsValues
+  google: boolean
+  captures: boolean
+}) {
   const labels = [...values.labels.map(nameOfLabel), ...values.otherLabels]
   return (
     <>
-      <SettingsSection title="Labels" readOnly>
-        <SettingsRow label="Captured labels">{labels.join(', ')}</SettingsRow>
-      </SettingsSection>
+      {google ? (
+        <SettingsSection title="Labels" readOnly>
+          <SettingsRow label="Captured labels">{labels.join(', ')}</SettingsRow>
+        </SettingsSection>
+      ) : null}
+      {captures ? <ReadOnlyCaptureSections values={values} /> : null}
+    </>
+  )
+}
+
+function ReadOnlyCaptureSections({ values }: { values: SettingsValues }) {
+  return (
+    <>
       <SettingsSection
         title="Blocked senders"
         description="The workspace blocklist is separate and applies as well."

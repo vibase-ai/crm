@@ -75,6 +75,7 @@ describe('the production composition and the installed list (1069.2)', () => {
         injects: [],
         address_kind: 'email',
         connect: 'direct',
+        syncable: false,
       },
     ])
     const created = await call([fixture], '/meta/v1/connections', { connector: 'fixture', address: 'ann@x.test' })

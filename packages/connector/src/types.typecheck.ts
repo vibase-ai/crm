@@ -600,3 +600,27 @@ export const oauthReadsUnknown = defineConnector({
   },
   complete: completeOf,
 })
+
+// [[CHN1178]] group 4 (D3): `sync` is optional on a connectable connector, takes the connection and the host, and is not a preset's.
+export const withSync = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect: async (input) => ({ account_id: input.address, capabilities: input.capabilities }),
+  sync: async (connection, host) => {
+    void connection.id
+    void connection.account_id
+    void connection.capabilities
+    void (await host.connections())
+  },
+})
+export const syncWrongShape = defineConnector({
+  id: 'x',
+  provider,
+  channels: ['email'],
+  capabilities: ['capture'],
+  connect: async (input) => ({ account_id: input.address, capabilities: input.capabilities }),
+  // @ts-expect-error sync is given the connection, not its id
+  sync: async (id: string) => void id,
+})

@@ -78,7 +78,7 @@ export const LAST_SYNCED_DESCRIPTION =
   "When the mailbox was last brought up to date; null until a sync has finished. For a connector's connection, when the connector last recorded a successful sync, its history import included; null until it has recorded one."
 /** The meaning of `syncing`, said once: the record schema and the schema catalog (`schema.get`) both use it ([[UI827]] D1). */
 export const SYNCING_DESCRIPTION =
-  "Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only."
+  "Whether a sync of this connection is running or about to start: a Google run holds the sync lease, or a request made in the last 5 minutes (connections.sync) is waiting for one: a connector's connection has no lease, so only the request counts, until the connector records an outcome. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only."
 
 const record = z.object({
   id: z.uuid(),

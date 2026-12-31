@@ -312,6 +312,7 @@ export function buildSchemaDocument(input: BuildInput): SchemaDocument {
         capabilities: [...(c.capabilities ?? [])],
         address_kind: addressKindOf(c),
         connect: connectKindOf(c),
+        syncable: typeof c.sync === 'function',
         injects: [
           ...(typeof c.inject === 'function' ? ['email'] : []),
           ...(typeof c.injectCalendarEvent === 'function' ? ['calendar'] : []),

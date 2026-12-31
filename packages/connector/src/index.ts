@@ -48,6 +48,7 @@ export type {
   FormAnswer,
   ConnectedConnection,
   DisconnectedConnection,
+  SyncConnection,
   HostConnection,
   InboundBody,
   InboundDataVerify,

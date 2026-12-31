@@ -44,6 +44,8 @@ export interface ApiResult<T> {
 export interface InstalledConnectorInfo {
   id: string
   connect: 'direct' | 'oauth'
+  /** [[CHN1178]] D7: the connector declares `sync`: `connections.sync` starts a sync of its connection on request. */
+  syncable: boolean
 }
 export interface Api {
   me(): Promise<ApiResult<Me>>
@@ -241,6 +243,7 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
           ? r.body.connectors.map((c) => ({
               id: c.id,
               connect: c.connect === 'oauth' ? ('oauth' as const) : ('direct' as const),
+              syncable: c.syncable === true,
             }))
           : null,
       }

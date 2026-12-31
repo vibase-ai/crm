@@ -19,6 +19,7 @@ type Res<T> = { status: number; body: T | null; code?: string; message?: string 
 const ok = <T,>(body: T): Res<T> => ({ status: 200, body })
 const rec = (over: Record<string, unknown> = {}) => ({
   id: CID,
+  provider: 'google',
   owner_id: ME,
   identity_id: 'i-1',
   status: 'active',

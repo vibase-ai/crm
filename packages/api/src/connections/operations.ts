@@ -91,6 +91,12 @@ const response = z.object({
   expires_at: z.string().describe('When the link stops working (ten minutes).'),
 })
 
+/** The stored `capabilities` is JSON text on a raw read; a connector connection always has the array. */
+const capabilitiesOf = (stored: unknown): string[] => {
+  const v = typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored
+  return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string') : []
+}
+
 const syncParams = z.strictObject({ id: z.uuid() })
 const syncResponse = z.object({
   requested_at: z
@@ -448,7 +454,7 @@ export function connectionOperations(
       name: 'connections.sync',
       summary: 'Ask Vibase to read a connected mailbox now, instead of waiting for the next scheduled read',
       description:
-        "Human only, and only a Google connection (409 connection_not_syncable for a connector's). Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.",
+        "Human only. Records a sync request and starts a background run; answers 202 at once, before anything is read. A Google mailbox is captured by Vibase's own run (a mailbox that has never synced starts with a backfill); a connector's connection is synced by the connector's own run, started through the connector's sync handler. Read connections.get for syncing, last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_not_syncable for a connection whose connector declares no sync (schema.get lists syncable for each connector); 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync a Google mailbox; 503 sync_unavailable when the request was recorded but the run could not be started.",
       tags: ['connections'],
       method: 'post',
       path: '/connections/{id}/sync',
@@ -459,26 +465,37 @@ export function connectionOperations(
       request: { params: syncParams },
       response: { status: 202, schema: syncResponse },
       prepare: async (env, input) => {
-        // Refusal order (D75): the scope and `d1Only` are checked before `prepare`; then who, then configuration, then the connection.
+        // Refusal order (D75, [[CHN1178]] D4): the scope and `d1Only` are checked before `prepare`; then who, then the connection, then (a Google connection only) configuration, then the connector, then its status.
         if (env.actor.kind !== 'user')
           throw new ApiError(403, 'user_required', 'syncing a mailbox needs a signed-in person')
-        if (!(await runtime?.load())?.config || !runtime?.instances)
-          throw new ApiError(
-            501,
-            'provider_not_configured',
-            'this deployment cannot sync mailboxes: Google or the sync Workflow is not configured',
-          )
         const id = (input.params as { id: string }).id
         const at = env.now.toISOString()
         const instance = instanceId(id, env.newId())
-        return defineOperation<{ requested_at: string; connection_id: string; instance_id: string }>({
+        const googleConfigured = async () => !!(await runtime?.load())?.config && !!runtime?.instances
+        const configured = await googleConfigured()
+        type Out = {
+          requested_at: string
+          connection_id: string
+          instance_id: string
+          told: {
+            connector: InstalledConnector
+            connection: { id: string; account_id: string; capabilities: string[] }
+          } | null
+        }
+        return defineOperation<Out>({
           name: 'connections.sync',
           mutates: true,
           reads: (qc) => ({
             connection: readMaybe(
               qc.db
                 .selectFrom('connections')
-                .select(['connections.status', 'connections.connector'])
+                .select([
+                  'connections.status',
+                  'connections.connector',
+                  'connections.account_id',
+                  'connections.capabilities',
+                  'connections.owner_id',
+                ])
                 .where('connections.id', '=', id)
                 .where('connections.deleted_at', 'is', null),
             ),
@@ -486,38 +503,78 @@ export function connectionOperations(
           build: (found, qc) => {
             const row = found.maybe('connection')
             if (!row) throw new ApiError(404, 'not_found', 'no such connection')
-            // [[CHN1069]] D11: Gmail's machinery is not a connector connection's (it has no stream, watch or cursor); a request on it would record nothing and start a run that finds nothing.
-            if (row.connector !== null)
-              throw new ApiError(
-                409,
-                'connection_not_syncable',
-                "a connector's connection is not synced by Vibase; the connector's own run brings its messages",
-              )
+            let told: Out['told'] = null
+            if (row.connector === null) {
+              if (!configured)
+                throw new ApiError(
+                  501,
+                  'provider_not_configured',
+                  'this deployment cannot sync mailboxes: Google or the sync Workflow is not configured',
+                )
+            } else {
+              const installed = connectors.find((c) => c.id === row.connector)
+              // [[CHN1178]] D2: only a connector that declares `sync` is synced on request; one that is not installed has no handler to call.
+              if (!installed || typeof installed.sync !== 'function')
+                throw new ApiError(
+                  409,
+                  'connection_not_syncable',
+                  "this connection's connector does not sync on request; its own run brings its messages",
+                )
+              told = {
+                connector: installed,
+                connection: {
+                  id,
+                  account_id: String(row.account_id),
+                  capabilities: capabilitiesOf(row.capabilities),
+                },
+              }
+            }
             if (row.status !== 'active')
               throw new ApiError(409, 'connection_inactive', 'the connection needs a reconnect before it can sync')
+            // `ON CONFLICT`, invariant 3: a connector connection may have no `mail` row yet. Machinery, no event.
             return unit({
               steps: [
                 step(
                   qc.db
-                    .updateTable('connection_sync_streams')
-                    .set({ sync_requested_at: at })
-                    .where('connection_id', '=', id)
-                    .where('stream', '=', MAIL_STREAM),
+                    .insertInto('connection_sync_streams')
+                    .values({
+                      connection_id: id,
+                      stream: MAIL_STREAM,
+                      sync_requested_at: at,
+                      created_by: String(row.owner_id),
+                      created_at: at,
+                    })
+                    .onConflict((oc) => oc.columns(['connection_id', 'stream']).doUpdateSet({ sync_requested_at: at })),
                 ),
               ],
               events: [],
-              decode: () => ({ requested_at: at, connection_id: id, instance_id: instance }),
+              decode: () => ({ requested_at: at, connection_id: id, instance_id: instance, told }),
             })
           },
         })
       },
-      // After the request is committed: one instance. A failure leaves the request recorded (the cron serves it) and says so.
+      // After the request is committed: one instance (Google) or the connector's `sync` (its host bound to it). A failure leaves the request recorded (the cron serves it) and says so.
       after: async (value) => {
-        const v = value as { requested_at: string; connection_id: string; instance_id: string }
+        const v = value as {
+          requested_at: string
+          connection_id: string
+          instance_id: string
+          told: {
+            connector: InstalledConnector
+            connection: { id: string; account_id: string; capabilities: string[] }
+          } | null
+        }
         try {
-          await runtime!.instances!.create({ id: v.instance_id, params: { connection_id: v.connection_id } })
+          if (v.told)
+            await (v.told.connector.sync as (c: unknown, h?: unknown) => unknown)(
+              v.told.connection,
+              hostFor?.(v.told.connector),
+            )
+          else await runtime!.instances!.create({ id: v.instance_id, params: { connection_id: v.connection_id } })
         } catch (err) {
-          console.error(`[sync] connections.sync: instance not created: ${err instanceof Error ? err.name : 'error'}`)
+          console.error(
+            `[sync] connections.sync: ${v.told ? `${v.told.connector.id} sync failed` : 'instance not created'}: ${err instanceof Error ? err.name : 'error'}`,
+          )
           throw new ApiError(
             503,
             'sync_unavailable',

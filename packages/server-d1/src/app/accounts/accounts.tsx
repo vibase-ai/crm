@@ -29,7 +29,7 @@ import { PurgeDialog } from './purge-dialog.js'
 import { GMAIL_CHANNEL } from './channels.js'
 import { label } from './labels.js'
 import { useConnectGmail } from './use-connect-gmail.js'
-import { useOAuthConnectors } from './use-oauth-connectors.js'
+import { useConnectors } from './use-connectors.js'
 import { usePurgePolling } from './use-purge-polling.js'
 import {
   type AccountRowModel,
@@ -184,7 +184,7 @@ function AccountsList({
   // D3: one flow for Connect Gmail and Reconnect.
   const { connect, busy, notice } = useConnectGmail(api, owner, navigate)
   // [[CHN211]] D8: Connect <connector> for each installed connector that connects in the browser, through the same flow.
-  const oauthConnectors = useOAuthConnectors(api, access && scopes.includes('connections:write'))
+  const { oauth: oauthConnectors, abilities } = useConnectors(api, access && scopes.includes('connections:write'))
 
   // [[UI468]] D9, P5: a sync outcome sits on its row until the list is read again; the guard makes a second click on a busy row a no-op.
   const [notes, setNotes] = useState<Record<string, Extract<RowNote, { kind: 'note' }>>>({})
@@ -239,7 +239,7 @@ function AccountsList({
     purges: loaded?.purges ?? [],
     addresses: loaded?.addresses ?? {},
     now: now(),
-    oauthConnectors: new Set(oauthConnectors),
+    connectors: abilities,
   })
   usePurgePolling(
     api,

@@ -43,6 +43,8 @@ export interface InstalledConnector {
   readonly reconcile?: (...args: never[]) => unknown
   /** [[CHN1124]] D8: called as `connected(connection, host)` once, after the unit that connected one of this connector's connections has committed. */
   readonly connected?: (...args: never[]) => unknown
+  /** [[CHN1178]] D3: called as `sync({ id, account_id, capabilities }, host)` by `connections.sync` after the request is recorded; it only dispatches (starts the connector's own Workflow) and returns. Absent: the connector's connections answer `409 connection_not_syncable`. */
+  readonly sync?: ((...args: never[]) => unknown) | undefined
   /** CHN1071 D22: called as `disconnected(connection, host)` once, after the unit that disconnected one of this connector's connections has committed. */
   readonly disconnected?: (...args: never[]) => unknown
   /** CHN1072 D9: the Workflow classes the connector brings, by key; the host answers a key it holds, and core wraps each class into the Worker's exports. */

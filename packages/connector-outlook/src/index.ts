@@ -9,6 +9,7 @@ import { handle } from './handle.js'
 import { ingress } from './ingress.js'
 import { reconcile, send } from './send.js'
 import { microsoftSettings } from './settings.js'
+import { syncNow } from './sync-now.js'
 import { dispatch } from './tick.js'
 import { OutlookMaintain, OutlookSync } from './workflows.js'
 
@@ -29,6 +30,7 @@ export default defineConnector({
   authorize: (input, host) => authorize(input, host),
   complete: (input, host) => complete(input, host),
   connected: (connection, host) => connected(connection, host),
+  sync: (connection, host) => syncNow(connection, host),
   // Graph's change notifications (the provider's ingress) arrive here.
   handle: (event, host) => handle(event, host),
   workflows: { sync: OutlookSync, maintain: OutlookMaintain },

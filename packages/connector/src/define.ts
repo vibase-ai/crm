@@ -43,6 +43,7 @@ export function defineConnector(config: ConnectableConfig | PresetConfig): Conne
     complete?: unknown
     address_kind?: unknown
     contact_creation?: unknown
+    sync?: unknown
     inbound?: object
   }
   // [[CHN211]] D3: `authorize` and `complete` are a pair.
@@ -66,6 +67,9 @@ export function defineConnector(config: ConnectableConfig | PresetConfig): Conne
     throw new Error(`connector ${c.id}: address_kind is one of ${ADDRESS_KINDS.join(', ')}`)
   if (c.contact_creation !== undefined && !(CONTACT_CREATIONS as readonly unknown[]).includes(c.contact_creation))
     throw new Error(`connector ${c.id}: contact_creation is one of ${CONTACT_CREATIONS.join(', ')}`)
+  // [[CHN1178]] D3: a declared `sync` is a function, for a declaration that got past the types.
+  if (c.sync !== undefined && typeof c.sync !== 'function')
+    throw new Error(`connector ${c.id}: sync is a function (the handler that starts a sync on request)`)
   for (const name of Object.keys(c.inbound ?? {}))
     if (!INTEGRATION_NAME_PATTERN.test(name))
       throw new Error(

@@ -366,6 +366,13 @@ export interface DisconnectedConnection {
   capabilities: readonly Capability[]
 }
 
+/** [[CHN1178]] D3: the connection `sync` is asked to sync. */
+export interface SyncConnection {
+  id: string
+  account_id: string
+  capabilities: readonly Capability[]
+}
+
 /** D33 (1093): `FormAnswer`, the kit's own declaration of what a normalizer's answers are. A type test in `@vibase/api` holds it equal to core's. */
 export interface FormAnswer {
   name: string
@@ -498,6 +505,11 @@ export interface ConnectableBase extends ConnectorBase {
    * was invalid; make it idempotent.
    */
   connected?: (connection: ConnectedConnection, host: ConnectorHost) => Promise<void> | void
+  /**
+   * [[CHN1178]] D3: called by `connections.sync` once the person's request is recorded and committed, with the host bound to this connector: it starts the connector's own run for this one connection and returns (it only dispatches, invariant 11; a run already
+   * in progress is the connector's to coalesce). A throw answers `503 sync_unavailable` with the request kept. Declaring it makes the connector's connections syncable on request (`schema.get` `syncable`, Sync now on the accounts page); absent, `connections.sync` answers `409 connection_not_syncable`.
+   */
+  sync?: (connection: SyncConnection, host: ConnectorHost) => Promise<void> | void
   /** [[CHN213]] D5: the kind of address a connection of this connector has (default `email`); `connections.create` normalises the address by it and makes the own identity of that kind. */
   address_kind?: AddressKind
   /** [[CHN213]] D6: the default `contact_creation` of this connector's connections (default `sent`); the owner changes it with `connections.update`. */
@@ -534,6 +546,7 @@ export interface PresetConfig extends ConnectorBase {
   authorize?: undefined
   complete?: undefined
   connected?: undefined
+  sync?: undefined
   address_kind?: undefined
   contact_creation?: undefined
   inbound: Readonly<Record<string, InboundPreset>>
