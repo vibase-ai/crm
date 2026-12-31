@@ -726,6 +726,46 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
     })
   })
 
+  // #1176: the real reconnect (the connection errored, a Gmail connection holds the alias, the owner corrected the address): the SAME connection row is updated, none is created or deleted.
+  describe('#1176: a reconnect of a corrected, errored connection updates it in place', () => {
+    it('keeps the connection id, its corrected address and its row count, with a Gmail connection on the alias', async () => {
+      const id = ok(await connect())
+      const alias = (await live())[0]!.identity_id
+      await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('google')`).run()
+      await e.insert('connections', {
+        provider: 'google',
+        account_id: 'g-alias',
+        identity_id: alias,
+        owner_id: e.userId,
+        status: 'active',
+        granted_scopes: [],
+        connected_at: '2026-12-01T08:00:00.000Z',
+      })
+      const patch = await app.request(`${BASE}/meta/v1/connections/${id}`, {
+        method: 'PATCH',
+        headers: {
+          authorization: `Bearer ${token(e.userId, ['connections:read', 'connections:write'])}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ address: 'real.name@example.test' }),
+      })
+      expect(patch.status).toBe(200)
+      await hostFor({ id: OAUTH_ID, provider: { id: OAUTH_PROVIDER } }).setStatus(
+        id,
+        'reauth_required',
+        'oauth_grant_invalid',
+      )
+      const before = (await rows('connections')).length
+      expect(ok(await connect())).toBe(id)
+      const all = await rows('connections')
+      expect(all.length).toBe(before)
+      expect(all.filter((r) => r.deleted_at === null).map((r) => r.id)).toContain(id)
+      const mine = all.find((r) => r.id === id)!
+      expect(mine.status).toBe('active')
+      expect((await rows('identities')).find((r) => r.id === mine.identity_id)!.value).toBe('real.name@example.test')
+    })
+  })
+
   // [[CHN1150]] group 6 (D5): a reconnect clears the reason a connector stored, in the connect unit.
   describe('CHN1150 D5: the reconnect clears the stored reason', () => {
     const reasoned = async () => {
