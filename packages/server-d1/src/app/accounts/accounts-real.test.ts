@@ -7,7 +7,7 @@ import { d1Binding } from '@vibase/storage-d1'
 import { bootstrapD1, clerkKit, composeD1Worker, openWorkerD1, type ClerkKit, type WorkerD1 } from '../../test/kit.js'
 import { createApi } from '../session/api.js'
 import { buildAccountsView, purgeRefusal } from './view-model.js'
-import { buildUpdate, saveAction, valuesFromRecord } from './settings-model.js'
+import { addressErrorText, buildUpdate, saveAction, valuesFromRecord } from './settings-model.js'
 import { credentialStoreFor } from '../../compose.js'
 import { claimLease } from '../../../../api/src/sync/lease.js'
 
@@ -462,5 +462,64 @@ describe('the calendar settings over the real Worker', () => {
     expect((await callerApi('owner').connection(ownerConn)).body).toMatchObject({
       calendar_last_error_code: 'calendar_api_disabled',
     })
+  })
+})
+
+// [[CHN1163]] group 6 (D29): the correction of a connector connection's address, saved once over the real operation by the form's own model and the page's own client. A fixture email connector is installed in the composed Worker (no real connector is).
+describe('the address correction over the real Worker (CHN1163)', () => {
+  const fixture = {
+    id: 'mailfix',
+    provider: { id: 'mailfix' },
+    channels: ['email'],
+    capabilities: ['capture', 'send'],
+    connect: ({ address, capabilities }: { address: string; capabilities: string[] }) => ({
+      account_id: address,
+      capabilities,
+    }),
+  } as never
+  it('the owner saves a new address: identities.get gives the kind, connections.update answers 200 and the record points at the new own identity', async () => {
+    const withConnector = composeD1Worker({ ...ck.env, DB: w.d1 } as never, { fetch: ck.fetch, connectors: [fixture] })
+    const api = callerApi('owner', () => withConnector)
+    // Seeded by SQL: `connections.create` needs workerd's streams, which this runner lacks. The row is what the connector's connect would write.
+    const at = NOW.toISOString()
+    const identityId = uuidv7()
+    const id = uuidv7()
+    await w.d1.prepare('insert or ignore into connection_providers (provider) values (?)').bind('mailfix').run()
+    await w.d1
+      .prepare(
+        'insert into identities (id, created_at, updated_at, created_by, kind, value, contact_id, own) values (?, ?, ?, ?, ?, ?, null, 1)',
+      )
+      .bind(identityId, at, at, ownerId, 'email', 'outlook_abc@outlook.test')
+      .run()
+    await w.d1
+      .prepare(
+        `insert into connections (id, created_at, updated_at, created_by, provider, connector, capabilities, account_id, identity_id, owner_id, status, granted_scopes, connected_at, exclude_group_addresses, exclude_personal_domains, contact_creation)
+         values (?, ?, ?, ?, 'mailfix', 'mailfix', '["capture","send"]', 'acct-1', ?, ?, 'active', '[]', ?, 1, 1, 'sent')`,
+      )
+      .bind(id, at, at, ownerId, identityId, ownerId, at)
+      .run()
+    const record = (await api.connection(id)).body!
+    const identity = (await api.identity(record.identity_id)).body!
+    expect(identity).toEqual({ value: 'outlook_abc@outlook.test', kind: 'email' })
+    const initial = valuesFromRecord(record as never, identity.value)
+    const plan = buildUpdate(initial, { ...initial, address: 'Real.Name@outlook.test' })
+    expect(plan).toEqual({ kind: 'changes', body: { address: 'Real.Name@outlook.test' } })
+    if (plan.kind !== 'changes') return
+    const r = await api.updateConnection(id, plan.body)
+    expect(r.status).toBe(200)
+    expect(saveAction(r)).toBe('saved')
+    expect(r.body!.identity_id).not.toBe(record.identity_id)
+    expect((await api.identity(r.body!.identity_id)).body).toEqual({ value: 'real.name@outlook.test', kind: 'email' })
+    // the old identity is still own history, and a malformed address is the server's 400 in the page's words
+    const bad = await api.updateConnection(id, { address: 'nope' })
+    expect(bad.status).toBe(400)
+    expect(addressErrorText(bad)).toMatch(/email address/)
+  })
+
+  it('a Google connection refuses an address with 409 address_not_editable, in the page’s words', async () => {
+    const r = await callerApi('owner').updateConnection(ownerConn, { address: 'someone@outlook.test' })
+    expect(r.status).toBe(409)
+    expect(r.code).toBe('address_not_editable')
+    expect(addressErrorText(r)).toMatch(/cannot be changed/)
   })
 })
