@@ -3,8 +3,14 @@
 //   - a folder's cursors on the host: `<folder>` (the final delta link, which the next round starts from) and `<folder>-resume` (`{ link, at, stopped? }`: where a first round is, saved after every page, so a run that stops loses nothing and a
 //     plain run does not start a second walk over a folder a live walker holds, decision 4);
 //   - a page that cannot go on returns a plain answer (`reset`, `throttled`, `ended`) rather than throwing, so the run sleeps, restarts or ends where it can; a failure past the step's retries stops the run with the point kept (decision 5).
-import type { CapturedMessage, ConnectorHost } from '@vibase/connector'
-import { GraphRequestError, GraphThrottledError, OutlookWorkflowParamsError, SyncStoppedError } from './errors.js'
+import type { CapturedMessage, ConnectorHost, SyncOutcome } from '@vibase/connector'
+import {
+  GraphRequestError,
+  GraphThrottledError,
+  OutlookWorkflowParamsError,
+  SyncStoppedError,
+  ThrottleGaveUpError,
+} from './errors.js'
 import { GraphError, graph as defaultGraph, type Graph } from './graph.js'
 import { Budget } from './budget.js'
 import { MESSAGE_MAX_BYTES, PREFER_IMMUTABLE, readBody, readMeta, tooLarge } from './read.js'
@@ -60,6 +66,23 @@ function parse(payload: unknown): Params {
     link: folder !== null && typeof p.link === 'string' && p.link !== '' ? p.link : null,
     seq: typeof p.seq === 'number' && Number.isInteger(p.seq) && p.seq >= 0 ? p.seq : 0,
   }
+}
+
+/** CHN1152 D3: the outage code the connector already names (`graph.ts`); a throttled walk that gave up is an outage too. */
+const UNREACHABLE = 'microsoft_unavailable'
+
+/** CHN1152 D4: the record is one terminal step (a replay finds its cached result and writes nothing twice). A connection gone or not ours is not a failure of the run. */
+async function record(run: Run, host: ConnectorHost, id: string, outcome: SyncOutcome): Promise<void> {
+  await run.terminal('record', async () => {
+    try {
+      await host.recordSync(id, outcome)
+      return { recorded: true }
+    } catch (err) {
+      const code = hostCode(err)
+      if (code === 'connection_not_found' || code === 'connection_not_owned') return { recorded: false }
+      throw err
+    }
+  })
 }
 
 const resumeName = (f: Folder) => `${f}-resume`
@@ -395,7 +418,7 @@ export async function runSync(
           return summary('stopped')
         }
         if (r.kind === 'throttled') {
-          if (throttles >= MAX_THROTTLES) throw new SyncStoppedError('Graph kept throttling the walk')
+          if (throttles >= MAX_THROTTLES) throw new ThrottleGaveUpError('Graph kept throttling the walk')
           await run.sleep('throttled', (r.seconds ?? BASE_BACKOFF_S * 2 ** throttles) * 1000)
           throttles++
           continue
@@ -420,8 +443,18 @@ export async function runSync(
     }
   } catch (err) {
     if (current !== null) await markStopped(host, id, current)
+    // CHN1152: an outage (Graph unavailable past the retries, or throttling that did not lift) is recorded; a failure of another kind is not named here.
+    const outage =
+      (err instanceof GraphError && err.code === 'microsoft_unavailable') ||
+      err instanceof ThrottleGaveUpError ||
+      (err instanceof GraphRequestError && err.status >= 500)
+    if (outage) await record(run, host, id, { ok: false, code: UNREACHABLE }).catch(() => undefined)
     if (err instanceof SyncStoppedError) throw err
     throw new SyncStoppedError(`the sync stopped (${err instanceof Error ? err.name : 'error'})`, { cause: err })
   }
-  return summary(walked === 0 && held > 0 ? 'held' : 'done')
+  // A folder held by a live walker is still arriving: only a run that walked every folder is "brought up to date" (1158.5); the next unheld run records.
+  if (held > 0) return summary(walked === 0 ? 'held' : 'done')
+  // CHN1152 D4: every folder is at its delta link (the connect sync's walk and every later one).
+  await record(run, host, id, { ok: true })
+  return summary('done')
 }
