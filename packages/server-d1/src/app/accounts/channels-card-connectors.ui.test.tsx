@@ -43,14 +43,24 @@ const rowTitles = (region: HTMLElement) =>
         .getAllByRole('listitem')
         .map((li) => li.querySelector('h3, strong, [data-title]')?.textContent ?? li.textContent)
     : []
-const openAdd = async (region: HTMLElement) => {
-  await userEvent.setup().click(within(region).getByRole('button', { name: 'Add' }))
-  return within(region).getByRole('list', { name: 'Channels you can add' })
+/** [[UI1165]] D2: the header's add menu: one channel is a "Set up <name>" link, more are the "Add channel" menu of links. */
+const addControl = (region: HTMLElement) => region.querySelector('[data-slot="card-header"] [data-slot="add-menu"]')
+const offered = async (region: HTMLElement): Promise<{ name: string; href: string | null }[]> => {
+  const menu = within(region).queryByRole('button', { name: 'Add channel' })
+  if (menu) {
+    await userEvent.setup().click(menu)
+    const items = within(region)
+      .getAllByRole('menuitem')
+      .map((i) => ({ name: i.textContent ?? '', href: i.getAttribute('href') }))
+    await userEvent.keyboard('{Escape}')
+    return items
+  }
+  return within(region)
+    .queryAllByRole('link', { name: /^Set up / })
+    .filter((l) => addControl(region)?.contains(l))
+    .map((l) => ({ name: (l.textContent ?? '').replace(/^Set up /, ''), href: l.getAttribute('href') }))
 }
-const addable = (list: HTMLElement) =>
-  within(list)
-    .getAllByRole('listitem')
-    .map((li) => li.textContent ?? '')
+const offeredNames = async (region: HTMLElement) => (await offered(region)).map((o) => o.name)
 const itemOf = (region: HTMLElement, title: string) =>
   within(rowsOf(region)!)
     .getAllByRole('listitem')
@@ -76,18 +86,12 @@ describe('the card’s kit rows, per state (UI1145 D2, D3; group 1)', () => {
       const titles = rowTitles(region)
       expect(titles.some((t) => t.includes('Gmail'))).toBe(gmailAt === 'row')
       expect(titles.some((t) => t.includes('Zernio'))).toBe(kitAt !== 'none')
-      const add = within(region).queryByRole('button', { name: 'Add' })
-      const offered = [...(gmailAt === 'add' ? ['Gmail'] : []), ...(kitAt === 'none' ? ['Zernio'] : [])]
-      if (offered.length === 0) expect(add).toBeNull()
+      const expected = [...(gmailAt === 'add' ? ['Gmail'] : []), ...(kitAt === 'none' ? ['Zernio'] : [])]
+      if (expected.length === 0) expect(addControl(region)).toBeNull()
       else {
-        const list = await openAdd(region)
-        expect(addable(list).map((t) => t.replace('Set up', ''))).toEqual(offered)
-        for (const name of offered)
-          expect(
-            within(list)
-              .getByRole('link', { name: `Set up: ${name}` })
-              .getAttribute('href'),
-          ).toBe(`/app/accounts?channel=${name.toLowerCase()}`)
+        const got = await offered(region)
+        expect(got.map((o) => o.name)).toEqual(expected)
+        for (const o of got) expect(o.href).toBe(`/app/accounts?channel=${o.name.toLowerCase()}`)
       }
       if (kitAt === 'none') {
         expect(within(region).queryByRole('link', { name: 'Edit: Zernio' })).toBeNull()
@@ -132,11 +136,11 @@ describe('the card’s kit rows, per state (UI1145 D2, D3; group 1)', () => {
     expect(row.textContent).not.toContain('Tenant')
   })
 
-  it('"No channel set up yet." only when no channel has a row; Add lists every none-set provider in the catalogue order', async () => {
+  it('"No channel set up yet." only when no channel has a row; the header menu lists every none-set provider in the catalogue order', async () => {
     show(rig({ GET: ok(setupView()) }, { kit: () => [MICROSOFT(), ZERNIO()] }))
     const region = await loadedCard()
     expect(region.textContent).toContain('No channel set up yet.')
-    expect(addable(await openAdd(region)).map((t) => t.replace('Set up', ''))).toEqual(['Gmail', 'Microsoft', 'Zernio'])
+    expect(await offeredNames(region)).toEqual(['Gmail', 'Microsoft', 'Zernio'])
   })
 })
 
@@ -160,10 +164,11 @@ describe('one read (UI1145 D2, D4; group 2)', () => {
     show(rig({ GET: ok(setupView()) }, { list: async () => (await gate, ok({ data: [setupView(), ZERNIO()] })) }))
     const region = await card()
     expect(region.textContent).toContain('Loading channels…')
-    expect(within(region).queryByRole('button', { name: 'Add' })).toBeNull()
+    expect(addControl(region)).toBeNull()
     release()
     await waitFor(() => expect(region.textContent).not.toContain('Loading channels…'))
-    expect(within(region).getByRole('button', { name: 'Add' })).toBeTruthy()
+    expect(addControl(region)).toBeTruthy()
+    expect(within(region).getByRole('button', { name: 'Add channel' })).toBeTruthy()
   })
 
   it.each([
@@ -199,15 +204,14 @@ describe('one read (UI1145 D2, D4; group 2)', () => {
     show(rig({ GET: ok(keysMissingView()) }, { kit: () => [ZERNIO()] }))
     const region = await loadedCard()
     expect(within(region).getByRole('alert').textContent).toContain('CREDENTIALS_KEY')
-    const list = await openAdd(region)
-    expect(addable(list).map((t) => t.replace('Set up', ''))).toEqual(['Zernio'])
+    expect(await offeredNames(region)).toEqual(['Zernio'])
   })
 
   it('a list holding only Gmail leaves the card as it was', async () => {
     show(rig({ GET: ok(setupView()) }))
     const region = await loadedCard()
     expect(region.textContent).toContain('No channel set up yet.')
-    expect(addable(await openAdd(region)).map((t) => t.replace('Set up', ''))).toEqual(['Gmail'])
+    expect(await offeredNames(region)).toEqual(['Gmail'])
   })
 })
 
@@ -232,7 +236,7 @@ describe('Remove, from the row (UI1145 D5; group 3)', () => {
   }
   const deletes = (r: ReturnType<typeof rig>) => r.calls.filter((c) => c.method === 'DELETE')
 
-  it('asks first in labels; Cancel sends nothing; Remove sends DELETE of the provider; the row goes, Add offers it, "Removed." shows', async () => {
+  it('asks first in labels; Cancel sends nothing; Remove sends DELETE of the provider; the row goes, the add menu offers it, "Removed." shows', async () => {
     const r = removeRig(() => ok({}))
     const region = await loadedCard()
     const user = userEvent.setup()
@@ -248,7 +252,7 @@ describe('Remove, from the row (UI1145 D5; group 3)', () => {
     await waitFor(() => expect(region.textContent).toContain('Removed.'))
     expect(deletes(r).map((c) => c.url)).toEqual(['/meta/v1/connector-settings/zernio'])
     expect(within(region).queryByRole('button', { name: 'Remove: Zernio' })).toBeNull()
-    expect(addable(await openAdd(region)).map((t) => t.replace('Set up', ''))).toEqual(['Gmail', 'Zernio'])
+    expect(await offeredNames(region)).toEqual(['Gmail', 'Zernio'])
     await noViolations()
   })
 

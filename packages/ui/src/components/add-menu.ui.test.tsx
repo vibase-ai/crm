@@ -51,7 +51,7 @@ describe('SettingsSection action slot (D3)', () => {
     const heading = screen.getByRole('heading', { name: 'Cards' })
     const act = screen.getByRole('button', { name: 'Act' })
     expect(section.contains(act)).toBe(true)
-    expect(heading.parentElement?.contains(act)).toBe(true)
+    expect(heading.closest('[data-slot="card-header"]')?.contains(act)).toBe(true)
   })
 
   it('draws nothing extra without an action', () => {

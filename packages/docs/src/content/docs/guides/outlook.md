@@ -49,7 +49,7 @@ In the [Microsoft Entra admin center](https://entra.microsoft.com/), under **App
 
 ## Enter it in Vibase
 
-Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add**, then **Set up** beside Microsoft, and save:
+Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add channel**, then **Microsoft** (or **Set up Microsoft**, when it is the only channel to add), and save:
 
 | Setting | |
 | --- | --- |
@@ -61,7 +61,7 @@ The same can be done from the command line as the owner, with the body on stdin 
 
 ## Connect a mailbox
 
-On **Connected accounts**, under **Your accounts**, choose **Connect outlook** and sign in and allow access at Microsoft. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --connector outlook`, which prints the Microsoft URL to open.
+On **Connected accounts**, on the **Your accounts** card choose **Connect account**, then **Outlook** (or **Connect Outlook**, when it is the only choice), and sign in and allow access at Microsoft. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --connector outlook`, which prints the Microsoft URL to open.
 
 The address Vibase shows for the connection is the one Microsoft reports for the account, which can differ from the name you sign in with or the address you send from.
 

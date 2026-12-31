@@ -7,7 +7,7 @@
 // A button item runs its `onClick` after the menu has closed and focus is back on the button, so a dialog the action opens records the
 // button as its opener and returns focus there. A link item is an `<a href>` that navigates as a link does. A destructive item is marked
 // `data-variant="destructive"` and drawn in the destructive colour.
-import { Ellipsis } from 'lucide-react'
+import { ChevronDown, Ellipsis } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useRef } from 'react'
 import { cn } from '../lib/utils'
@@ -23,7 +23,7 @@ export interface ActionMenuItem {
 }
 
 export interface ActionMenuProps {
-  /** The button's accessible name, and so the menu's. */
+  /** The button's accessible name, and so the menu's (with `text`, the name is the text). */
   label: string
   items: ActionMenuItem[]
   /** UI1165 D3: visible text on the trigger (named by it, with a chevron); without it the trigger is the icon named by `label`. */
@@ -42,10 +42,21 @@ export function ActionMenu({ label, items, text, disabled = false }: ActionMenuP
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         ref={trigger}
-        aria-label={label}
-        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'px-2')}
+        disabled={disabled}
+        {...(text === undefined ? { 'aria-label': label } : {})}
+        className={cn(
+          buttonVariants({ variant: 'secondary', size: text === undefined ? 'sm' : 'default' }),
+          text === undefined && 'px-2',
+        )}
       >
-        <Ellipsis aria-hidden="true" className="size-4" />
+        {text === undefined ? (
+          <Ellipsis aria-hidden="true" className="size-4" />
+        ) : (
+          <>
+            {text}
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content
         align="end"

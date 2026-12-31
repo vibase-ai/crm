@@ -2,11 +2,13 @@
 // leaves the page; a refusal is a sentence to show. [[CHN211]] D8: `connect(connector)` is the same flow through `connections.authorize { connector }` for a connector that connects in the browser.
 import { useRef, useState } from 'react'
 import type { Api } from '../session/api.js'
+import { label } from './labels.js'
 
 // [[UI828]] D8, 830.3: a `501 provider_not_configured` on Connect. The owner meets it only in a race: their button needs a configured view.
 const NOT_CONFIGURED = 'Gmail is not set up yet. Ask the workspace owner to set it up.'
 const NOT_CONFIGURED_OWNER = 'Gmail is not set up yet. Set it up on the Channels card.'
-const notConfiguredFor = (connector: string) => `${connector} is not set up yet. Ask the workspace owner to set it up.`
+const notConfiguredFor = (connector: string) =>
+  `${label(connector)} is not set up yet. Ask the workspace owner to set it up.`
 const CONNECT_FAILED = 'Could not start connecting. Try again.'
 
 export function useConnectGmail(

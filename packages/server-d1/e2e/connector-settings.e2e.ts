@@ -117,9 +117,12 @@ const accounts = () => page.getByRole('region', { name: 'Your accounts', exact: 
 const accountsConnect = () => accounts().getByRole('button', { name: 'Connect Gmail' })
 const accountsSentence = () => accounts().getByText(SENTENCE, { exact: true })
 const SENTENCE = 'Set up a channel above to connect an account.'
-/** [[UI830]]: Connect Gmail once on the page, in Your accounts (none in the header), and no sentence. */
+/** [[UI830]], [[UI1165]]: Connect Gmail once on the page, in the Your accounts card's header, and no sentence. */
 const expectConnectInAccounts = async () => {
   await expect(accountsConnect()).toBeVisible()
+  await expect(
+    accounts().locator('[data-slot="card-header"]').getByRole('button', { name: 'Connect Gmail' }),
+  ).toHaveCount(1)
   await expect(connectButtons()).toHaveCount(1)
   await expect(accounts().getByText(SENTENCE)).toHaveCount(0)
 }
@@ -153,10 +156,14 @@ const backToAccounts = async () => {
   await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '')
   await expect(card()).not.toContainText('Loading channels…')
 }
+/** [[UI1165]] D2: the Channels card's one add control is the header's link "Set up Gmail" (Gmail is the only channel to add locally); the old Add button is gone. */
+const headerSetUp = () => card().getByRole('link', { name: 'Set up Gmail', exact: true })
 const expectNoChannel = async () => {
   await expect(card()).toContainText('No channel set up yet.')
   await expect(channelRows()).toHaveCount(0)
-  await expect(card().getByRole('button', { name: 'Add', exact: true })).toBeVisible()
+  await expect(headerSetUp()).toBeVisible()
+  await expect(headerSetUp()).toHaveAttribute('href', '/app/accounts?channel=gmail')
+  await expect(card().getByRole('button', { name: 'Add', exact: true })).toHaveCount(0)
 }
 const expectChannelRow = async () => {
   const row = channelRows().getByRole('listitem')
@@ -166,6 +173,7 @@ const expectChannelRow = async () => {
   await expect(row.getByRole('link', { name: 'Edit: Gmail' })).toHaveAttribute('href', '/app/accounts?channel=gmail')
   await expect(row.getByRole('button', { name: 'Remove: Gmail' })).toBeVisible()
   await expect(card().getByRole('button', { name: 'Add', exact: true })).toHaveCount(0)
+  await expect(headerSetUp()).toHaveCount(0)
 }
 const expectSetUp = async () => {
   await expect(panel()).toContainText('Gmail is not set up yet.')
@@ -187,7 +195,7 @@ const noSecretInPage = async () => {
   }
 }
 
-test('1. the owner claims the invitation and signs up: the Channels card has no channel, and Add, then Set up, opens the set-up form with the redirect URI', async () => {
+test('1. the owner claims the invitation and signs up: the Channels card has no channel, and the header link Set up Gmail opens the set-up form with the redirect URI', async () => {
   expect(INVITE_URL, 'E2E_INVITE_URL').toBeTruthy()
   await visit(INVITE_URL!)
   await page.getByLabel('Name').fill('Owner Person')
@@ -201,9 +209,14 @@ test('1. the owner claims the invitation and signs up: the Channels card has no 
   await expect(accounts()).toContainText('No account connected yet')
   await expectSentenceInAccounts()
   await axeBoth('channels-empty')
-  await card().getByRole('button', { name: 'Add', exact: true }).click()
-  const setUp = card().getByRole('link', { name: 'Set up: Gmail' })
+  const setUp = headerSetUp()
   await expect(setUp).toHaveAttribute('href', '/app/accounts?channel=gmail')
+  // 375 px: no horizontal scroll, and the header control stays inside the card's box.
+  await page.setViewportSize({ width: 375, height: 800 })
+  await noScroll()
+  await expectInside(card(), setUp, 'channels-header-set-up')
+  await page.screenshot({ path: join(SHOTS, 'channels-header-set-up--375.png'), fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 720 })
   await axeBoth('channels-add')
   await setUp.click()
   await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '?channel=gmail')
@@ -258,6 +271,13 @@ test('4. saving configures Gmail: the secret reads "set" and is nowhere in the p
   await axeBoth('channels-configured')
   await narrowCard('channels-configured')
   await narrowAccounts('accounts-connect-button', accountsConnect())
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expectInside(
+    accounts(),
+    accounts().locator('[data-slot="card-header"]').getByRole('button', { name: 'Connect Gmail' }),
+    'accounts-header-connect',
+  )
+  await page.setViewportSize({ width: 1280, height: 720 })
 
   await page.route('https://accounts.google.com/o/oauth2/v2/auth**', (route) =>
     route.fulfill({
@@ -322,7 +342,7 @@ test('7. replacing the secret only does not ask', async () => {
   await noSecretInPage()
 })
 
-test('8. Remove on the row asks, saying the mailbox resumes with the same client; confirming leaves no row, Add offers Gmail, and the mailbox stays', async () => {
+test('8. Remove on the row asks, saying the mailbox resumes with the same client; confirming leaves no row, the header offers Set up Gmail, and the mailbox stays', async () => {
   await openAccounts()
   await expectChannelRow()
   await card().getByRole('button', { name: 'Remove: Gmail' }).click()
@@ -336,9 +356,8 @@ test('8. Remove on the row asks, saying the mailbox resumes with the same client
   await expectNoChannel()
   await expectSentenceInAccounts()
   await narrowAccounts('accounts-sentence', accountsSentence())
-  // The page takes clicks again after a dialog whose opener is gone.
-  await card().getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(card().getByRole('link', { name: 'Set up: Gmail' })).toBeVisible()
+  // The page takes clicks again after a dialog whose opener is gone: the header offers Set up Gmail again.
+  await expect(headerSetUp()).toBeVisible()
   await axeBoth('channels-removed')
   await openAccounts()
   await expectNoChannel()

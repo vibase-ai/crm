@@ -28,7 +28,7 @@ In [Google Cloud](https://console.cloud.google.com/), create a project or pick o
 
 ### 2. Enter it in Vibase
 
-Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add**, then **Set up** beside Gmail, and enter the client ID and client secret. The page shows the redirect URI to copy into Google. The change takes effect within a minute, with no deploy.
+Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add channel** (or **Set up Gmail**, when it is the only channel to add), then **Gmail**, and enter the client ID and client secret. The page shows the redirect URI to copy into Google. The change takes effect within a minute, with no deploy.
 
 Later, **Edit** and **Remove** are on the Gmail row of the **Channels** card. Changing the client over connected mailboxes means each of them has to be reconnected.
 
@@ -77,7 +77,7 @@ Mailboxes already connected switch to push within 15 minutes. An organisation po
 
 ## Connect a mailbox
 
-On **Connected accounts**, under **Your accounts**, choose **Connect Gmail** and allow access at Google. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --provider google`, which prints the Google URL to open.
+On **Connected accounts**, on the **Your accounts** card choose **Connect account**, then **Gmail** (or **Connect Gmail**, when it is the only choice), and allow access at Google. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --provider google`, which prints the Google URL to open.
 
 The first read takes in the last 30 days of mail. After that, new mail arrives as described in [live push](#3-optional-live-push).
 

@@ -1,6 +1,7 @@
 // [[UI1145]] D7: the words for a provider, a connector or a setting. The entry and the kit declare no label, so the app has one function: a short table of the official ids, then a humaniser of the name.
 // A label is always rendered as text, never markup.
 const OFFICIAL: Record<string, string> = {
+  gmail: 'Gmail',
   microsoft: 'Microsoft',
   zernio: 'Zernio',
   outlook: 'Outlook',

@@ -18,6 +18,7 @@ describe('@vibase/ui/components entry', () => {
     expect(Object.keys(entry).sort()).toEqual(
       [
         'ActionMenu',
+        'AddMenu',
         'Alert',
         'AppShell',
         'Button',

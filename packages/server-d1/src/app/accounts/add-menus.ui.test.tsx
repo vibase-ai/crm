@@ -182,7 +182,7 @@ describe('one component for both cards (D9, obligation 5)', () => {
       { GET: ok(setupView()) },
       {
         kit: () => [ZERNIO(), MICROSOFT({ client_id: 'cid', client_secret: true })],
-        installed: [OUTLOOK, { id: 'zernio-dms', connect: 'oauth' }],
+        installed: [OUTLOOK, { id: 'acme-mail', connect: 'oauth' }],
         connections: () => [outlookRow('o1')],
       },
     )
@@ -198,7 +198,7 @@ describe('one component for both cards (D9, obligation 5)', () => {
       expect(within(root as HTMLElement).getByRole('button', { name })).toBeTruthy()
     }
     const connectLabels = await offered(mine, 'Connect account', /^Connect /)
-    expect(connectLabels).toEqual(['Outlook', 'WhatsApp (Zernio)'])
+    expect(connectLabels).toEqual(['Acme mail', 'Outlook'])
     await userEvent.setup().click(within(channels).getByRole('button', { name: 'Add channel' }))
     const channelLabels = within(channels)
       .getAllByRole('menuitem')

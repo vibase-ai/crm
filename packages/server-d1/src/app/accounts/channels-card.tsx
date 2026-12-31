@@ -1,8 +1,9 @@
 // [[UI828]] D3-D5 ([[CHN749]] P4, 749.1), [[UI1145]] D2-D5: the owner's Channels card on the Connected accounts list: one row per channel that is set up (Gmail and every installed kit provider, from one
-// `connector_settings.list` read), Add for the rest, and Remove, which lives only here. A channel's form is its own view (`channel-view.tsx`).
+// `connector_settings.list` read), the header's add menu ([[UI1165]], `AddMenu`) for the rest, and Remove, which lives only here. A channel's form is its own view (`channel-view.tsx`).
 // Every string from the vault is rendered as text, never markup.
 import { useRef, useState } from 'react'
 import {
+  AddMenu,
   Alert,
   Button,
   ConfirmDialog,
@@ -97,7 +98,6 @@ function kitRow(entry: ProviderSettingsView, onRemove: () => void): ResourceList
 }
 
 export function ChannelsCard({ api, channels }: { api: ChannelsCardApi; channels: Channels }) {
-  const [adding, setAdding] = useState(false)
   const [removed, setRemoved] = useState<string | null>(null)
   const [alert, setAlert] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
@@ -178,7 +178,21 @@ export function ChannelsCard({ api, channels }: { api: ChannelsCardApi; channels
   const texts = confirmation ? confirmTexts('remove', confirmation.count) : null
 
   return (
-    <SettingsSection title="Channels" description="Where this workspace's conversations come from.">
+    <SettingsSection
+      title="Channels"
+      description="Where this workspace's conversations come from."
+      {...(load.kind === 'ready' && addable.length > 0
+        ? {
+            action: (
+              <AddMenu
+                label="Add channel"
+                singleLabel={(l) => `Set up ${l}`}
+                items={addable.map((c) => ({ id: c.id, label: c.label, href: channelHref(c) }))}
+              />
+            ),
+          }
+        : {})}
+    >
       <div className="flex flex-col gap-4">
         {removed ? <Alert variant="success">{removed}</Alert> : null}
         {alert ? <Alert variant="error">{alert}</Alert> : null}
@@ -206,32 +220,6 @@ export function ChannelsCard({ api, channels }: { api: ChannelsCardApi; channels
             ) : null}
             {rows.length > 0 || state !== 'keys-missing' ? (
               <ResourceList label="Channels" items={rows} emptyText={NONE_YET} />
-            ) : null}
-            {addable.length > 0 ? (
-              <div className="flex flex-col items-start gap-3">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    clear()
-                    setAdding((open) => !open)
-                  }}
-                >
-                  Add
-                </Button>
-                {adding ? (
-                  <div className="w-full">
-                    <ResourceList
-                      label="Channels you can add"
-                      items={addable.map((c) => ({
-                        id: c.id,
-                        title: c.label,
-                        actions: [{ label: 'Set up', href: channelHref(c) }],
-                      }))}
-                      emptyText=""
-                    />
-                  </div>
-                ) : null}
-              </div>
             ) : null}
           </>
         )}

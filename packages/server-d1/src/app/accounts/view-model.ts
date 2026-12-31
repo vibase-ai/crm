@@ -1,6 +1,7 @@
 // [[UI467]] D2, D3, D10, D12, P1, P3 ([[UI458]]): the Connected accounts page's logic as a pure view model: rows split and ordered, each row's title, meta, status and actions, and the page's access. No DOM, no network; the view takes `now` for the relative time.
 // [[CHN861]] ([[CHN857]] D22) adds Disconnected mailboxes, the Remove mailbox and mail action and a purge's status on a row.
 import type { ConnectionPurgeRecord, ConnectionRecord, PurgeCounts } from '../session/types.js'
+import { label } from './labels.js'
 
 export type AccountAction = 'settings' | 'sync' | 'reconnect' | 'disconnect' | 'purge'
 export interface AccountRowModel {
@@ -62,8 +63,9 @@ const STATUS: Record<string, AccountRowModel['status']> = {
   reauth_required: { text: 'Needs reconnect', tone: 'warning' },
   suspended: { text: 'Suspended', tone: 'warning' },
 }
-const NO_ADDRESS = 'Gmail account'
-const NO_CONNECTOR_ADDRESS = 'Connected account'
+/** [[UI1165]] D6, D7: the channel's words (`labels.ts`), and the title of a row with no read address: "Gmail account", "Outlook account". */
+const channelOf = (c: { connector?: string | null }): string => label(c.connector || 'gmail')
+const noAddress = (c: { connector?: string | null }): string => `${channelOf(c)} account`
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago", then "on 2026-09-01" (a date from 30 days on; text that is not a date is shown as given). A clock ahead of the stamp reads "just now". */
@@ -97,11 +99,10 @@ function connectorRow(
   return {
     id: c.id,
     own,
-    title: address || NO_CONNECTOR_ADDRESS,
+    title: address || noAddress(c),
     meta: [
       ...(own ? [] : ["Another member's mailbox"]),
-      `Connector ${c.connector}`,
-      `Provider ${c.provider}`,
+      channelOf(c),
       ...syncLines(c, now, false, CONNECTOR_ERROR_TEXT),
     ],
     status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
@@ -141,11 +142,11 @@ function row(
   if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite, now, oauth)
   const meta: string[] = []
   if (!own) meta.push("Another member's mailbox")
-  meta.push(...syncLines(c, now, c.syncing === true, SYNC_ERROR_TEXT))
+  meta.push(channelOf(c), ...syncLines(c, now, c.syncing === true, SYNC_ERROR_TEXT))
   return {
     id: c.id,
     own,
-    title: address || NO_ADDRESS,
+    title: address || noAddress(c),
     meta,
     status: statusOf(c.status),
     actions: rowActions(c.status, own, canWrite),
@@ -263,12 +264,12 @@ function disconnectedRow(
   own: boolean,
   now: Date,
 ): AccountRowModel {
-  const meta: string[] = own ? [] : ["Another member's mailbox"]
+  const meta: string[] = own ? [channelOf(c)] : ["Another member's mailbox", channelOf(c)]
   if (c.disconnected_at) meta.push(`Disconnected ${relativeTime(c.disconnected_at, now)}`)
   return {
     id: c.id,
     own,
-    title: address || NO_ADDRESS,
+    title: address || noAddress(c),
     meta,
     status: { text: 'Disconnected', tone: 'neutral' },
     actions: [],
