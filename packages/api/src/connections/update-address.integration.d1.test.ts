@@ -79,10 +79,10 @@ describe('group 1: the correction writes one unit (D29)', () => {
     const res = await patch(id, { address: NEW })
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     const now = await identityOf(id)
-    expect(now).toMatchObject({ kind: 'email', value: NEW, own: 1 })
+    expect(now).toMatchObject({ kind: 'email', value: NEW, own: true })
     expect(now.id).not.toBe(oldIdentity)
     expect(res.body.identity_id).toBe(now.id)
-    expect(await k.rows('identities', 'id = ?', oldIdentity)).toMatchObject([{ own: 1, deleted_at: null }])
+    expect(await k.rows('identities', 'id = ?', oldIdentity)).toMatchObject([{ own: true, deleted_at: null }])
     const events = (await identityEvents()).slice(before)
     expect(events.map((e: any) => e.type)).toEqual(['identity.created'])
     const ups = await updated(id)
@@ -105,7 +105,7 @@ describe('group 1: the correction writes one unit (D29)', () => {
     const before = (await identityEvents()).length
     expect((await patch(id, { address: NEW })).status).toBe(200)
     const now = await identityOf(id)
-    expect(now).toMatchObject({ id: ident.body.id, value: NEW, own: 1, contact_id: null })
+    expect(now).toMatchObject({ id: ident.body.id, value: NEW, own: true, contact_id: null })
     expect((await identityEvents()).slice(before).map((e: any) => e.type)).toEqual(['identity.updated'])
     expect((await k.rows('contacts', 'id = ?', made.body.id))[0]).toMatchObject({ deleted_at: null })
   })
@@ -122,7 +122,7 @@ describe('group 1: the correction writes one unit (D29)', () => {
     expect((await connection(id)).identity_id).toBe(spareIdentity)
     expect((await identityEvents()).length).toBe(before)
     // the old address is still an own identity (history; inbound mail to it still reads as own)
-    expect((await identityByValue(OLD))?.own).toBe(1)
+    expect((await identityByValue(OLD))?.own).toBe(true)
   })
 
   it('the address is normalised as the identity normaliser does', async () => {
@@ -189,7 +189,7 @@ describe('group 1: the correction writes one unit (D29)', () => {
       })
       expect((await patch(id, { address: NEW })).status).toBe(200)
       expect((await connection(id)).identity_id).toBe(ident.body.id)
-      expect((await identityOf(id)).own).toBe(1)
+      expect((await identityOf(id)).own).toBe(true)
       expect((await identityEvents()).slice(before).map((e: any) => e.type)).toEqual(['identity.updated'])
     })
 

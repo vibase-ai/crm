@@ -2230,6 +2230,7 @@ export const workspaceOperations: OperationTable<WorkspaceOperations> = {
     "path": "/meta/v1/connections/{id}",
     "fields": {
       "id": "path",
+      "address": "body",
       "capture_labels": "body",
       "blocked_senders": "body",
       "exclude_group_addresses": "body",

@@ -54,6 +54,12 @@ const blocked = z
   )
 
 export const updateBody = z.strictObject({
+  address: z
+    .string()
+    .optional()
+    .describe(
+      "The email address of this connection, for a connector's connection addressed by email (Outlook): the address Microsoft reports for a personal account is not always the mailbox's own, so its owner corrects it here. It becomes the connection's own identity (an address already on a contact becomes own); the old identity stays as it was. Refused with 409 address_not_editable on a Google connection and on a connection addressed by a phone number, and with 409 capture_owned when another live connection of the same provider that captures already holds the address.",
+    ),
   capture_labels: labels.optional(),
   blocked_senders: blocked.optional(),
   exclude_group_addresses: z.boolean().optional().describe('Leave mail from group addresses out of capture.'),
@@ -73,6 +79,8 @@ export const updateBody = z.strictObject({
 })
 
 export interface CaptureUpdate {
+  /** [[CHN1163]] D29: the connection's new address, normalised as an identity email is. */
+  address?: string
   capture_labels?: string[]
   blocked_senders?: BlockedSenderInput[]
   exclude_group_addresses?: boolean
@@ -103,6 +111,13 @@ export function parseCaptureUpdate(raw: unknown): CaptureUpdate {
   const body = parsed.data
   if (Object.keys(body).length === 0) throw refuse('send at least one setting to change')
   const out: CaptureUpdate = {}
+  if (body.address !== undefined) {
+    try {
+      out.address = normalizeIdentityValue('email', body.address)
+    } catch (err) {
+      throw refuse(`address: ${err instanceof ApiError ? err.message : 'invalid email address'}`)
+    }
+  }
   if (body.capture_labels) {
     const seen = new Set<string>()
     body.capture_labels.forEach((label, i) => {

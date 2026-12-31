@@ -18,7 +18,7 @@ export const captureOwners = (
   qc: QueryContext,
   address: string,
   /** [[CHN211]] D25: the connecting provider. An email names a mailbox only at the provider hosting it, so only that provider's connections count; a phone number stays global. */
-  provider: string,
+  provider: string | Expression<string>,
   only: 'any' | 'connector',
   kind: 'email' | 'phone' = 'email',
   /** [[CHN211]] D7: a connection that does not count, the one being reconnected: it captures its own address already. */
@@ -38,7 +38,7 @@ export const captureOwners = (
 export const noCaptureOwner = (
   qc: QueryContext,
   address: string,
-  provider: string,
+  provider: string | Expression<string>,
   only: 'any' | 'connector',
   kind: 'email' | 'phone' = 'email',
   exceptId?: string,

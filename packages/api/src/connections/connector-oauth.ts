@@ -336,6 +336,8 @@ export function connectorCallbackHandler(deps: ConnectorCallbackDeps): (c: Conte
         console.warn(`[connector] ${installed.id}: the account is connected through another connector`)
         return refuse('connector_failed')
       }
+      // [[CHN211]] D32: a reconnect keeps the connection's own address (the owner may have corrected it); `complete`'s address is for the first connect only. Everything below (the guard, the unit, the hook, the page) takes the kept one.
+      if (live?.address) account = { ...account, address: live.address }
       if ((await execute(binding, identity, purgeUnfinishedOperation(account.account_id, provider))).value)
         return refuse('purge_in_progress')
       if (

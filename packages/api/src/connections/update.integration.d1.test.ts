@@ -420,6 +420,7 @@ describe('surfaces (D13, P1)', () => {
     expect(op?.operationId).toBe('connections.update')
     const schema = op.requestBody.content['application/json'].schema
     expect(Object.keys(schema.properties).sort()).toEqual([
+      'address',
       'blocked_senders',
       'capture_events_without_contact',
       'capture_internal_events',
