@@ -56,9 +56,15 @@ export async function complete(
 
   const graph = (path: string) =>
     doFetch(`${GRAPH_BASE}${path}`, { headers: { authorization: `Bearer ${token.access_token}` } }).catch(() => null)
-  const me = await graph('/me?$select=id,displayName,mail,userPrincipalName')
+  const me = await graph('/me?$select=id,displayName,mail,userPrincipalName,proxyAddresses')
   if (!me?.ok) return refuse('exchange_failed', 'Microsoft did not answer who signed in')
-  let profile: { id?: unknown; mail?: unknown; userPrincipalName?: unknown; displayName?: unknown }
+  let profile: {
+    id?: unknown
+    mail?: unknown
+    userPrincipalName?: unknown
+    proxyAddresses?: unknown
+    displayName?: unknown
+  }
   try {
     profile = (await me.json()) as typeof profile
   } catch {
@@ -66,7 +72,11 @@ export async function complete(
   }
   const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
   const id = text(profile.id)
-  const address = text(profile.mail) ?? text(profile.userPrincipalName)
+  // #1162: the mailbox is `mail`, else the primary (`SMTP:`) proxy address; `userPrincipalName` is the sign-in name, which for an account signed in by an alias is not the mailbox, so it is the last resort.
+  const primaryProxy = Array.isArray(profile.proxyAddresses)
+    ? text(profile.proxyAddresses.find((p) => typeof p === 'string' && p.startsWith('SMTP:'))?.slice(5))
+    : undefined
+  const address = text(profile.mail) ?? primaryProxy ?? text(profile.userPrincipalName)
   if (!id || !address) return refuse('exchange_failed', 'Microsoft did not answer who signed in')
 
   const inbox = await graph('/me/mailFolders/inbox')

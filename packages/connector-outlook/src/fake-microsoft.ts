@@ -8,6 +8,8 @@ export interface FakeAccount {
   mail: string | null
   userPrincipalName: string
   displayName?: string
+  /** Graph's `proxyAddresses`: `SMTP:` (upper case) is the mailbox's primary address, `smtp:` an alias. */
+  proxyAddresses?: string[]
 }
 export interface FakeMicrosoftOptions {
   clientId?: string

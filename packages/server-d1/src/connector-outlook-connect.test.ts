@@ -217,6 +217,33 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
     expect(await read()).toMatchObject({ status: 'active', last_error_code: null })
   })
 
+  // #1162: the owner signs in by an alias that is another connection's captured address; the mailbox itself is a different address.
+  const ALIASED: FakeAccount = {
+    id: 'a1b2c3d4-0000-4000-8000-000000000002',
+    mail: null,
+    userPrincipalName: 'ann@contoso.com',
+    proxyAddresses: ['smtp:ann@contoso.com', 'SMTP:bob@outlook.com'],
+  }
+  it('#1162: a mailbox signed in by an alias that another connection captures connects on its own address; the same mailbox twice is capture_owned', async () => {
+    const via = worker()
+    await setSettings(via)
+    expect(new URL((await signIn(via)).headers.get('location')!).searchParams.get('status')).toBe('connected')
+    const second = new URL((await signIn(via, ALIASED)).headers.get('location')!)
+    expect(second.searchParams.get('status'), second.toString()).toBe('connected')
+    const conns = await rows('select * from connections order by created_at')
+    expect(conns).toHaveLength(2)
+    expect((await rows(`select value from identities where id = '${conns[1]!.identity_id}'`))[0]).toEqual({
+      value: 'bob@outlook.com',
+    })
+    // The same mailbox again, as another account (another sign-in alias), is a real duplicate.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dup = new URL(
+      (await signIn(via, { ...ALIASED, id: 'a1b2c3d4-0000-4000-8000-000000000003' })).headers.get('location')!,
+    )
+    expect([dup.searchParams.get('status'), dup.searchParams.get('code')]).toEqual(['error', 'capture_owned'])
+    expect(await rows('select id from connections')).toHaveLength(2)
+  })
+
   it('a person who unticked the mail permission is refused scope_missing and nothing is written', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
