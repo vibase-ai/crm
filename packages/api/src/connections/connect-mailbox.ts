@@ -93,7 +93,7 @@ export async function connectMailbox(
     if (err instanceof UnitDriftError) {
       if ((await execute(deps.binding, identity, purgeUnfinishedOperation(connect.google_sub))).value)
         throw new PurgeInProgress()
-      if ((await execute(deps.binding, identity, connectorCaptureOwnerOperation(connect.mailbox))).value)
+      if ((await execute(deps.binding, identity, connectorCaptureOwnerOperation(connect.mailbox, 'google'))).value)
         throw new CaptureOwned()
     }
     throw err

@@ -116,7 +116,11 @@ export async function connectConnector(
           await execute(
             deps.binding,
             identity,
-            connectorCaptureOwnerOperation(rest.address, { only: 'any', kind: rest.kind, exceptId: connectionId }),
+            connectorCaptureOwnerOperation(rest.address, provider, {
+              only: 'any',
+              kind: rest.kind,
+              exceptId: connectionId,
+            }),
           )
         ).value
       )

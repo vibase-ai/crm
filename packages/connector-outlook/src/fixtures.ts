@@ -65,18 +65,21 @@ export interface MeBody {
   displayName: string | null
   mail: string | null
   userPrincipalName: string
+  proxyAddresses?: string[]
 }
 export const meBody = (a: {
   id: string
   mail: string | null
   userPrincipalName: string
   displayName?: string
+  proxyAddresses?: string[]
 }): MeBody => ({
   '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#users/$entity',
   id: a.id,
   displayName: a.displayName ?? null,
   mail: a.mail,
   userPrincipalName: a.userPrincipalName,
+  ...(a.proxyAddresses ? { proxyAddresses: a.proxyAddresses } : {}),
 })
 
 export const graphError = (code: string, message = 'The request failed.') => ({

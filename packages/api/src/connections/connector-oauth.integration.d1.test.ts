@@ -529,11 +529,29 @@ describe('group 4: the callback’s order and every refusal (D5, D6)', () => {
     await unchanged(async () => refusedAs(await callback(url), 'connector_failed'))
   })
 
-  it('capture_owned: another live connection already captures the address; no credential is written', async () => {
+  it('#1162 (CHN211 D25): a connection of another provider capturing the address does not refuse; the mailbox is the provider’s account', async () => {
     const own = await e.insert('identities', { kind: 'email', value: 'ann@example.test', contact_id: null, own: true })
     await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('directp')").run()
     await e.insert('connections', {
       provider: 'directp',
+      connector: 'direct-fixture',
+      capabilities: ['capture'],
+      account_id: 'd-ann',
+      identity_id: own.id,
+      owner_id: e.userId,
+      status: 'active',
+      granted_scopes: [],
+      connected_at: '2026-12-01T08:00:00.000Z',
+    })
+    const res = await callback(await trip())
+    expect(redirectOf(res).params).toMatchObject({ status: 'connected' })
+  })
+
+  it('capture_owned: another live connection already captures the address; no credential is written', async () => {
+    const own = await e.insert('identities', { kind: 'email', value: 'ann@example.test', contact_id: null, own: true })
+    await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('${OAUTH_PROVIDER}')`).run()
+    await e.insert('connections', {
+      provider: OAUTH_PROVIDER, // #1162 (CHN211 D25): the guard is per provider
       connector: 'direct-fixture',
       capabilities: ['capture'],
       account_id: 'd-ann',
@@ -691,9 +709,9 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
     it('a reconnect refused by a later step (capture_owned) leaves the reason in place', async () => {
       const { id, streams } = await reasoned()
       const identityId = (await live())[0]!.identity_id
-      await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('directp')").run()
+      await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('${OAUTH_PROVIDER}')`).run()
       await e.insert('connections', {
-        provider: 'directp',
+        provider: OAUTH_PROVIDER, // #1162 (CHN211 D25): the guard is per provider
         connector: 'direct-fixture',
         capabilities: ['capture'],
         account_id: 'd-ann',
@@ -765,9 +783,9 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
   it('and still refuses another connection that captures the address', async () => {
     const id = ok(await connect())
     const identityId = (await live())[0]!.identity_id
-    await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('directp')").run()
+    await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('${OAUTH_PROVIDER}')`).run()
     await e.insert('connections', {
-      provider: 'directp',
+      provider: OAUTH_PROVIDER, // #1162 (CHN211 D25): the guard is per provider
       connector: 'direct-fixture',
       capabilities: ['capture'],
       account_id: 'd-ann',
@@ -857,7 +875,7 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
   it('drift: another connection taking capture of the address between plan and commit refuses capture_owned and writes nothing', async () => {
     const id = ok(await connect())
     const identityId = (await live())[0]!.identity_id
-    await e.d1!.prepare("insert or ignore into connection_providers (provider) values ('directp')").run()
+    await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('${OAUTH_PROVIDER}')`).run()
     const url = await trip()
     let atHook: Awaited<ReturnType<typeof snapshot>> | undefined
     const racing = buildApp({
@@ -867,7 +885,7 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
           await e.credentials!.insert(row)
           e.betweenPlanAndCommit(async () => {
             await e.insert('connections', {
-              provider: 'directp',
+              provider: OAUTH_PROVIDER, // #1162 (CHN211 D25): the guard is per provider
               connector: 'direct-fixture',
               capabilities: ['capture'],
               account_id: 'd-race',

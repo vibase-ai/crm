@@ -109,6 +109,27 @@ describe('CHN1131 group 7: complete, the success', () => {
     expect(a).toMatchObject({ address: 'ann@contoso.onmicrosoft.com' })
   })
 
+  // #1162, [[CHN211]] D26: a work or school mailbox with `mail` empty and a sign-in name (`userPrincipalName`) that is not the mailbox address: the address is the primary `SMTP:` proxy address.
+  const ALIASED: FakeAccount = {
+    ...ANN,
+    mail: null,
+    userPrincipalName: 'ori@makelinks.co',
+    proxyAddresses: ['smtp:ori@makelinks.co', 'SMTP:benocodes@outlook.com'],
+  }
+  it('#1162: with mail null the mailbox is the primary SMTP proxy address, not the login alias', async () => {
+    const a = await connect(createFakeMicrosoft(), { account: ALIASED })
+    expect(a).toMatchObject({ address: 'benocodes@outlook.com' })
+  })
+
+  it('#1162: mail wins over proxy addresses, and with neither the login name is the last resort', async () => {
+    expect(await connect(createFakeMicrosoft(), { account: { ...ALIASED, mail: 'Real@Outlook.com' } })).toMatchObject({
+      address: 'Real@Outlook.com',
+    })
+    expect(
+      await connect(createFakeMicrosoft(), { account: { ...ALIASED, proxyAddresses: ['smtp:ori@makelinks.co'] } }),
+    ).toMatchObject({ address: 'ori@makelinks.co' })
+  })
+
   it('reads the granted scope in both prefix forms and any case: capabilities follow what Microsoft reports', async () => {
     const cases: Array<[string, string[]]> = [
       ['https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/User.Read', ['capture']],

@@ -39,13 +39,14 @@ const mailConnector = () =>
       capabilities: input.capabilities,
     })) as never,
   })
+const dmTwo = () => dmConnector({ id: 'dm-two', provider: defineProvider({ id: 'dmfix2' }) })
 const app = () =>
   createApp({
     storage: () => e.binding,
     userAuthenticator: fakeUserAuthenticator(),
     clock: () => NOW,
     newId: () => uuidv7(NOW),
-    connectors: [dmConnector(), mailConnector()],
+    connectors: [dmConnector(), dmTwo(), mailConnector()],
   })
 const create = async (body: Record<string, unknown>) => {
   const token = mintTestUserToken({
@@ -112,6 +113,12 @@ describe('CHN213 group 6: connecting a phone number (D5)', () => {
     // non-capturing first: a capturing one is then allowed
     expect((await create({ connector: DM_ID, address: '+14155550111', capabilities: ['send'] })).status).toBe(201)
     expect((await create({ connector: DM_ID, address: '+14155550111', capabilities: ['capture'] })).status).toBe(201)
+  })
+
+  it('#1162 (CHN211 D25): a phone number stays one account across providers: a capturing connection of another provider is 409 capture_owned', async () => {
+    expect((await create({ connector: DM_ID, address: '+14155550100', capabilities: ['capture'] })).status).toBe(201)
+    const refused = await create({ connector: 'dm-two', address: '+14155550100', capabilities: ['capture'] })
+    expect([refused.status, refused.body.error.code]).toEqual([409, 'capture_owned'])
   })
 
   it('refuses an unknown connector before it looks at the address: 404 connector_not_installed, not a validation error', async () => {

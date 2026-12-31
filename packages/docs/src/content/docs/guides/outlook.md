@@ -63,6 +63,8 @@ The same can be done from the command line as the owner, with the body on stdin 
 
 On **Connected accounts**, under **Your accounts**, choose **Connect outlook** and sign in and allow access at Microsoft. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --connector outlook`, which prints the Microsoft URL to open.
 
+The address Vibase shows for the connection is the one Microsoft reports for the account, which can differ from the name you sign in with or the address you send from.
+
 A mailbox that has no Outlook mail Graph can read is refused at connect, and nothing is stored: an on-premises Exchange mailbox, or a personal Microsoft account that never had Outlook mail. A person who unticks the mail permission at Microsoft's screen is refused too.
 
 ## What is captured

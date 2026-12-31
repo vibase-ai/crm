@@ -243,14 +243,19 @@ describe('connections.create: the connect unit (D11, D12)', () => {
 
     it('capture guard: a google connection starts capturing the address meanwhile; refused 409 capture_owned and nothing is left', async () => {
       const own = await ownIdentity()
+      await seedConnectorProvider()
       const before = await snapshot()
-      e.betweenPlanAndCommit(async () => void (await seedConnection({ account_id: 'sub-race', identity: own })))
+      e.betweenPlanAndCommit(async () => {
+        await seedConnection({ provider: 'sandbox', account_id: 'sub-race', identity: own })
+      })
       const res = await create()
       expect([res.status, res.body.error.code]).toEqual([409, 'capture_owned'])
       const after = await snapshot()
       expect(after.connections).toBe(before.connections + 1)
       expect(after.providers).toEqual(before.providers)
-      expect((await e.rows('connections')).filter((c) => c.provider === 'sandbox')).toEqual([])
+      expect((await e.rows('connections')).filter((c) => c.provider === 'sandbox').map((c) => c.account_id)).toEqual([
+        'sub-race',
+      ])
     })
 
     it('purge guard: a purge of the account is queued meanwhile; refused 409 purge_in_progress and nothing is left', async () => {
@@ -582,8 +587,44 @@ describe('connections.create: refusals and the connector answer (D12, D10 connec
 })
 
 describe('connections.create: capture has one owner per account (D13, 1069.8)', () => {
+  it('#1162 (CHN211 D25): another provider capturing the same email address does not refuse, and two connections then share the identity', async () => {
+    const google = await seedConnection({ account_id: 'sub-google' })
+    const res = await create({ capabilities: ['capture'] })
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const mine = (await e.rows('connections')).filter((c) => c.provider === 'sandbox')
+    expect(mine).toHaveLength(1)
+    expect(mine[0]!.identity_id).toBe(google.identity_id)
+  })
+
+  it('#1162 (CHN211 D25): disconnecting one of two connections that share an identity leaves the identity live and the other connection capturing it', async () => {
+    const google = await seedConnection({ account_id: 'sub-google' })
+    expect((await create({ capabilities: ['capture'] })).status).toBe(201)
+    const token = mintTestUserToken({
+      userId: e.userId,
+      organizationId: e.organizationId,
+      scopes: ['connections:read', 'connections:write'],
+      kind: 'user',
+    })
+    const del = await app().request(`${BASE}/meta/v1/connections/${google.id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}` },
+    })
+    expect(del.status).toBe(204)
+    const identity = (await e.rows('identities')).find((i) => i.id === google.identity_id)!
+    expect(identity).toMatchObject({ own: true, deleted_at: null })
+    const sandbox = (await e.rows('connections')).find((c) => c.provider === 'sandbox')!
+    expect(sandbox).toMatchObject({ deleted_at: null, identity_id: google.identity_id })
+    // The surviving connection still owns capture of the address at its provider.
+    const again = await create({ capabilities: ['capture'], address: ADDRESS })
+    expect([again.status, again.body.error?.code]).toEqual([409, 'already_connected'])
+  })
+
   const ownerRows = {
-    google: () => seedConnection({ account_id: 'sub-owner' }),
+    // #1162 (CHN211 D25): the guard is per provider, so the built-in (connector null) owner sits at the connecting provider.
+    google: async () => {
+      await seedConnectorProvider()
+      return seedConnection({ provider: 'sandbox', account_id: 'sub-owner' })
+    },
     connector: async () => {
       await seedConnectorProvider()
       return seedConnection({
