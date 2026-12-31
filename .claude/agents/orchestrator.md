@@ -94,7 +94,9 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    cycle branch (local and remote), and mark the cycle `merged into batch` in SPRINT.md. Close the batch now (step 8)
    if step 1b says so; otherwise go to step 9.
 8. **Close the batch.** Only with no cycle of the batch in flight.
-   8a. **Gate.** First run `pnpm install --frozen-lockfile` in the batch worktree: a cycle merged into the batch that
+   8a. **Gate.** **A batch of one cycle has no local gate: CI is its gate** (user ruling 2026-12-31, #1178).
+   Skip 8a, open the PR at once (8c) and run the retro (8b) alongside it. A batch of two or more cycles keeps this
+   step, since one local gate covers them all. First run `pnpm install --frozen-lockfile` in the batch worktree: a cycle merged into the batch that
    added a dependency leaves its `node_modules` stale, and AJ-1's first gate was spent red on that, not on code
    ([[DX961]] added `cross-spawn` and `validate-npm-package-name`). Then gate-tester in the batch worktree, on the batch
    branch's pushed sha: it runs `scripts/gate.sh`
@@ -123,7 +125,13 @@ Your context is the scarcest thing in the sprint. You coordinate; you do not do 
    PR finishes: every cycle's own issue always, and a spec's issue too when the batch holds that spec's last cycle
    (every Decision delivered, spec `shipped`). A cycle that is not the last never closes the spec issue. The
    brief to the planner and the coder names these numbers; a PR with no close line is not ready to open.
-   Wait for checks (`gh pr checks --watch`; no checks configured is not a failure), then
+   A one-cycle PR has no `GATE.md`: its body says CI's five checks (lint, typecheck, build, test (packages),
+   test (api)) are the gate.
+   Wait for checks (`gh pr checks --watch`; no checks configured is not a failure). A red check goes to the
+   cycle's coder as a free gate-fix round (as a red gate in 8a), fixed on the batch branch and pushed; CI reruns
+   on the push. A failure that looks flaky (a timeout in a file the PR does not touch) may be rerun once
+   (`gh run rerun <run-id> --failed`); say so to the user, and a repeat goes to the coder. Merge only when every
+   check is green on the pushed sha (`gh pr view --json headRefOid` equals the batch branch's head), then
    `gh pr merge --merge --delete-branch` (a merge commit, so `main` keeps one commit per cycle). Drop the batch
    worktree's test DB (`pnpm db:test:worktree --drop` from inside it), remove the worktree (`git worktree remove`),
    pull `main`. For every cycle folder of the batch with a `skills.patch`, apply it now
@@ -225,6 +233,6 @@ is still writing logs ([[CORE337]]: it handed back early more than once).
 **A planner review is only for new specced code.** Step 6 applies to a cycle that has a spec and a charter.
 A tests-only or mechanical bug fix (a fixture, a flaky test, a docs or config correction) has no review: a
 coder fixes it on its own branch from the batch branch and you merge it into the batch (step 7); the batch gate
-covers it. A fix `main` needs at once (it is red there) goes alone: gate, PR, merge. If the fix
+covers it. A fix `main` needs at once (it is red there) goes alone: PR, CI's checks as its gate (8c), merge. If the fix
 changes runtime behaviour, or you are unsure, say so to the user instead of widening the process.
 

@@ -106,8 +106,8 @@ the diff against the batch branch → the orchestrator squash-merges the cycle i
 coder rounds in total**; user-ruling, merge-conflict and gate-fix rounds are free. Independent cycles (the charter's
 `Assumes merged:` line) run in parallel, each in its own worktree, up to two in flight; E2E scenarios run one at a time.
 
-**Per batch:** gate-tester (full gate on the batch branch; a red gate goes to the coder of the cycle the failure
-belongs to, until green) → planner `retro` (a RETRO per cycle) → the orchestrator opens one PR closing every
+**Per batch:** gate-tester (full gate; a one-cycle batch's gate is CI instead; red goes to the failing cycle's
+coder until green) → planner `retro` (a RETRO per cycle) → the orchestrator opens one PR closing every
 cycle's issue, waits for checks and merges it (`gh pr merge --merge --delete-branch`, one commit per cycle on
 `main`). The step-by-step procedure is the orchestrator's role file.
 
