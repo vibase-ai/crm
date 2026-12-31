@@ -18,6 +18,8 @@ export const SYSTEM_LABEL_OPTIONS: { id: string; name: string }[] = [
 const SYSTEM_IDS = SYSTEM_LABEL_OPTIONS.map((o) => o.id)
 
 export interface SettingsValues {
+  /** [[CHN1163]] D29: the connection's own address; edited only where the view offers the field (a connector connection addressed by email). */
+  address: string
   /** The checked system labels (ids, offered order). */
   labels: string[]
   /** Every other stored label id, the editor's list. */
@@ -43,6 +45,7 @@ export interface CaptureRecord {
   capture_events_without_contact?: boolean
 }
 export interface UpdateBody {
+  address?: string
   capture_labels?: string[]
   blocked_senders?: Array<{ kind: 'address' | 'domain'; value: string }>
   exclude_group_addresses?: boolean
@@ -58,6 +61,8 @@ export type UpdateResult =
   | { kind: 'changes'; body: UpdateBody }
 
 export const NO_LABELS = 'Choose at least one label.'
+export const NOT_AN_ADDRESS = 'Enter an email address, such as name@example.com.'
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** [[CHN983]] D1: the permission a Google connection needs for its calendar to be read. */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
@@ -92,9 +97,10 @@ const CALENDAR_ERRORS: Record<string, string> = {
 /** A `calendar_last_error_code` in words; a code this page does not know is shown as it is. */
 export const calendarErrorText = (code: string): string => CALENDAR_ERRORS[code] ?? `Calendar sync failed (${code}).`
 
-export function valuesFromRecord(r: CaptureRecord): SettingsValues {
+export function valuesFromRecord(r: CaptureRecord, address = ''): SettingsValues {
   const stored = r.capture_labels ?? []
   return {
+    address,
     labels: SYSTEM_IDS.filter((id) => stored.includes(id)),
     otherLabels: stored.filter((id) => !SYSTEM_IDS.includes(id)),
     blocked: (r.blocked_senders ?? []).map((b) => b.value),
@@ -127,7 +133,13 @@ export const blockedEntry = (value: string): { kind: 'address' | 'domain'; value
 export function buildUpdate(initial: SettingsValues, current: SettingsValues): UpdateResult {
   const body: UpdateBody = {}
   const labels = labelList(current)
-  if (labels.length === 0) return { kind: 'invalid', message: NO_LABELS }
+  // A connector's connection keeps no Gmail labels: an empty list that was empty already is not a refusal.
+  if (labels.length === 0 && labelList(initial).length > 0) return { kind: 'invalid', message: NO_LABELS }
+  const address = current.address.trim()
+  if (address !== initial.address.trim()) {
+    if (!EMAIL_SHAPE.test(address)) return { kind: 'invalid', message: NOT_AN_ADDRESS }
+    body.address = address
+  }
   if (!sameSet(labels, labelList(initial))) body.capture_labels = labels
   if (!sameSet(lower(current.blocked), lower(initial.blocked))) body.blocked_senders = current.blocked.map(blockedEntry)
   if (current.excludeGroupAddresses !== initial.excludeGroupAddresses)
@@ -140,6 +152,15 @@ export function buildUpdate(initial: SettingsValues, current: SettingsValues): U
 }
 
 /** D7: what a `connections.update` answer means. `400` is shown, `403 not_connection_owner` and `404` mean ownership or existence changed (read the view again). */
+/** [[CHN1163]] D29: a refusal of a save that carried an address, in words (the server's own text names ids and codes); null when it is not one of the address's. */
+export function addressErrorText(r: { status: number; code?: string; message?: string }): string | null {
+  if (r.code === 'capture_owned')
+    return 'Another connected account already captures mail for this address. Disconnect that one first, or use another address.'
+  if (r.status === 400 && r.code === 'validation_error' && r.message?.startsWith('address')) return NOT_AN_ADDRESS
+  if (r.code === 'address_not_editable') return "This account's address cannot be changed."
+  return null
+}
+
 export function saveAction(r: { status: number; code?: string }): 'saved' | 'invalid' | 'reload' | 'failed' {
   if (r.status === 200) return 'saved'
   if (r.status === 400) return 'invalid'

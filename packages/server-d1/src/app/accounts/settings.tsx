@@ -16,6 +16,7 @@ import type { Api } from '../session/api.js'
 import type { ConnectionRecord } from '../session/types.js'
 import { DisconnectDialog } from './disconnect-dialog.js'
 import {
+  addressErrorText,
   buildUpdate,
   CALENDAR_SCOPE,
   CALENDAR_SWITCHES,
@@ -31,7 +32,7 @@ import { disconnected, statusOf } from './view-model.js'
 
 export type SettingsApi = Pick<
   Api,
-  'connection' | 'identityAddress' | 'updateConnection' | 'deleteConnection' | 'authorizeGmail'
+  'connection' | 'identity' | 'updateConnection' | 'deleteConnection' | 'authorizeGmail'
 >
 
 export interface ConnectionSettingsProps {
@@ -50,11 +51,15 @@ type Load =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'not-connected' }
-  | { kind: 'ready'; record: ConnectionRecord; address: string | null }
+  | { kind: 'ready'; record: ConnectionRecord; address: string | null; identityKind: string | null }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UNREADABLE = 'The mailbox could not be read. Try again.'
-const NO_ADDRESS = 'Gmail account'
+/** What the heading says when the identity could not be read: Gmail's name only for a Gmail connection ([[CHN1163]]: an Outlook connection never shows it). */
+const fallbackName = (record: ConnectionRecord) =>
+  record.connector ? 'The address could not be read' : 'Gmail account'
+const ADDRESS_HELP =
+  "Microsoft does not report a personal account's own address, so Vibase may have the wrong one. Sends leave from this address, so it must be a mailbox you can send as."
 const READ_ONLY_LINE = 'Only the person who connected this mailbox can change its settings.'
 const CONTACT_OPTIONS: { value: ContactCreation; label: string }[] = [
   { value: 'sent', label: 'People I send mail to' },
@@ -91,13 +96,19 @@ export function ConnectionSettings({
         if (!current) return
         if (r.status === 404) return setLoad({ kind: 'not-connected' })
         if (r.status < 200 || r.status >= 300 || !r.body) return setLoad({ kind: 'error' })
-        let address: string | null = null
+        let identity: { value: string; kind: string } | null = null
         try {
-          address = (await api.identityAddress(r.body.identity_id)).body
+          identity = (await api.identity(r.body.identity_id)).body
         } catch {
-          address = null
+          identity = null
         }
-        if (current) setLoad({ kind: 'ready', record: r.body, address })
+        if (current)
+          setLoad({
+            kind: 'ready',
+            record: r.body,
+            address: identity?.value ?? null,
+            identityKind: identity?.kind ?? null,
+          })
       } catch {
         if (current) setLoad({ kind: 'error' })
       }
@@ -107,7 +118,7 @@ export function ConnectionSettings({
     }
   }, [api, connectionId, attempt])
 
-  const address = load.kind === 'ready' ? load.address || NO_ADDRESS : null
+  const address = load.kind === 'ready' ? load.address || fallbackName(load.record) : null
   useEffect(() => {
     if (address) document.title = `${address} · Connected accounts · Vibase`
   }, [address])
@@ -143,7 +154,15 @@ export function ConnectionSettings({
     <SettingsBody
       api={api}
       record={load.record}
-      address={address ?? NO_ADDRESS}
+      address={address ?? ''}
+      addressRead={load.address}
+      addressEditable={
+        load.record.owner_id === userId &&
+        scopes.includes('connections:write') &&
+        Boolean(load.record.connector) &&
+        load.identityKind === 'email' &&
+        load.address !== null
+      }
       editable={load.record.owner_id === userId && scopes.includes('connections:write')}
       canDisconnect={scopes.includes('connections:write')}
       own={load.record.owner_id === userId}
@@ -157,7 +176,9 @@ export function ConnectionSettings({
 function SettingsBody({
   api,
   record,
-  address,
+  address: loadedAddress,
+  addressRead,
+  addressEditable,
   editable,
   canDisconnect,
   own,
@@ -168,6 +189,10 @@ function SettingsBody({
   api: SettingsApi
   record: ConnectionRecord
   address: string
+  /** The address as read (null when it could not be): the field's initial value. */
+  addressRead: string | null
+  /** [[CHN1163]] D29: the field is offered (the owner, a connector connection, an email identity). */
+  addressEditable: boolean
   editable: boolean
   canDisconnect: boolean
   own: boolean
@@ -176,7 +201,8 @@ function SettingsBody({
   reload: () => void
 }) {
   const id = useId()
-  const [base, setBase] = useState<SettingsValues>(() => valuesFromRecord(record))
+  const [address, setAddress] = useState(loadedAddress)
+  const [base, setBase] = useState<SettingsValues>(() => valuesFromRecord(record, addressRead ?? ''))
   const [values, setValues] = useState<SettingsValues>(base)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -205,13 +231,26 @@ function SettingsBody({
       const r = await api.updateConnection(record.id, plan.body)
       const action = saveAction(r)
       if (action === 'saved' && r.body) {
-        // D7: the form shows what the vault stored (it normalises blocked senders), not what was sent.
-        const next = valuesFromRecord(r.body)
+        // D7: the form shows what the vault stored (it normalises blocked senders), not what was sent. An address that changed is read again: the connection now has another identity.
+        let stored = base.address
+        if (plan.body.address !== undefined) {
+          stored = plan.body.address.toLowerCase()
+          try {
+            stored = (await api.identity(r.body.identity_id)).body?.value ?? stored
+          } catch {}
+          setAddress(stored)
+        }
+        const next = valuesFromRecord(r.body, stored)
         setBase(next)
         setValues(next)
         setSaved(true)
       } else if (action === 'reload') reload()
-      else setFormError(r.message ?? `The settings could not be saved (${r.code ?? r.status}). Try again.`)
+      else
+        setFormError(
+          (plan.body.address !== undefined ? addressErrorText(r) : null) ??
+            r.message ??
+            `The settings could not be saved (${r.code ?? r.status}). Try again.`,
+        )
     } catch {
       setFormError('The settings could not be saved. Check your connection and try again.')
     } finally {
@@ -248,6 +287,19 @@ function SettingsBody({
           {reconnect.notice ? <Alert variant="error">{reconnect.notice}</Alert> : null}
           {editable ? (
             <>
+              {addressEditable ? (
+                <SettingsSection title="Address">
+                  <SettingsRow label="Email address" description={ADDRESS_HELP} htmlFor={`${id}-address`}>
+                    <ui.Input
+                      id={`${id}-address`}
+                      type="email"
+                      autoComplete="off"
+                      value={values.address}
+                      onChange={(e) => edit({ address: e.currentTarget.value })}
+                    />
+                  </SettingsRow>
+                </SettingsSection>
+              ) : null}
               <LabelsSection id={id} values={values} edit={edit} />
               <SettingsSection
                 title="Blocked senders"

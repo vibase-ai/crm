@@ -92,7 +92,7 @@ describe('the address field (group 6)', () => {
 
   it('an Outlook connection never shows the Gmail name: a failed identity read says the address could not be read', async () => {
     show(fakeApi({ identity: async () => ({ status: 403, body: null }) }))
-    const h = await screen.findByRole('heading', { level: 1 })
+    const h = await screen.findByRole('heading', { level: 1, name: /could not be read/ })
     expect(h.textContent).not.toMatch(/Gmail/)
     expect(h.textContent).toMatch(/could not be read/)
     expect(screen.queryByRole('textbox', { name: FIELD })).toBeNull()

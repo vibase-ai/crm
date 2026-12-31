@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addressErrorText,
   buildUpdate,
+  NO_LABELS,
+  NOT_AN_ADDRESS,
   saveAction,
   SYSTEM_LABEL_OPTIONS,
   valuesFromRecord,
@@ -21,6 +24,7 @@ const start = (over: Partial<CaptureRecord> = {}) => valuesFromRecord(record(ove
 describe('record to values (P2)', () => {
   it('a stored INBOX and Label_1 give the Inbox switch on and Label_1 in the editor', () => {
     expect(start()).toEqual({
+      address: '',
       labels: ['INBOX'],
       otherLabels: ['Label_1'],
       blocked: [],
@@ -172,5 +176,35 @@ describe('the calendar settings', () => {
       kind: 'changes',
       body: { contact_creation: 'none', capture_internal_events: true },
     })
+  })
+})
+
+// [[CHN1163]] D29: the address is one more field of the form's values.
+describe('the address (CHN1163)', () => {
+  const at = (address: string) => valuesFromRecord(record(), address)
+  it('a changed address is sent trimmed, alone', () => {
+    expect(buildUpdate(at('a@outlook.com'), at('  b@outlook.com '))).toEqual({
+      kind: 'changes',
+      body: { address: 'b@outlook.com' },
+    })
+  })
+  it('an unchanged address is not sent, and the form is unchanged', () => {
+    expect(buildUpdate(at('a@outlook.com'), at('a@outlook.com'))).toEqual({ kind: 'unchanged' })
+  })
+  it('a value that is not an address is refused before any call', () => {
+    expect(buildUpdate(at('a@outlook.com'), at('not an address'))).toEqual({ kind: 'invalid', message: NOT_AN_ADDRESS })
+    expect(buildUpdate(at('a@outlook.com'), at(''))).toEqual({ kind: 'invalid', message: NOT_AN_ADDRESS })
+  })
+  it('a connection with no labels is not refused for having none, but one that had some is when it ends with none', () => {
+    const none = valuesFromRecord(record({ capture_labels: [] }), 'a@outlook.com')
+    expect(buildUpdate(none, { ...none, address: 'b@outlook.com' })).toMatchObject({ kind: 'changes' })
+    const had = valuesFromRecord(record(), 'a@outlook.com')
+    expect(buildUpdate(had, { ...had, labels: [], otherLabels: [] })).toEqual({ kind: 'invalid', message: NO_LABELS })
+  })
+  it('a refusal of an address is in words; the others are not its', () => {
+    expect(addressErrorText({ status: 409, code: 'capture_owned' })).toMatch(/already captures/)
+    expect(addressErrorText({ status: 400, code: 'validation_error', message: 'address: bad' })).toBe(NOT_AN_ADDRESS)
+    expect(addressErrorText({ status: 400, code: 'validation_error', message: 'blocked_senders[0]: bad' })).toBeNull()
+    expect(addressErrorText({ status: 500 })).toBeNull()
   })
 })

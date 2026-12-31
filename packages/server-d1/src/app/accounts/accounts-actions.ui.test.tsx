@@ -47,6 +47,7 @@ const fakeApi = (
   disconnectedConnections: vi.fn(async () => ok([])),
   connectionPurges: vi.fn(async () => ok([])),
   identityAddress: vi.fn(async (id: string) => ok(`${id.slice(2)}@x.test`)),
+  identity: vi.fn(async (id: string) => ok({ value: `${id.slice(2)}@x.test`, kind: 'email' })),
   authorizeGmail: vi.fn(),
   syncConnection: vi.fn(over.syncConnection ?? (async () => ({ status: 202, body: { requested_at: 't' } }))),
   deleteConnection: vi.fn(over.deleteConnection ?? (async () => ({ status: 204, body: null }))),
