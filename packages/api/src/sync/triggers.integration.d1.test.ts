@@ -175,12 +175,12 @@ describe('connections.sync (D43, D75)', () => {
     const res = await post(app({ config: false }), unknownId, { kind: 'agent', scopes: ['connections:read'] })
     expect(res.status).toBe(403)
   })
-  it('501 provider_not_configured when Gmail is unconfigured, and when there is no GMAIL_SYNC binding; before the 404', async () => {
+  it('501 provider_not_configured for a Google connection when Gmail is unconfigured, and when there is no GMAIL_SYNC binding; an unknown id is 404 first ([[CHN1178]] D4)', async () => {
     const id = await seed()
     for (const a of [app({ config: false }), app({ instances: null })]) {
       const res = await post(a, id)
       expect([res.status, res.body.error.code]).toEqual([501, 'provider_not_configured'])
-      expect([(await post(a, unknownId)).status]).toEqual([501])
+      expect([(await post(a, unknownId)).status]).toEqual([404])
     }
     expect(created).toEqual([])
     expect((await stateOf(id)).sync_requested_at).toBeNull()
