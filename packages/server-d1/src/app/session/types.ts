@@ -116,6 +116,8 @@ export interface ConnectionRecord {
   last_error_code?: string | null
   /** [[CHN1072]] D22: the id of the installed connector that owns this connection; absent or null for a Gmail connection. */
   connector?: string | null
+  /** What the connection can do: a connector connection's stored subset; Gmail's `capture` (and `send`). */
+  capabilities?: string[] | null
   /** [[UI827]] D1, D7: a sync is running or about to start. Absent from an older server, which reads as not syncing. */
   syncing?: boolean
   /** [[UI468]] D7: the capture settings, present on every record the API returns (the list's rows carry them too). */

@@ -171,6 +171,11 @@ export const schemaConnector = z.object({
     .describe(
       "How a connection of the connector is made: `direct` through `connections.create` with an address, `oauth` through `connections.authorize { connector }`, which returns the provider's consent URL for a person to open (`connections.create` answers 422 authorize_required).",
     ),
+  syncable: z
+    .boolean()
+    .describe(
+      "True when the connector declares sync: `connections.sync` starts a sync of one of its connections on request. False: it answers 409 connection_not_syncable and the connector's own run is the only one.",
+    ),
   capabilities: z
     .array(z.string())
     .describe('What the connector offers; a connection holds the subset chosen at connect.'),

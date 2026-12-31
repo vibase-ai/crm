@@ -7,6 +7,7 @@ import { connected } from './connected.js'
 import { handle } from './handle.js'
 import { ingress } from './ingress.js'
 import { reconcile, send } from './send.js'
+import { syncNow } from './sync-now.js'
 import { dispatchSweeps } from './tick.js'
 import { Backfill, Sweep } from './workflows.js'
 
@@ -35,6 +36,7 @@ export default defineConnector({
   receives: { where: { platform: ['whatsapp'] } },
   connect,
   connected,
+  sync: (connection, host) => syncNow(connection, host),
   handle,
   send,
   reconcile,

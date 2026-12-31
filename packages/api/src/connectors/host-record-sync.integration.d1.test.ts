@@ -115,6 +115,8 @@ describe('CHN1152 group 1: recordSync on the real host (D3, D4)', () => {
     expect(rows[0]).toMatchObject({
       stream: 'mail',
       last_synced_at: T0,
+      // [[CHN1178]] D6: a recorded success also ends a waiting request (`syncing` compares with `last_success_at`).
+      last_success_at: T0,
       last_error_code: null,
       last_error_at: null,
       created_by: e.userId,
@@ -123,12 +125,22 @@ describe('CHN1152 group 1: recordSync on the real host (D3, D4)', () => {
     await host().recordSync(id, { ok: false, code: 'zernio_unreachable' })
     rows = await streams(id)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ last_synced_at: T0, last_error_code: 'zernio_unreachable', last_error_at: T1 })
+    expect(rows[0]).toMatchObject({
+      last_synced_at: T0,
+      last_success_at: T0,
+      last_error_code: 'zernio_unreachable',
+      last_error_at: T1,
+    })
     clockNow = new Date(T2)
     await host().recordSync(id, { ok: true })
     rows = await streams(id)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ last_synced_at: T2, last_error_code: null, last_error_at: null })
+    expect(rows[0]).toMatchObject({
+      last_synced_at: T2,
+      last_success_at: T2,
+      last_error_code: null,
+      last_error_at: null,
+    })
     expect((await e.events()).length).toBe(eventsBefore)
   })
 

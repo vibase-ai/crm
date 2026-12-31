@@ -238,6 +238,20 @@ describe('CHN1132 group 9: connector-outlook in the real bundle', () => {
       const all = await until(3)
       expect(all, logs.join('')).toHaveLength(3)
 
+      // CHN1178 group 4 (D7): the real declaration, through the real builder, says it syncs on request. `connections.sync` is a person's act and this harness has no sign-in provider (as `connections.create`, above): a key is refused
+      // `user_required` before the handler is reached, so the call from a person to the handler is proven in `@vibase/api`'s kit and Outlook's own suite, not here.
+      const listed = await (
+        await mf.dispatchFetch('http://localhost/meta/v1/schema', { headers: { authorization: `Bearer ${boot.key}` } })
+      ).json()
+      expect((listed as { connectors: Array<{ id: string; syncable: boolean }> }).connectors).toMatchObject([
+        { id: 'outlook', syncable: true },
+      ])
+      const refused = (await mf.dispatchFetch(`http://localhost/meta/v1/connections/${connectionId}/sync`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${boot.key}` },
+      })) as unknown as Response
+      expect(refused.status).toBe(403)
+
       // CHN1133 group 4: the send through the rail.
       const agent = async (path: string, body?: unknown) => {
         const res = (await mf.dispatchFetch(`http://localhost${path}`, {

@@ -11716,7 +11716,7 @@ export interface paths {
         put?: never;
         /**
          * Ask Vibase to read a connected mailbox now, instead of waiting for the next scheduled read
-         * @description Human only, and only a Google connection (409 connection_not_syncable for a connector's). Records a sync request and starts a background run; answers 202 at once, before anything is read. The run captures new mail, and a mailbox that has never synced starts with a backfill. Read connections.get for last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync.
+         * @description Human only. Records a sync request and starts a background run; answers 202 at once, before anything is read. A Google mailbox is captured by Vibase's own run (a mailbox that has never synced starts with a backfill); a connector's connection is synced by the connector's own run, started through the connector's sync handler. Read connections.get for syncing, last_synced_at (when it finished) and last_error_code (why it did not). 404 for an unknown or disconnected connection; 409 connection_not_syncable for a connection whose connector declares no sync (schema.get lists syncable for each connector); 409 connection_inactive when the connection needs a reconnect (reauth_required or suspended); 501 provider_not_configured when this deployment cannot sync a Google mailbox; 503 sync_unavailable when the request was recorded but the run could not be started.
          */
         post: operations["connections.sync"];
         delete?: never;
@@ -12807,7 +12807,7 @@ export interface operations {
                             last_synced_at?: string | null;
                             /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                             last_error_code?: string | null;
-                            /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                            /** @description Whether a sync of this connection is running or about to start: a Google run holds the sync lease, or a request made in the last 5 minutes (connections.sync) is waiting for one: a connector's connection has no lease, so only the request counts, until the connector records an outcome. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                             syncing?: boolean;
                             /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                             disconnected_at?: string | null;
@@ -12910,7 +12910,7 @@ export interface operations {
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this connection is running or about to start: a Google run holds the sync lease, or a request made in the last 5 minutes (connections.sync) is waiting for one: a connector's connection has no lease, so only the request counts, until the connector records an outcome. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -13001,7 +13001,7 @@ export interface operations {
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this connection is running or about to start: a Google run holds the sync lease, or a request made in the last 5 minutes (connections.sync) is waiting for one: a connector's connection has no lease, so only the request counts, until the connector records an outcome. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -13143,7 +13143,7 @@ export interface operations {
                         last_synced_at?: string | null;
                         /** @description A short code for why the connection last failed: the last sync failure, or the reason a connector gave when it set the status (for example zernio_key_rejected); null when the last run was fine, none ran, or the connection is active again. Derived, read-only. */
                         last_error_code?: string | null;
-                        /** @description Whether a sync of this Google mailbox is running or about to start (always false for a connector's connection, which reports no running state): a run holds the sync lease, or a request made in the last 5 minutes is waiting for one. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
+                        /** @description Whether a sync of this connection is running or about to start: a Google run holds the sync lease, or a request made in the last 5 minutes (connections.sync) is waiting for one: a connector's connection has no lease, so only the request counts, until the connector records an outcome. A run that stopped without finishing can leave this true for up to 5 minutes. Derived, read-only. */
                         syncing?: boolean;
                         /** @description When the mailbox was disconnected; null while connected. Only connections.list with state=disconnected shows a disconnected mailbox. Derived, read-only. */
                         disconnected_at?: string | null;
@@ -16445,6 +16445,8 @@ export interface operations {
                              * @enum {string}
                              */
                             connect: "direct" | "oauth";
+                            /** @description True when the connector declares sync: `connections.sync` starts a sync of one of its connections on request. False: it answers 409 connection_not_syncable and the connector's own run is the only one. */
+                            syncable: boolean;
                             /** @description What the connector offers; a connection holds the subset chosen at connect. */
                             capabilities: string[];
                             /** @description The channels the connector can fabricate into: email when it declares inject (`messages.inject` may inject inbound mail on its capture connections), calendar when it declares injectCalendarEvent (`calendar_events.inject` may inject meetings). Empty for a connector to a real provider. */

@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
-// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its channel in words (UI1165 D7), and its menu holds Settings, Disconnect and Remove mailbox and mail only; Gmail rows are unchanged.
+// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its channel in words (UI1165 D7). [[CHN1178]] (D1, D8): its menu is the one rule Gmail's follows, from what the connection can do.
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
@@ -30,13 +30,19 @@ const conn = (id: string, over: Record<string, unknown> = {}) => ({
 })
 const dm = (id: string, over: Record<string, unknown> = {}) =>
   conn(id, { provider: 'zernio', connector: 'zernio-dms', capabilities: ['capture', 'send'], ...over })
-const fakeApi = (live: unknown[]) => ({
+const CONNECTORS = [
+  { id: 'zernio-dms', connect: 'direct', syncable: true },
+  { id: 'outlook', connect: 'oauth', syncable: true },
+  { id: 'acme-mail', connect: 'oauth', syncable: false },
+]
+const fakeApi = (live: unknown[], connectors: unknown[] = CONNECTORS) => ({
+  connectors: vi.fn(async () => ok(connectors)),
   connections: vi.fn(async () => ok(live)),
   disconnectedConnections: vi.fn(async () => ok([])),
   connectionPurges: vi.fn(async () => ok([])),
   identityAddress: vi.fn(async (id: string) => ok(`${id.slice(2)}@x.test`)),
   authorizeGmail: vi.fn(),
-  syncConnection: vi.fn(),
+  syncConnection: vi.fn(async () => ({ status: 202, body: { requested_at: 't' } })),
   deleteConnection: vi.fn(async () => ({ status: 204, body: null })),
   purgeConnection: vi.fn(async () => ({ status: 202, body: { id: 'p1' } })),
   connection: vi.fn(),
@@ -44,6 +50,8 @@ const fakeApi = (live: unknown[]) => ({
 })
 const show = (api: ReturnType<typeof fakeApi>, role = 'member') =>
   render(<AccountsPage api={api as never} userId={ME} workspaceRole={role} scopes={RW} />)
+const outlook = (id: string, over: Record<string, unknown> = {}) =>
+  conn(id, { provider: 'microsoft', connector: 'outlook', capabilities: ['capture', 'send'], ...over })
 const rowOf = (address: string) => screen.getByText(address).closest('li') as HTMLElement
 const menuLabels = async (address: string) => {
   const user = userEvent.setup()
@@ -61,7 +69,7 @@ const choose = async (address: string, item: string) => {
 }
 
 describe('CHN1072 group 8: a connector connection’s row', () => {
-  it('shows its channel label (UI1165 D7), then Gmail’s sync line (CHN1152 D10) and never Syncing…', async () => {
+  it('shows its channel label (UI1165 D7), then Gmail’s sync line, Syncing… included (CHN1178 D6)', async () => {
     show(fakeApi([dm('amy'), dm('bo', { last_synced_at: '2026-11-01T10:00:00.000Z', syncing: true })]))
     await screen.findByText('amy@x.test')
     const row = within(rowOf('amy@x.test'))
@@ -70,7 +78,7 @@ describe('CHN1072 group 8: a connector connection’s row', () => {
     expect(row.queryByText(/^Provider /)).toBeNull()
     expect(row.getByText('Not synced yet')).toBeTruthy()
     expect(within(rowOf('bo@x.test')).getByText(/^Last synced /)).toBeTruthy()
-    expect(within(rowOf('bo@x.test')).queryByText(/Syncing/)).toBeNull()
+    expect(within(rowOf('bo@x.test')).getByText('Syncing…')).toBeTruthy()
   })
 
   it('shows the recorded failure in words, with its code', async () => {
@@ -79,17 +87,69 @@ describe('CHN1072 group 8: a connector connection’s row', () => {
     expect(within(rowOf('amy@x.test')).getByText(/^Zernio is not answering\..*\(zernio_unreachable\)$/)).toBeTruthy()
   })
 
-  it('its menu holds Settings, Disconnect and Remove mailbox and mail, and not Sync now or Reconnect', async () => {
+  it('a syncable connector row offers Sync now: Settings, Sync now, Disconnect, Remove (CHN1178 D8)', async () => {
     show(fakeApi([dm('amy')]))
     await screen.findByText('amy@x.test')
+    await waitFor(async () =>
+      expect(await menuLabels('amy@x.test')).toEqual(['Settings', 'Sync now', 'Disconnect', 'Remove mailbox and mail']),
+    )
+  })
+
+  it('a connector that declares no sync offers no Sync now (read once the list of connectors has arrived)', async () => {
+    show(fakeApi([conn('amy', { provider: 'acme', connector: 'acme-mail' }), outlook('ola')]))
+    await screen.findByText('amy@x.test')
+    await waitFor(async () => expect(await menuLabels('ola@x.test')).toContain('Sync now'))
     expect(await menuLabels('amy@x.test')).toEqual(['Settings', 'Disconnect', 'Remove mailbox and mail'])
   })
 
-  it('a connector row that needs reauthentication still offers no Reconnect', async () => {
+  it('a direct connector row that needs attention offers no Reconnect (D9) and reads Needs attention (D10)', async () => {
     show(fakeApi([dm('amy', { status: 'reauth_required' })]))
     await screen.findByText('amy@x.test')
     expect(screen.queryByRole('button', { name: /^Reconnect/ })).toBeNull()
     expect(await menuLabels('amy@x.test')).toEqual(['Settings', 'Disconnect', 'Remove mailbox and mail'])
+    expect(within(rowOf('amy@x.test')).getByText('Needs attention')).toBeTruthy()
+  })
+
+  it('an Outlook row that needs reconnecting offers Reconnect and reads Needs reconnect, as a Gmail row does', async () => {
+    show(fakeApi([outlook('amy', { status: 'reauth_required' }), conn('gus', { status: 'reauth_required' })]))
+    await screen.findByText('amy@x.test')
+    await waitFor(() => expect(within(rowOf('amy@x.test')).getByRole('button', { name: /^Reconnect/ })).toBeTruthy())
+    expect(within(rowOf('amy@x.test')).getByText('Needs reconnect')).toBeTruthy()
+    expect(within(rowOf('gus@x.test')).getByText('Needs reconnect')).toBeTruthy()
+  })
+
+  it('the same rule: a Gmail row and an Outlook row in the same state have the same labels in the same order', async () => {
+    for (const status of ['active', 'reauth_required']) {
+      cleanup()
+      show(fakeApi([outlook('amy', { status }), conn('gus', { status })]))
+      await screen.findByText('amy@x.test')
+      await waitFor(async () => {
+        expect(await menuLabels('amy@x.test')).toEqual(await menuLabels('gus@x.test'))
+      })
+    }
+  })
+
+  it('Sync now on a connector row calls connections.sync for that id and shows the note on that row only', async () => {
+    const api = fakeApi([outlook('amy'), outlook('bob')])
+    show(api)
+    await screen.findByText('amy@x.test')
+    await waitFor(async () => expect(await menuLabels('amy@x.test')).toContain('Sync now'))
+    await choose('amy@x.test', 'Sync now')
+    await waitFor(() => expect(api.syncConnection).toHaveBeenCalledExactlyOnceWith('amy'))
+    await waitFor(() =>
+      expect(within(rowOf('amy@x.test')).getByText('Sync requested. New mail appears shortly.')).toBeTruthy(),
+    )
+    expect(within(rowOf('bob@x.test')).queryByText(/Sync requested/)).toBeNull()
+  })
+
+  it('a 409 on Sync now reads the list again', async () => {
+    const api = fakeApi([outlook('amy')])
+    api.syncConnection.mockResolvedValue({ status: 409, body: null, code: 'connection_inactive' } as never)
+    show(api)
+    await screen.findByText('amy@x.test')
+    await waitFor(async () => expect(await menuLabels('amy@x.test')).toContain('Sync now'))
+    await choose('amy@x.test', 'Sync now')
+    await waitFor(() => expect(api.connections.mock.calls.length).toBeGreaterThan(1))
   })
 
   it('Settings in a connector row menu is a link to the connection settings view; a reader gets it alone', async () => {

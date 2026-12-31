@@ -116,6 +116,26 @@ describe('API1093 D33 inbound declarations', () => {
       } as never),
     ).toThrow('contact_creation')
   })
+
+  // [[CHN1178]] D3: an optional `sync` handler, a function when declared.
+  it('keeps a declared sync and accepts a declaration without one', () => {
+    const sync = async () => {}
+    const base = { id: 'm', provider, channels: ['email'], capabilities: ['capture'], connect } as const
+    expect(defineConnector({ ...base, sync })).toMatchObject({ sync })
+    expect('sync' in defineConnector({ ...base })).toBe(false)
+  })
+  it.each([true, 'yes', {}, null])('throws for a sync of %j', (value) => {
+    expect(() =>
+      defineConnector({
+        id: 'm',
+        provider,
+        channels: ['email'],
+        capabilities: ['capture'],
+        connect,
+        sync: value,
+      } as never),
+    ).toThrow('sync is a function')
+  })
 })
 
 // CHN211 D3: the run-time half of the declaration's union for the OAuth form.

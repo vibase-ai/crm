@@ -11,7 +11,7 @@ export interface AccountRowModel {
   title: string
   meta: string[]
   status: { text: string; tone: 'neutral' | 'warning' }
-  /** [[UI468]] P4, in this order: Settings (read), Sync now (write, active rows), Reconnect (write, own non-active rows), Disconnect (write), then Remove (861.2). A disconnected row offers Remove or nothing. */
+  /** [[UI468]] P4, in this order: Settings (read), Sync now (write, active syncable rows), Reconnect (write, own non-active reconnectable rows), Disconnect (write), then Remove (861.2). A disconnected row offers Remove or nothing; `rowActions` is the one rule. */
   actions: AccountAction[]
   /** [[CHN861]]: the unfinished purge the page follows; absent when nothing is being removed. */
   pollPurgeId?: string
@@ -45,13 +45,15 @@ export type ConnectionLike = Pick<
 >
 export type PurgeLike = ConnectionPurgeRecord
 
-/** D10: the sentences for the codes the sync engine writes (`markConnectionStatus`: `invalid_grant`, `owner_not_admitted`). Any other code reads "Last sync failed.". */
-const SYNC_ERROR_TEXT: Record<string, string> = {
+/**
+ * [[CHN1178]] D11: the one table of words for every code a sync, a status change or `recordSync` writes: Google's (`markConnectionStatus`: `invalid_grant`, `owner_not_admitted`), Outlook's and the Zernio connector's ([[CHN1152]] D10).
+ * A code with no words reads "Last sync failed. (<code>)".
+ */
+const ERROR_TEXT: Record<string, string> = {
   invalid_grant: 'Google no longer accepts this connection. Reconnect to resume syncing.',
   owner_not_admitted: 'The person who connected this mailbox is no longer a member of this workspace.',
-}
-/** [[CHN1152]] D10: the sentences for the codes a connector gives `host.recordSync` or `host.setStatus` (the Zernio connector's: its key refused, its number needing a reconnection or not found, its outage and its stopped history import). Any other code reads "Last sync failed.". */
-const CONNECTOR_ERROR_TEXT: Record<string, string> = {
+  microsoft_grant_invalid: 'Microsoft no longer accepts this connection. Reconnect to resume syncing.',
+  microsoft_consent_revoked: 'Mail access was withdrawn in Microsoft. Reconnect to resume syncing.',
   zernio_key_rejected: 'Zernio no longer accepts this workspace’s API key.',
   zernio_account_needs_reconnection: 'This number needs reconnecting in Zernio.',
   zernio_account_not_found: 'Zernio has no record of this number.',
@@ -83,47 +85,30 @@ export function relativeTime(iso: string, now: Date): string {
   return `on ${new Date(at).toISOString().slice(0, 10)}`
 }
 
-/**
- * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider, and its menu holds Settings, Disconnect (and, below, Remove).
- * [[CHN1152]] D10: it shows the sync line a Gmail row does ("Not synced yet", "Last synced <time>", the error in words) from the connector's recorded sync, and never "Syncing…": a connector reports no running state.
- * [[CHN211]] D8: the person's own non-active connection of a connector that connects in the browser (`oauth`) also offers Reconnect.
- */
-function connectorRow(
-  c: ConnectionLike & { connector: string },
-  address: string | null | undefined,
-  own: boolean,
-  canWrite: boolean,
-  now: Date,
-  oauth: ReadonlySet<string>,
-): AccountRowModel {
-  return {
-    id: c.id,
-    own,
-    title: address || noAddress(c),
-    meta: [
-      ...(own ? [] : ["Another member's mailbox"]),
-      channelOf(c),
-      ...syncLines(c, now, false, CONNECTOR_ERROR_TEXT),
-    ],
-    status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
-    connector: c.connector,
-    // #1177: Settings on every connector row, as on a Gmail row: the connection's settings view holds the address field ([[CHN1163]]).
-    actions: canWrite
-      ? [
-          'settings',
-          ...(own && c.status !== 'active' && oauth.has(c.connector) ? (['reconnect'] as const) : []),
-          'disconnect',
-        ]
-      : ['settings'],
-  }
+/** [[CHN1178]] D1, D8: what a connection can do, read from its kind: Gmail always syncs and reconnects; a connector's connection syncs when the connector declares `sync` and reconnects when it connects in the browser (`oauth`, D9). */
+export interface ConnectorAbilities {
+  /** The ids of the installed connectors that connect in the browser (`schema.get`'s `connect: 'oauth'`). */
+  oauth: ReadonlySet<string>
+  /** The ids of the installed connectors that declare `sync` (`schema.get`'s `syncable`). */
+  syncable: ReadonlySet<string>
 }
+export interface RowAbilities {
+  syncable: boolean
+  reconnectable: boolean
+}
+export const abilitiesOf = (c: { connector?: string | null }, connectors?: ConnectorAbilities): RowAbilities =>
+  c.connector
+    ? {
+        syncable: connectors?.syncable.has(c.connector) ?? false,
+        reconnectable: connectors?.oauth.has(c.connector) ?? false,
+      }
+    : { syncable: true, reconnectable: true }
 
-/** The sync lines of a row ([[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one; [[CHN1152]] D10: a connector's row passes `syncing` false), then the error in words where `text` has them. */
+/** The sync lines of a row ([[UI827]] D7: `Syncing…` replaces "Not synced yet", and goes before the last-synced time when there is one), then the error in words. */
 function syncLines(
   c: Pick<ConnectionLike, 'last_synced_at' | 'last_error_code'>,
   now: Date,
   syncing: boolean,
-  text: Record<string, string>,
 ): string[] {
   const lines: string[] = []
   if (syncing) lines.push('Syncing…')
@@ -131,44 +116,47 @@ function syncLines(
   else if (!syncing) lines.push('Not synced yet')
   if (c.last_error_code)
     lines.push(
-      `${(Object.hasOwn(text, c.last_error_code) ? text[c.last_error_code] : undefined) ?? 'Last sync failed.'} (${c.last_error_code})`,
+      `${(Object.hasOwn(ERROR_TEXT, c.last_error_code) ? ERROR_TEXT[c.last_error_code] : undefined) ?? 'Last sync failed.'} (${c.last_error_code})`,
     )
   return lines
 }
 
+/** [[CHN1178]] D1: one row for every connection; the connection's abilities, not its provider, decide the menu and the badge. */
 function row(
   c: ConnectionLike,
   address: string | null | undefined,
   own: boolean,
   canWrite: boolean,
   now: Date,
-  oauth: ReadonlySet<string>,
+  connectors?: ConnectorAbilities,
 ): AccountRowModel {
-  if (c.connector) return connectorRow(c as ConnectionLike & { connector: string }, address, own, canWrite, now, oauth)
-  const meta: string[] = []
-  if (!own) meta.push("Another member's mailbox")
-  meta.push(channelOf(c), ...syncLines(c, now, c.syncing === true, SYNC_ERROR_TEXT))
+  const abilities = abilitiesOf(c, connectors)
   return {
     id: c.id,
     own,
     title: address || noAddress(c),
-    meta,
-    status: statusOf(c.status),
-    actions: rowActions(c.status, own, canWrite),
+    meta: [...(own ? [] : ["Another member's mailbox"]), channelOf(c), ...syncLines(c, now, c.syncing === true)],
+    status: statusOf(c.status, abilities.reconnectable),
+    ...(c.connector ? { connector: c.connector } : {}),
+    actions: rowActions(c.status, own, canWrite, abilities),
   }
 }
 
-/** The status badge's text and tone for a connection status (an unknown status reads as itself). */
-export function statusOf(status: string): AccountRowModel['status'] {
+/** The status badge's text and tone for a connection status (an unknown status reads as itself). [[CHN1178]] D10: `reauth_required` reads "Needs reconnect" where the connection can be reconnected in the browser and "Needs attention" where it cannot; the row and the settings view both call this. */
+export function statusOf(status: string, reconnectable: boolean): AccountRowModel['status'] {
+  if (status === 'reauth_required' && !reconnectable) return { text: 'Needs attention', tone: 'warning' }
   return (Object.hasOwn(STATUS, status) ? STATUS[status] : undefined) ?? { text: status, tone: 'neutral' }
 }
 
-/** [[UI468]] P4. Settings for every `connections:read` holder (the caller of `row` has it); with write: Sync now on active rows (own and others', D9), Reconnect only on the person's own non-active rows (D3: on another member's row it would move ownership to whoever consents), Disconnect on every row (D8). */
-function rowActions(status: string, own: boolean, canWrite: boolean): AccountAction[] {
+/**
+ * [[UI468]] P4, [[CHN1178]] D8: the one menu rule. Settings for every `connections:read` holder (the caller of `row` has it); with write: Sync now on active rows of a syncable connection (own and others', D9), Reconnect only on the person's own non-active rows of a reconnectable
+ * connection (D3: on another member's row it would move ownership to whoever consents), Disconnect on every row (D8).
+ */
+export function rowActions(status: string, own: boolean, canWrite: boolean, abilities: RowAbilities): AccountAction[] {
   const actions: AccountAction[] = ['settings']
   if (!canWrite) return actions
-  if (status === 'active') actions.push('sync')
-  if (own && status !== 'active') actions.push('reconnect')
+  if (status === 'active' && abilities.syncable) actions.push('sync')
+  if (own && status !== 'active' && abilities.reconnectable) actions.push('reconnect')
   actions.push('disconnect')
   return actions
 }
@@ -291,13 +279,12 @@ export function buildAccountsView(input: {
   purges: readonly PurgeLike[]
   addresses: Readonly<Record<string, string | null>>
   now: Date
-  /** [[CHN211]] D8: the ids of the installed connectors that connect in the browser (`schema.get`'s `connect: 'oauth'`). Absent: none. */
-  oauthConnectors?: ReadonlySet<string>
+  /** [[CHN211]] D8, [[CHN1178]] D7: what the installed connectors can do. Absent: none connects in the browser or syncs on request. */
+  connectors?: ConnectorAbilities
 }): AccountsView {
   const access = input.scopes.includes('connections:read')
   const canWrite = access && input.scopes.includes('connections:write')
   if (!access) return { access, canConnect: false, yours: [], others: [], disconnected: [] }
-  const oauth = input.oauthConnectors ?? new Set<string>()
   const purges = byMailbox(input.purges)
   const yours: AccountRowModel[] = []
   const others: AccountRowModel[] = []
@@ -310,7 +297,7 @@ export function buildAccountsView(input: {
       withPurge(model, state, mayRemove && !!input.addresses[c.id])
     for (const c of mailbox.live) {
       const own = c.owner_id === input.userId
-      ;(own ? yours : others).push(lay(c, row(c, input.addresses[c.id], own, canWrite, input.now, oauth)))
+      ;(own ? yours : others).push(lay(c, row(c, input.addresses[c.id], own, canWrite, input.now, input.connectors)))
     }
     const gone = mailbox.disconnected
     if (gone)

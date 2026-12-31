@@ -688,6 +688,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
                   connection_id: connectionId,
                   stream: MAIL_STREAM,
                   last_synced_at: failure === null ? at : null,
+                  last_success_at: failure === null ? at : null,
                   last_error_code: failure,
                   last_error_at: failure === null ? null : at,
                   created_by: row.owner_id,
@@ -698,7 +699,7 @@ export function createConnectorHost(deps: ConnectorHostDeps, connector: HostBind
                     .columns(['connection_id', 'stream'])
                     .doUpdateSet(
                       failure === null
-                        ? { last_synced_at: at, last_error_code: null, last_error_at: null }
+                        ? { last_synced_at: at, last_success_at: at, last_error_code: null, last_error_at: null }
                         : { last_error_code: failure, last_error_at: at },
                     ),
                 ),

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { buildAccountsView, relativeTime, type ConnectionLike } from './view-model.js'
+import {
+  buildAccountsView,
+  relativeTime,
+  rowActions,
+  statusOf,
+  type ConnectionLike,
+  type ConnectorAbilities,
+} from './view-model.js'
 
 // [[UI467]] group 1 (D2, D10, D12, P1, P3): the view model decides rows by scope, ownership and status.
 const NOW = new Date('2026-11-18T12:00:00.000Z')
@@ -20,7 +27,7 @@ const conn = (id: string, over: Partial<ConnectionLike> = {}): ConnectionLike =>
 })
 const view = (
   connections: ConnectionLike[],
-  over: { scopes?: string[]; addresses?: Record<string, string | null> } = {},
+  over: { scopes?: string[]; addresses?: Record<string, string | null>; connectors?: ConnectorAbilities } = {},
 ) =>
   buildAccountsView({
     scopes: over.scopes ?? ['connections:read', 'connections:write'],
@@ -30,6 +37,7 @@ const view = (
     purges: [],
     addresses: over.addresses ?? {},
     now: NOW,
+    ...(over.connectors ? { connectors: over.connectors } : {}),
   })
 
 describe('relativeTime (wording pinned)', () => {
@@ -246,21 +254,145 @@ describe('CHN1152: a connector row’s sync line (D10)', () => {
     ])
   })
 
-  it('an unknown code reads Last sync failed. (<code>), and a Gmail code is not a connector’s word', () => {
+  it('an unknown code reads Last sync failed. (<code>), whoever carries the row (CHN1178 D11: one table)', () => {
     expect(metaOf(dm('a', { last_error_code: 'rate_limited' })).at(-1)).toBe('Last sync failed. (rate_limited)')
-    expect(metaOf(dm('a', { last_error_code: 'invalid_grant' })).at(-1)).toBe('Last sync failed. (invalid_grant)')
+    expect(view([conn('g', { last_error_code: 'rate_limited' })]).yours[0]!.meta.at(-1)).toBe(
+      'Last sync failed. (rate_limited)',
+    )
   })
 
-  it('never reads Syncing…, even when the record says syncing: true', () => {
-    for (const last_synced_at of [null, SYNCED]) {
-      const meta = metaOf(dm('a', { syncing: true, last_synced_at }))
-      expect(meta.join('|')).not.toContain('Syncing')
-    }
-    expect(metaOf(dm('a', { syncing: true }))).toEqual(['WhatsApp (Zernio)', 'Not synced yet'])
+  it.each([
+    ['microsoft_grant_invalid', 'Microsoft no longer accepts this connection. Reconnect to resume syncing.'],
+    ['microsoft_consent_revoked', 'Mail access was withdrawn in Microsoft. Reconnect to resume syncing.'],
+    ['invalid_grant', 'Google no longer accepts this connection. Reconnect to resume syncing.'],
+  ])('%s reads in words on a connector row too (CHN1178 D11)', (code, words) => {
+    expect(metaOf(dm('a', { last_error_code: code })).at(-1)).toBe(`${words} (${code})`)
+  })
+
+  it('reads Syncing… for a connector row as a Gmail row does (CHN1178 D6, D1)', () => {
+    expect(metaOf(dm('a', { syncing: true }))).toEqual(['WhatsApp (Zernio)', 'Syncing…'])
+    expect(metaOf(dm('a', { syncing: true, last_synced_at: SYNCED }))).toEqual([
+      'WhatsApp (Zernio)',
+      'Syncing…',
+      'Last synced 3 hours ago',
+    ])
   })
 
   it('a Gmail row beside it is unchanged', () => {
     const v = view([dm('a'), conn('g', { syncing: true })])
     expect(v.yours.find((r) => r.id === 'g')!.meta).toEqual(['Gmail', 'Syncing…'])
+  })
+})
+
+// [[CHN1178]] group 5 (D1, D8, D9, D10): one row model. Every connection kind x status x principal gets the menu `rowActions` says, and a Gmail row and a connector row in the same state differ in nothing but what the connection cannot do.
+describe('CHN1178: one row model', () => {
+  const ABILITIES: ConnectorAbilities = {
+    oauth: new Set(['outlook']),
+    syncable: new Set(['outlook', 'zernio-dms']),
+  }
+  const kinds: [string, Partial<ConnectionLike>, { syncable: boolean; reconnectable: boolean }][] = [
+    ['gmail', {}, { syncable: true, reconnectable: true }],
+    [
+      'oauth connector, syncable',
+      { provider: 'microsoft', connector: 'outlook' },
+      { syncable: true, reconnectable: true },
+    ],
+    [
+      'direct connector, syncable',
+      { provider: 'zernio', connector: 'zernio-dms' },
+      { syncable: true, reconnectable: false },
+    ],
+    ['connector without sync', { provider: 'acme', connector: 'acme-mail' }, { syncable: false, reconnectable: false }],
+  ]
+  const cases: [
+    string,
+    Partial<ConnectionLike>,
+    { syncable: boolean; reconnectable: boolean },
+    string,
+    boolean,
+    boolean,
+  ][] = []
+  for (const [kind, over, ability] of kinds)
+    for (const status of ['active', 'reauth_required'])
+      for (const own of [true, false])
+        for (const write of [true, false]) cases.push([kind, over, ability, status, own, write])
+
+  it.each(cases)(
+    "%s, %s, own %s, write %s: the menu is the one rule's output",
+    (_k, over, ability, status, own, write) => {
+      const v = view([conn('a', { ...over, status, owner_id: own ? ME : OTHER })], {
+        scopes: write ? ['connections:read', 'connections:write'] : ['connections:read'],
+        connectors: ABILITIES,
+      })
+      const r = [...v.yours, ...v.others][0]!
+      expect(r.actions).toEqual(rowActions(status, own, write, ability))
+      // the rule itself, spelled out once
+      const expected = ['settings']
+      if (write) {
+        if (status === 'active' && ability.syncable) expected.push('sync')
+        if (own && status !== 'active' && ability.reconnectable) expected.push('reconnect')
+        expected.push('disconnect')
+      }
+      expect(r.actions).toEqual(expected)
+    },
+  )
+
+  it('a Gmail row and an Outlook row in the same state have the same menu and the same badge', () => {
+    for (const status of ['active', 'reauth_required', 'suspended']) {
+      const v = view([conn('g', { status }), conn('o', { status, provider: 'microsoft', connector: 'outlook' })], {
+        connectors: ABILITIES,
+      })
+      const [g, o] = [v.yours.find((r) => r.id === 'g')!, v.yours.find((r) => r.id === 'o')!]
+      expect(o.actions).toEqual(g.actions)
+      expect(o.status).toEqual(g.status)
+    }
+  })
+
+  it('without the connector list (a failed or refused read), a connector row offers neither Sync now nor Reconnect', () => {
+    const v = view([conn('o', { provider: 'microsoft', connector: 'outlook' })])
+    expect(v.yours[0]!.actions).toEqual(['settings', 'disconnect'])
+  })
+
+  it.each([
+    ['reauth_required', true, 'Needs reconnect'],
+    ['reauth_required', false, 'Needs attention'],
+    ['active', false, 'Connected'],
+    ['suspended', false, 'Suspended'],
+  ])(
+    'statusOf(%s, reconnectable %s) reads %s, the same on the row and the settings view',
+    (status, reconnectable, text) => {
+      expect(statusOf(status, reconnectable).text).toBe(text)
+    },
+  )
+
+  it('the row badge for a direct connector reads Needs attention, for Outlook Needs reconnect', () => {
+    const v = view(
+      [
+        conn('d', { status: 'reauth_required', provider: 'zernio', connector: 'zernio-dms' }),
+        conn('o', { status: 'reauth_required', provider: 'microsoft', connector: 'outlook' }),
+      ],
+      { connectors: ABILITIES },
+    )
+    expect(v.yours.find((r) => r.id === 'd')!.status.text).toBe('Needs attention')
+    expect(v.yours.find((r) => r.id === 'o')!.status.text).toBe('Needs reconnect')
+  })
+})
+
+// [[CHN1178]] group 8 (D11): one code-to-words table. The page's own sources define the sync codes' words once.
+describe('CHN1178: one error table', () => {
+  it('only view-model.ts words a sync code, whoever the provider', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const dir = new URL('.', import.meta.url)
+    const sources = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+    const tables = sources.filter((f) =>
+      /Reconnect to resume syncing|Zernio no longer accepts/.test(readFileSync(new URL(f, dir), 'utf8')),
+    )
+    expect(tables).toEqual(['view-model.ts'])
+  })
+  it('Zernio and Google codes read as before; an unknown code reads Last sync failed.', () => {
+    const meta = (code: string) =>
+      view([conn('a', { last_error_code: code, provider: 'zernio', connector: 'zernio-dms' })]).yours[0]!.meta.at(-1)
+    expect(meta('zernio_key_rejected')).toBe('Zernio no longer accepts this workspace’s API key. (zernio_key_rejected)')
+    expect(meta('who_knows')).toBe('Last sync failed. (who_knows)')
   })
 })

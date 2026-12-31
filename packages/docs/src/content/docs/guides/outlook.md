@@ -86,5 +86,6 @@ If Microsoft does not say whether a send went through, Vibase looks for the mess
 ## When the connection needs you
 
 - **Sign-in is no longer valid.** When Microsoft says the grant is invalid (the person changed their password, an administrator revoked consent, the refresh token went 90 days without use), the connection becomes `reauth_required`. Choose **Reconnect** on **Connected accounts**.
+- **Sync now.** An Outlook row has the same menu as a Gmail row: **Settings**, **Sync now** (the same as `vibase connections sync <connection_id>`), **Reconnect** when it needs it, **Disconnect**. Sync now starts the mailbox's read at once instead of waiting for the next notification or the 15-minute read; the row reads "Syncing…" until it finishes.
 - **The client secret expired.** Microsoft then refuses every token request and nothing is read or sent until you create a new secret in Entra and save it as `client_secret`. Note its expiry date when you create it.
 - **Change notifications lapse.** The connector renews them on its own every six hours; if they are ever lost, the 15-minute read still brings the mail in, later.
