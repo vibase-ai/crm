@@ -359,6 +359,9 @@ test('8. Remove on the row asks, saying the mailbox resumes with the same client
   // The page takes clicks again after a dialog whose opener is gone: the header offers Set up Gmail again.
   await expect(headerSetUp()).toBeVisible()
   await axeBoth('channels-removed')
+  // A click works only if the body is not left with pointer-events: none.
+  await headerSetUp().click()
+  await page.waitForURL((u) => u.pathname === '/app/accounts' && u.search === '?channel=gmail')
   await openAccounts()
   await expectNoChannel()
   await expect(accounts()).toContainText(MAILBOX)

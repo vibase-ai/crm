@@ -28,7 +28,7 @@ In [Google Cloud](https://console.cloud.google.com/), create a project or pick o
 
 ### 2. Enter it in Vibase
 
-Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add channel** (or **Set up Gmail**, when it is the only channel to add), then **Gmail**, and enter the client ID and client secret. The page shows the redirect URI to copy into Google. The change takes effect within a minute, with no deploy.
+Sign in as an owner and open **Connected accounts** (`https://<your host>/app/accounts`). On the **Channels** card choose **Add channel**, then **Gmail** (or **Set up Gmail**, when it is the only channel to add), and enter the client ID and client secret. The page shows the redirect URI to copy into Google. The change takes effect within a minute, with no deploy.
 
 Later, **Edit** and **Remove** are on the Gmail row of the **Channels** card. Changing the client over connected mailboxes means each of them has to be reconnected.
 

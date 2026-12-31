@@ -5,8 +5,8 @@ import type { Api } from '../session/api.js'
 import { label } from './labels.js'
 
 // [[UI828]] D8, 830.3: a `501 provider_not_configured` on Connect. The owner meets it only in a race: their button needs a configured view.
-const NOT_CONFIGURED = 'Gmail is not set up yet. Ask the workspace owner to set it up.'
-const NOT_CONFIGURED_OWNER = 'Gmail is not set up yet. Set it up on the Channels card.'
+const NOT_CONFIGURED = `${label('gmail')} is not set up yet. Ask the workspace owner to set it up.`
+const NOT_CONFIGURED_OWNER = `${label('gmail')} is not set up yet. Set it up on the Channels card.`
 const notConfiguredFor = (connector: string) =>
   `${label(connector)} is not set up yet. Ask the workspace owner to set it up.`
 const CONNECT_FAILED = 'Could not start connecting. Try again.'

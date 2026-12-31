@@ -43,6 +43,7 @@ export function ActionMenu({ label, items, text, disabled = false }: ActionMenuP
       <DropdownMenu.Trigger
         ref={trigger}
         disabled={disabled}
+        aria-busy={disabled ? true : undefined}
         {...(text === undefined ? { 'aria-label': label } : {})}
         className={cn(
           buttonVariants({ variant: 'secondary', size: text === undefined ? 'sm' : 'default' }),
