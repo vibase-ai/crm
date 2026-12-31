@@ -63,7 +63,9 @@ The same can be done from the command line as the owner, with the body on stdin 
 
 On **Connected accounts**, on the **Your accounts** card choose **Connect account**, then **Outlook** (or **Connect Outlook**, when it is the only choice), and sign in and allow access at Microsoft. You need the `connections:write` permission. You can also start it from the command line with `vibase connections authorize --connector outlook`, which prints the Microsoft URL to open.
 
-The address Vibase shows for the connection is the one Microsoft reports for the account, which can differ from the name you sign in with or the address you send from.
+The address Vibase shows for the connection is the one Microsoft reports for the account, which can differ from the name you sign in with or the address you send from. For a personal Microsoft account (outlook.com, hotmail.com) Microsoft does not report the mailbox's own address, so Vibase may show a different one, such as a Google-hosted alias or an `outlook_<id>@outlook.com` name.
+
+**Correct the address** in the connection's **Settings** on **Connected accounts** (the **Email address** field, saved with **Save**), or with `vibase connections update <connection_id> --address you@outlook.com`. Use an address you can send from in Outlook. Mail already captured keeps its old address, which still counts as yours, and reconnecting later keeps the address you set. Only the person who connected the mailbox can change it, and only for an email connector's connection: a Gmail connection's address comes from Google. An address that another connected account of the same provider already captures is refused.
 
 A mailbox that has no Outlook mail Graph can read is refused at connect, and nothing is stored: an on-premises Exchange mailbox, or a personal Microsoft account that never had Outlook mail. A person who unticks the mail permission at Microsoft's screen is refused too.
 
@@ -77,7 +79,7 @@ A mailbox that has no Outlook mail Graph can read is refused at connect, and not
 
 ## Send
 
-`messages.send` on an Outlook connection with the `send` capability sends from the connected mailbox. Vibase creates the message as a draft in the mailbox, sets exactly the recipients, subject and text that were authorised, and sends it; a reply is a reply to the thread's last message, so it threads in Outlook as any reply does. The sent copy is in the mailbox's Sent Items and arrives in Vibase on the next read, within a minute or two.
+`messages.send` on an Outlook connection with the `send` capability sends from the connected mailbox, as the address shown for the connection. Vibase creates the message as a draft in the mailbox, sets exactly the recipients, subject and text that were authorised, and sends it; a reply is a reply to the thread's last message, so it threads in Outlook as any reply does. If Microsoft refuses that address as a sender (`send_as_denied`), the send fails and nothing leaves: correct the address as above. The connection is not marked as needing a reconnect, since the sign-in is fine. The sent copy is in the mailbox's Sent Items and arrives in Vibase on the next read, within a minute or two.
 
 If Microsoft does not say whether a send went through, Vibase looks for the message it made, by a tag it wrote on the draft: a message that left is found and the send ends as sent; a draft that is still a draft is deleted and the send may be tried again; when nothing is found a person decides, since a second email to a customer is worse than a delayed one.
 

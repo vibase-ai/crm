@@ -66,6 +66,8 @@ export interface Api {
   purgeConnection(id: string, confirm: string): Promise<ApiResult<ConnectionPurgeRecord>>
   /** [[UI467]] D2, P5: a mailbox's address, the `value` of its own identity. */
   identityAddress(identityId: string): Promise<ApiResult<string>>
+  /** [[CHN1163]] D29: `identities.get`, whole: the settings view needs the identity's kind as well as its value (an address is corrected only on an email one). */
+  identity(identityId: string): Promise<ApiResult<{ value: string; kind: string }>>
   /** [[UI467]] D3: `connections.authorize` for Google; the body is the consent URL to navigate to. */
   authorizeGmail(): Promise<ApiResult<{ authorize_url: string; expires_at: string }>>
   /** [[CHN211]] D8: the installed connectors and how each connects (`schema.get`'s `connectors`): the page offers Connect for those whose `connect` is `oauth`. */
@@ -153,6 +155,14 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     }
   }
 
+  /** `identities.get` ([[CHN1163]] D29): the identity's value and kind. */
+  async function identity(identityId: string): Promise<ApiResult<{ value: string; kind: string }>> {
+    const r = await call<{ value: string; kind: string }>('GET', `/api/v1/identities/${encodeURIComponent(identityId)}`)
+    const body =
+      r.body && typeof r.body.value === 'string' ? { value: r.body.value, kind: String(r.body.kind ?? '') } : null
+    return { ...r, body }
+  }
+
   /** Every page of a list. A page is a request with its own token; a server that never ends the cursor is bounded, as `agents()` is. */
   async function every<T>(path: string, query = ''): Promise<ApiResult<T[]>> {
     const all: T[] = []
@@ -214,9 +224,10 @@ export function createApi(deps: { origin: string; getToken(): Promise<string | n
     connectionPurge: (id) => call<ConnectionPurgeRecord>('GET', `/meta/v1/connection-purges/${encodeURIComponent(id)}`),
     purgeConnection: (id, confirm) =>
       call<ConnectionPurgeRecord>('POST', `/meta/v1/connections/${encodeURIComponent(id)}/purge`, { confirm }),
+    identity,
     async identityAddress(identityId) {
-      const r = await call<{ value: string }>('GET', `/api/v1/identities/${encodeURIComponent(identityId)}`)
-      return { ...r, body: r.body && typeof r.body.value === 'string' ? r.body.value : null }
+      const r = await identity(identityId)
+      return { ...r, body: r.body ? r.body.value : null }
     },
     authorizeGmail: () =>
       call<{ authorize_url: string; expires_at: string }>('POST', '/meta/v1/connections/authorize', {

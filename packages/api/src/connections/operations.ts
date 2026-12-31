@@ -20,13 +20,16 @@ import { parseInput } from '../resources/define.js'
 import { CONNECTION_PROVIDERS, CONNECTOR_CAPABILITIES } from '../vocabularies.js'
 import { afterOf, beforeRead, receipt, resultStep, selectRecord, toRecord } from '../storage/crud.js'
 import { SCALAR_SETTINGS, parseCaptureUpdate, updateBody } from './capture-input.js'
+import { captureOwners, identityOfAddress, noCaptureOwner } from './capture-owner.js'
+import { ownAddressReads, ownAddressSteps } from './own-address-steps.js'
+import { ensureOwnProgram } from '../identity/resolve.js'
 import { stopWatch } from '../channels/gmail/watch.js'
 import { ApiError } from '../errors.js'
 import type { TenantOperation } from '../registry.js'
 import type { GmailConfig } from './config.js'
 import { authorizeConnector, type ConnectorOAuthRuntime } from './connector-oauth.js'
 import { connectionCreateOperation } from './create.js'
-import type { InstalledConnector } from './installed.js'
+import { addressKindOf, type InstalledConnector } from './installed.js'
 import type { CredentialStore } from './credential-store.js'
 import type { GmailUse } from './gmail-loader.js'
 import { GOOGLE_ENDPOINTS, buildAuthorizeUrl, type GoogleEndpoints } from './google.js'
@@ -98,6 +101,9 @@ const syncResponse = z.object({
 })
 
 const updateParams = z.strictObject({ id: z.uuid() })
+const ADDRESS_IDENTITY = 'address:identity'
+const ADDRESS_OWNER = 'address:owner'
+const ADDRESS_SUB = 'address:own:'
 
 const readOnly = <T>(name: string, value: T): PreparedOperation<T> =>
   defineOperation<T>({
@@ -183,9 +189,9 @@ export function connectionOperations(
       surface: 'meta',
       name: 'connections.update',
       summary:
-        "Change a connection's capture settings: which mail labels and calendar events are captured, who is blocked, who becomes a contact",
+        "Change a connection's settings: which mail labels and calendar events are captured, who is blocked, who becomes a contact, and an Outlook connection's address",
       description:
-        "Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation (mail), and capture_private_events, capture_internal_events and capture_events_without_contact (Google Calendar events, all false by default); a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '[\"INBOX\",\"Label_1\"]'",
+        "Human only, and only the connection's owner: send any of capture_labels, blocked_senders, exclude_group_addresses, exclude_personal_domains and contact_creation (mail), and capture_private_events, capture_internal_events and capture_events_without_contact (Google Calendar events, all false by default); a list replaces the whole list and a field you leave out is untouched; blocked_senders is the mailbox's own entries (rows of blocked_senders with this connection_id): an entry kept stays, one removed is lifted, one added is created, each with its event, and anyone who reads blocked senders can see them. Answers 200 with the connection record. Works on a connection that needs a reconnect too. A connector's connection addressed by email (Outlook) also takes address, the mailbox's own address when the provider reports another one: it becomes the connection's own identity, sends leave from it, and a reconnect keeps it; 409 address_not_editable for a Google connection or a connection addressed by a phone number, 409 capture_owned when another live connection of the same provider that captures already holds the address, 400 validation_error for a malformed one. Anything not listed (owner, status, provider) is refused with 400. 403 user_required for an agent; 404 for an unknown or disconnected connection; 403 not_connection_owner for someone else's. Example: vibase connections update <id> --contact-creation sent --capture-labels '[\"INBOX\",\"Label_1\"]'",
       tags: ['connections'],
       method: 'patch',
       path: '/connections/{id}',
@@ -206,6 +212,9 @@ export function connectionOperations(
           throw new ApiError(403, 'user_required', "changing a mailbox's settings needs a signed-in person")
         const id = String(parseInput(updateParams, input.params).id).toLowerCase()
         const change = parseCaptureUpdate(input.body)
+        // [[CHN1163]] D29: the correction's own identity. Its kind is email (a phone-addressed connection refuses it in `build`, once the connection is read).
+        const address = change.address
+        const ownProgram = address === undefined ? null : ensureOwnProgram(env, { kind: 'email', value: address })
         const actor = env.actor.id
         const eventId = env.newId()
         const at = codecs.timestamp.write(env.now)
@@ -214,6 +223,30 @@ export function connectionOperations(
           mutates: true,
           reads: (qc) => ({
             before: beforeRead(connections, qc, env, id),
+            ...(address !== undefined && ownProgram
+              ? {
+                  [ADDRESS_IDENTITY]: readMaybe(
+                    qc.db
+                      .selectFrom('identities')
+                      .select('identities.id')
+                      .where('identities.kind', '=', 'email' as never)
+                      .where('identities.value', '=', address as never)
+                      .where('identities.deleted_at', 'is', null),
+                  ),
+                  // The connection's own provider, as a subquery: the plan has not read the connection yet (D25: an email address is owned per provider).
+                  [ADDRESS_OWNER]: readMaybe(
+                    captureOwners(
+                      qc,
+                      address,
+                      sql<string>`(select "connections"."provider" from "connections" where "connections"."id" = ${id})`,
+                      'any',
+                      'email',
+                      id,
+                    ).limit(1),
+                  ),
+                  ...ownAddressReads(ownProgram, qc, ADDRESS_SUB),
+                }
+              : {}),
             // The connection's live blocked-sender rows, the base of the diff ([[CORE817]] 817.9).
             ...(change.blocked_senders
               ? {
@@ -239,6 +272,53 @@ export function connectionOperations(
                 .where(sql<SqlBool>`${ts.exact(qc, 'connections.updated_at')} = ${String(__stamp)}`)
             const writes: Step[] = []
             const events: ReturnType<typeof receipt>[] = []
+            // [[CHN1163]] D29: the address correction, after the owner check (the order of CHN406 D6 stands) and before any write.
+            let moveIdentity = false
+            if (address !== undefined && ownProgram) {
+              const installed = connectors.find((c) => c.id === before.connector)
+              if (before.connector === null)
+                throw new ApiError(
+                  409,
+                  'address_not_editable',
+                  "a Google connection's address is its Google account's and cannot be changed",
+                )
+              if (!installed || addressKindOf(installed) !== 'email')
+                throw new ApiError(
+                  409,
+                  'address_not_editable',
+                  'only the address of a connection addressed by email can be changed',
+                )
+              const held = found.maybe(ADDRESS_IDENTITY)
+              moveIdentity = !held || String(held.id) !== before.identity_id
+              if (moveIdentity) {
+                const capturing = (before.capabilities ?? []).includes('capture')
+                const owner = capturing ? found.maybe(ADDRESS_OWNER) : null
+                if (owner)
+                  throw new ApiError(
+                    409,
+                    'capture_owned',
+                    `${address} is already captured by a ${String(owner.provider)} connection (${String(owner.id)}); disconnect it first, or pick another address`,
+                  )
+                const own = ownAddressSteps(ownProgram, qc, found, ADDRESS_SUB)
+                writes.push(...own.steps)
+                events.push(...own.events)
+                // The capture guard at commit: another connection of the provider that captures the address aborts the unit as drift (invariant 3).
+                if (capturing)
+                  writes.push(
+                    assertStep(
+                      qc,
+                      noCaptureOwner(
+                        qc,
+                        address,
+                        sql<string>`(select "connections"."provider" from "connections" where "connections"."id" = ${id})`,
+                        'any',
+                        'email',
+                        id,
+                      ),
+                    ),
+                  )
+              }
+            }
             if (change.capture_labels) {
               writes.push(step(qc.db.deleteFrom('connection_capture_labels').where('connection_id', '=', id)))
               for (const label_id of change.capture_labels)
@@ -323,7 +403,11 @@ export function connectionOperations(
             )
             // The UPDATE is the last write, so the event's `appliedPrev` gate reads a statement that always changes one row (a DELETE of no rows would not), and it renders `after` from the rows written above.
             const update = unchanged(
-              qc.db.updateTable('connections').set({ ...scalars, updated_at: at }) as never,
+              qc.db.updateTable('connections').set({
+                ...scalars,
+                ...(moveIdentity && address !== undefined ? { identity_id: identityOfAddress(address) as never } : {}),
+                updated_at: at,
+              }) as never,
             ) as never
             return unit({
               steps: [

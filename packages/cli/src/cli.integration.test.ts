@@ -684,6 +684,21 @@ describe('connections update through the CLI ([[CHN409]] D13)', () => {
   })
 })
 
+describe('connections update --address through the CLI ([[CHN1163]] D29)', () => {
+  const ID = '0190b2c4-0000-7000-8000-00000000c0de'
+  it('reaches the body as address, alone and beside another setting, and the help lists the flag', async () => {
+    const r = await session()
+    patched.length = 0
+    await ok(r, ['connections', 'update', ID, '--address', 'real.name@outlook.com'])
+    await ok(r, ['connections', 'update', ID, '--address', 'real.name@outlook.com', '--contact-creation', 'none'])
+    expect(patched.map((p) => p.body)).toEqual([
+      { address: 'real.name@outlook.com' },
+      { address: 'real.name@outlook.com', contact_creation: 'none' },
+    ])
+    expect((await ok(r, ['connections', 'update', '--help'])).stdout).toContain('--address')
+  })
+})
+
 describe('blocked-senders through the CLI ([[CHN410]] D13)', () => {
   const ID = '0190b2c4-0000-7000-8000-00000000c0de'
   it('is derived from the registry: create sends kind and value, list sends the filter, delete the id, and there is no update', async () => {

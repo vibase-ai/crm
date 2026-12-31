@@ -43,6 +43,14 @@ async function refusal(res: Response, stage: Stage): Promise<SendOutcome> {
     }
   }
   if (status === 401) return { kind: 'not_sent', code: 'reauth_required', message: 'Graph refused the token' }
+  // [[CHN1163]] D30: Microsoft refusing the `from` is the address's fault, not the grant's: where it answers it (the PATCH or the send, 403 or 400) is unverified, so it is read before any status.
+  const named = safe(await graphErrorCode(res))
+  if (named === 'ErrorSendAsDenied')
+    return {
+      kind: 'not_sent',
+      code: 'provider_rejected',
+      message: `Graph refused the send (${status}): send_as_denied (the connection's address is not a mailbox the account may send as)`,
+    }
   if (status === 403) return { kind: 'not_sent', code: 'permission_missing', message: 'Graph answered 403' }
   if (status === 404 && stage === 'reply')
     return { kind: 'not_sent', code: 'anchor_missing', message: 'the message to reply to is gone' }
@@ -50,7 +58,7 @@ async function refusal(res: Response, stage: Stage): Promise<SendOutcome> {
     if (stage === 'send') return { kind: 'unknown', message: `Graph answered ${status} to the send` }
     return { kind: 'not_sent', code: 'retryable', message: `Graph answered ${status}` }
   }
-  const code = safe(await graphErrorCode(res))
+  const code = named
   return {
     kind: 'not_sent',
     code: 'provider_rejected',
@@ -108,6 +116,8 @@ export async function send(input: SendInput, host: ConnectorHost, deps: SendDeps
       method: 'PATCH',
       headers: JSON_HEADERS,
       body: JSON.stringify({
+        // [[CHN1163]] D30: the authorised mailbox, a recipient (https://learn.microsoft.com/en-us/graph/api/message-update); without it Microsoft chose a sender per send.
+        from: { emailAddress: { address: post.from } },
         subject: post.subject,
         body: { contentType: 'text', content: post.text },
         toRecipients: recipients(post.to),

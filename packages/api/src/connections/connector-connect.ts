@@ -37,6 +37,8 @@ export class AccountConnected extends Error {
 export interface LiveConnection {
   id: string
   connector: string | null
+  /** [[CHN211]] D32: the connection's current own address, the one a reconnect keeps (null if its identity is gone). */
+  address: string | null
 }
 
 /** The live connection of the provider's account (any connector), or null: what a connect reconnects. */
@@ -48,7 +50,8 @@ export function liveConnectionOperation(provider: string, accountId: string): Pr
       live: readMaybe(
         qc.db
           .selectFrom('connections')
-          .select(['connections.id', 'connections.connector'])
+          .leftJoin('identities', 'identities.id', 'connections.identity_id')
+          .select(['connections.id', 'connections.connector', 'identities.value as address'])
           .where('connections.provider', '=', provider)
           .where('connections.account_id', '=', accountId)
           .where('connections.deleted_at', 'is', null),
@@ -60,7 +63,13 @@ export function liveConnectionOperation(provider: string, accountId: string): Pr
         events: [],
         decode: () => {
           const row = found.maybe('live')
-          return row ? { id: String(row.id), connector: row.connector === null ? null : String(row.connector) } : null
+          return row
+            ? {
+                id: String(row.id),
+                connector: row.connector === null ? null : String(row.connector),
+                address: row.address === null || row.address === undefined ? null : String(row.address),
+              }
+            : null
         },
       }),
   })

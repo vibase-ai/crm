@@ -674,6 +674,58 @@ describe('group 6: the reconnect path (D7, planner decision 2)', () => {
     })
   })
 
+  // [[CHN1163]] group 3 (D32, 1163.3): a reconnect keeps the connection's own identity, the owner's corrected address included; `complete`'s address is used only at the first connect.
+  describe('CHN1163 D32: a reconnect keeps the connection’s address', () => {
+    const correct = (id: string, address: string) =>
+      app.request(`${BASE}/meta/v1/connections/${id}`, {
+        method: 'PATCH',
+        headers: {
+          authorization: `Bearer ${token(e.userId, ['connections:read', 'connections:write'])}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ address }),
+      })
+    const identityValue = async (identityId: unknown) =>
+      (await rows('identities')).find((r) => r.id === identityId)!.value
+
+    it('a first connect takes the address complete answers', async () => {
+      const id = ok(await connect())
+      expect(await identityValue((await live()).find((c) => c.id === id)!.identity_id)).toBe('ann@example.test')
+    })
+
+    it('after the owner corrected the address, a reconnect through complete’s alias keeps the identity, the hook is told the kept address, and no identity is made for the alias', async () => {
+      const id = ok(await connect())
+      expect((await correct(id, 'real.name@example.test')).status).toBe(200)
+      const kept = (await live())[0]!.identity_id
+      const identities = (await rows('identities')).length
+      ok(await connect())
+      expect((await live())[0]!.identity_id).toBe(kept)
+      expect(await identityValue(kept)).toBe('real.name@example.test')
+      expect((await rows('identities')).length).toBe(identities)
+      expect(oauthCalls.connected.at(-1)).toMatchObject({ id, address: 'real.name@example.test' })
+    })
+
+    it('the capture guard on a reconnect checks the kept address: a same-provider connection holding the alias does not refuse it', async () => {
+      const id = ok(await connect())
+      const alias = (await live())[0]!.identity_id
+      expect((await correct(id, 'real.name@example.test')).status).toBe(200)
+      await e.d1!.prepare(`insert or ignore into connection_providers (provider) values ('${OAUTH_PROVIDER}')`).run()
+      await e.insert('connections', {
+        provider: OAUTH_PROVIDER,
+        connector: 'direct-fixture',
+        capabilities: ['capture'],
+        account_id: 'd-alias',
+        identity_id: alias,
+        owner_id: e.userId,
+        status: 'active',
+        granted_scopes: [],
+        connected_at: '2026-12-01T08:00:00.000Z',
+      })
+      expect(ok(await connect())).toBe(id)
+      expect((await live()).find((c) => c.id === id)).toMatchObject({ status: 'active' })
+    })
+  })
+
   // [[CHN1150]] group 6 (D5): a reconnect clears the reason a connector stored, in the connect unit.
   describe('CHN1150 D5: the reconnect clears the stored reason', () => {
     const reasoned = async () => {

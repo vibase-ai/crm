@@ -4,7 +4,6 @@
 // `capabilities` and emits `connection.updated`. The unit's guards are commit-time assertions (`NOT EXISTS`, invariant 3), so a writer between the plan and the commit aborts it as drift and a second plan reads the winner and refuses with its code.
 import { sql, type SqlBool } from 'kysely'
 import {
-  Found,
   UnitDriftError,
   assertStep,
   codecs,
@@ -25,6 +24,7 @@ import { afterOf, receipt, resultStep, selectRecord, toRecord } from '../storage
 import type { PreparedEnv } from '../storage/definition.js'
 import { captureOwners, identityOfAddress, noCaptureOwner } from './capture-owner.js'
 import { unfinishedPurge } from './connect.js'
+import { ownAddressReads, ownAddressSteps } from './own-address-steps.js'
 import { contactCreationOf, type InstalledConnector } from './installed.js'
 
 export interface ConnectorUnitInput {
@@ -52,9 +52,8 @@ export interface ConnectorUnitDone {
 const EXISTING = 'connect:existing'
 const PURGE = 'connect:purge'
 const OWNER = 'connect:owner'
-const sub = (key: string): string => `connect:a:${key}`
+const SUB = 'connect:a:'
 const bare = (s: Step): Step => ({ query: s.query, ...(s.expect ? { expect: s.expect } : {}) })
-const eventExists = (id: string) => sql<SqlBool>`exists (select 1 from "events" where "events"."id" = ${id})`
 
 /** The connect unit; `finish` maps what it committed to the operation's value. */
 export function connectorUnit<T>(
@@ -92,7 +91,7 @@ export function connectorUnit<T>(
             ),
           }
         : {}),
-      ...Object.fromEntries(Object.entries(ownProgram.reads(qc)).map(([k, v]) => [sub(k), v])),
+      ...ownAddressReads(ownProgram, qc, SUB),
     }),
     build: (found, qc) => {
       const row = found.maybe(EXISTING)
@@ -127,16 +126,9 @@ export function connectorUnit<T>(
         assertStep(qc, sql<SqlBool>`not exists ${unfinishedPurge(qc, account_id, provider)}`),
       ]
       // 1. The own identity: the program's statements and its event; its result select is not ours.
-      const built = ownProgram.build(
-        Found.ofRows(Object.fromEntries(Object.keys(ownProgram.reads(qc)).map((k) => [k, found.all(sub(k))]))),
-        qc,
-      )
-      steps.push(...built.steps.filter((s) => s.label !== 'result').map(bare))
-      for (const e of built.events) {
-        events.push(e)
-        // A stale plan (the identity changed since the read) skips its event: abort as drift rather than connect without it.
-        steps.push(assertStep(qc, eventExists(e.id)))
-      }
+      const own = ownAddressSteps(ownProgram, qc, found, SUB)
+      steps.push(...own.steps)
+      events.push(...own.events)
       if (!row)
         steps.push(
           assertStep(
@@ -213,7 +205,6 @@ export function connectorUnit<T>(
                 capabilities,
                 connected_at: at,
                 updated_at: at,
-                identity_id: identityOfAddress(address, kind) as never,
               })
               .where('connections.id', '=', id)
               .where('connections.deleted_at', 'is', null)

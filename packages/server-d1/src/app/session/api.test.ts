@@ -181,6 +181,12 @@ describe('the Connected accounts calls', () => {
     expect(calls[0]!.url).toBe(`${ORIGIN}/api/v1/identities/i%201`)
   })
 
+  it('identity(): GET /api/v1/identities/{id} and the body is the value with its kind', async () => {
+    const { api, calls } = rig(() => json({ id: 'i1', kind: 'phone', value: '+15551234567' }))
+    expect(await api.identity('i1')).toEqual({ status: 200, body: { value: '+15551234567', kind: 'phone' } })
+    expect(calls[0]!.url).toBe(`${ORIGIN}/api/v1/identities/i1`)
+  })
+
   it('identityAddress(): a refusal is a null body with its status', async () => {
     const { api } = rig(() => json({ error: { code: 'insufficient_scope' } }, 403))
     expect(await api.identityAddress('i1')).toEqual({ status: 403, body: null, code: 'insufficient_scope' })
