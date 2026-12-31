@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { AccountsPage } from './accounts.js'
 
-// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its channel in words (UI1165 D7), and its menu holds Disconnect and Remove mailbox and mail only; Gmail rows are unchanged.
+// [[CHN1072]] group 8 (1072.7, D22): a connector connection's row on the Connected accounts page. It names its channel in words (UI1165 D7), and its menu holds Settings, Disconnect and Remove mailbox and mail only; Gmail rows are unchanged.
 afterEach(() => {
   cleanup()
   history.replaceState(null, '', '/app/accounts')
@@ -79,17 +79,37 @@ describe('CHN1072 group 8: a connector connection’s row', () => {
     expect(within(rowOf('amy@x.test')).getByText(/^Zernio is not answering\..*\(zernio_unreachable\)$/)).toBeTruthy()
   })
 
-  it('its menu holds Disconnect and Remove mailbox and mail, and not Settings, Sync now or Reconnect', async () => {
+  it('its menu holds Settings, Disconnect and Remove mailbox and mail, and not Sync now or Reconnect', async () => {
     show(fakeApi([dm('amy')]))
     await screen.findByText('amy@x.test')
-    expect(await menuLabels('amy@x.test')).toEqual(['Disconnect', 'Remove mailbox and mail'])
+    expect(await menuLabels('amy@x.test')).toEqual(['Settings', 'Disconnect', 'Remove mailbox and mail'])
   })
 
   it('a connector row that needs reauthentication still offers no Reconnect', async () => {
     show(fakeApi([dm('amy', { status: 'reauth_required' })]))
     await screen.findByText('amy@x.test')
     expect(screen.queryByRole('button', { name: /^Reconnect/ })).toBeNull()
-    expect(await menuLabels('amy@x.test')).toEqual(['Disconnect', 'Remove mailbox and mail'])
+    expect(await menuLabels('amy@x.test')).toEqual(['Settings', 'Disconnect', 'Remove mailbox and mail'])
+  })
+
+  it('Settings in a connector row menu is a link to the connection settings view; a reader gets it alone', async () => {
+    show(fakeApi([dm('amy')]))
+    await screen.findByText('amy@x.test')
+    await userEvent.setup().click(within(rowOf('amy@x.test')).getByRole('button', { name: 'Actions: amy@x.test' }))
+    const item = await screen.findByRole('menuitem', { name: 'Settings' })
+    expect(item.tagName).toBe('A')
+    expect(item.getAttribute('href')).toBe('/app/accounts?connection=amy')
+    cleanup()
+    render(
+      <AccountsPage
+        api={fakeApi([dm('amy')]) as never}
+        userId={ME}
+        workspaceRole="member"
+        scopes={['connections:read']}
+      />,
+    )
+    await screen.findByText('amy@x.test')
+    expect(await menuLabels('amy@x.test')).toEqual(['Settings'])
   })
 
   it('Disconnect runs the existing dialog and deletes the connection', async () => {

@@ -84,7 +84,7 @@ export function relativeTime(iso: string, now: Date): string {
 }
 
 /**
- * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider, and its menu holds Disconnect (and, below, Remove) only.
+ * [[CHN1072]] 1072.7, D22: a connector connection's row names its connector and provider, and its menu holds Settings, Disconnect (and, below, Remove).
  * [[CHN1152]] D10: it shows the sync line a Gmail row does ("Not synced yet", "Last synced <time>", the error in words) from the connector's recorded sync, and never "Syncing…": a connector reports no running state.
  * [[CHN211]] D8: the person's own non-active connection of a connector that connects in the browser (`oauth`) also offers Reconnect.
  */
@@ -107,9 +107,14 @@ function connectorRow(
     ],
     status: c.status === 'reauth_required' ? { text: 'Needs attention', tone: 'warning' } : statusOf(c.status),
     connector: c.connector,
+    // #1177: Settings on every connector row, as on a Gmail row: the connection's settings view holds the address field ([[CHN1163]]).
     actions: canWrite
-      ? [...(own && c.status !== 'active' && oauth.has(c.connector) ? (['reconnect'] as const) : []), 'disconnect']
-      : [],
+      ? [
+          'settings',
+          ...(own && c.status !== 'active' && oauth.has(c.connector) ? (['reconnect'] as const) : []),
+          'disconnect',
+        ]
+      : ['settings'],
   }
 }
 
