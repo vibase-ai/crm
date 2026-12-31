@@ -14,5 +14,8 @@ Not reproduced. No product code changed. The real reconnect path updates the liv
 - 1176.1: no defect found; the test stays as a guard, no code change.
 - 1176.2: the only way to get a new id with the provider's address is a callback that found no live row (the old one disconnected or purged first, or hq on a build before f49f41a0).
 
+## Follow-up (owner: connected again while active, no reconnect action)
+The active-connection path was already covered (trip: authorize, then callback). No branch deletes or replaces an active row: the only soft-delete writer is connections.delete. Added an info log in the callback (reconnects <id> or finds no live connection of this account) so the next hq connect shows which branch ran. Likely explanations remain a different Microsoft account id on the second consent, or hq on an older build.
+
 ## Unverified
 Whether 01a2cb95 was disconnected/purged before the reconnect, and what build hq runs. Check hq's `connection.deleted` event and `connection_purges` for 01a2cb95, and the deployed version. Not read: hq is off limits to agents.

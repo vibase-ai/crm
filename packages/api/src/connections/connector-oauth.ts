@@ -338,6 +338,10 @@ export function connectorCallbackHandler(deps: ConnectorCallbackDeps): (c: Conte
       }
       // [[CHN211]] D32: a reconnect keeps the connection's own address (the owner may have corrected it); `complete`'s address is for the first connect only. Everything below (the guard, the unit, the hook, the page) takes the kept one.
       if (live?.address) account = { ...account, address: live.address }
+      // #1176: what a connect that made a second connection of one person's account can be told apart by: whether the account's id matched a live row.
+      console.info(
+        `[connector] ${installed.id}: connect ${live ? `reconnects ${live.id}` : 'finds no live connection of this account'}`,
+      )
       if ((await execute(binding, identity, purgeUnfinishedOperation(account.account_id, provider))).value)
         return refuse('purge_in_progress')
       if (
