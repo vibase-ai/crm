@@ -109,7 +109,7 @@ describe('CHN1131 group 7: complete, the success', () => {
     expect(a).toMatchObject({ address: 'ann@contoso.onmicrosoft.com' })
   })
 
-  // #1162: a personal account signed in by an alias (the owner's login address) has `mail` null and a `userPrincipalName` that is the login alias, not the mailbox: the mailbox is the primary `SMTP:` proxy address.
+  // #1162, [[CHN211]] D26: a work or school mailbox with `mail` empty and a sign-in name (`userPrincipalName`) that is not the mailbox address: the address is the primary `SMTP:` proxy address.
   const ALIASED: FakeAccount = {
     ...ANN,
     mail: null,
