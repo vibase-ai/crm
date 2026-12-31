@@ -351,7 +351,7 @@ export function googleCallbackHandler(deps: CallbackDeps): (c: Context) => Promi
       const owner = await execute(
         binding,
         { kind: 'tenant', actorId: claims.user_id, organizationId },
-        connectorCaptureOwnerOperation(mailbox),
+        connectorCaptureOwnerOperation(mailbox, 'google'),
       )
       if (owner.value) return refuse('capture_owned')
     } catch {

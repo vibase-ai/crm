@@ -130,7 +130,7 @@ export function connectOperation(env: PreparedEnv, input: ConnectInput): Prepare
         }
       })
       // [[CHN1069]] D13: a connector's connection that captures this mailbox keeps it; asserted at commit, after the own identities, so a connector connected since the callback's read aborts the unit.
-      steps.push(assertStep(qc, noCaptureOwner(qc, mailbox, 'connector')))
+      steps.push(assertStep(qc, noCaptureOwner(qc, mailbox, 'google', 'connector')))
       // 2. The connection: a new row, or the live row of the same Google account updated (D31, D56).
       let existingId: string | null = null
       if (!row) {

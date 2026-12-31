@@ -86,7 +86,9 @@ export function connectorUnit<T>(
       ...(capture
         ? {
             [OWNER]: readMaybe(
-              captureOwners(qc, address, 'any', kind, reconnecting ? input.connection_id : undefined).limit(1),
+              captureOwners(qc, address, provider, 'any', kind, reconnecting ? input.connection_id : undefined).limit(
+                1,
+              ),
             ),
           }
         : {}),
@@ -144,7 +146,10 @@ export function connectorUnit<T>(
         )
       if (capture)
         steps.push(
-          assertStep(qc, noCaptureOwner(qc, address, 'any', kind, reconnecting ? input.connection_id : undefined)),
+          assertStep(
+            qc,
+            noCaptureOwner(qc, address, provider, 'any', kind, reconnecting ? input.connection_id : undefined),
+          ),
         )
       // 2. The provider's row (the one runtime writer of a reference table, D11), then the connection; neither provider row nor identity emits an event of its own.
       steps.push(

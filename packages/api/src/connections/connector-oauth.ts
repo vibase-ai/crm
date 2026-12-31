@@ -344,7 +344,7 @@ export function connectorCallbackHandler(deps: ConnectorCallbackDeps): (c: Conte
           await execute(
             binding,
             identity,
-            connectorCaptureOwnerOperation(account.address, {
+            connectorCaptureOwnerOperation(account.address, provider, {
               only: 'any',
               kind,
               ...(live ? { exceptId: live.id } : {}),

@@ -17,6 +17,8 @@ const capturesPredicate = (only: 'any' | 'connector'): Expression<SqlBool> =>
 export const captureOwners = (
   qc: QueryContext,
   address: string,
+  /** [[CHN211]] D25: the connecting provider. An email names a mailbox only at the provider hosting it, so only that provider's connections count; a phone number stays global. */
+  provider: string,
   only: 'any' | 'connector',
   kind: 'email' | 'phone' = 'email',
   /** [[CHN211]] D7: a connection that does not count, the one being reconnected: it captures its own address already. */
@@ -28,6 +30,7 @@ export const captureOwners = (
     .where('connections.deleted_at', 'is', null)
     .where(sql<SqlBool>`"connections"."identity_id" = ${identityOfAddress(address, kind)}`)
     .where(capturesPredicate(only))
+    .$if(kind === 'email', (q) => q.where('connections.provider', '=', provider as never))
   return exceptId === undefined ? owners : owners.where('connections.id', '<>', exceptId)
 }
 
@@ -35,10 +38,11 @@ export const captureOwners = (
 export const noCaptureOwner = (
   qc: QueryContext,
   address: string,
+  provider: string,
   only: 'any' | 'connector',
   kind: 'email' | 'phone' = 'email',
   exceptId?: string,
-): Expression<SqlBool> => sql<SqlBool>`not exists ${captureOwners(qc, address, only, kind, exceptId)}`
+): Expression<SqlBool> => sql<SqlBool>`not exists ${captureOwners(qc, address, provider, only, kind, exceptId)}`
 
 export interface CaptureOwner {
   id: string
@@ -52,6 +56,7 @@ export interface CaptureOwner {
  */
 export function connectorCaptureOwnerOperation(
   address: string,
+  provider: string,
   options: { only?: 'any' | 'connector'; kind?: 'email' | 'phone'; exceptId?: string } = {},
 ): PreparedOperation<CaptureOwner | null> {
   return defineOperation<CaptureOwner | null>({
@@ -59,7 +64,14 @@ export function connectorCaptureOwnerOperation(
     mutates: false,
     reads: (qc) => ({
       owner: readMaybe(
-        captureOwners(qc, address, options.only ?? 'connector', options.kind ?? 'email', options.exceptId).limit(1),
+        captureOwners(
+          qc,
+          address,
+          provider,
+          options.only ?? 'connector',
+          options.kind ?? 'email',
+          options.exceptId,
+        ).limit(1),
       ),
     }),
     build: (found) =>

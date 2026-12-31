@@ -244,6 +244,37 @@ describe('CHN1131 group 9: outlook connects through core (D13 with CHN211 D4-D7)
     expect(await rows('select id from connections')).toHaveLength(2)
   })
 
+  it('#1162 (CHN211 D25): the owner’s personal account reports an address a Gmail connection captures; it connects, and the Gmail connection is untouched', async () => {
+    const via = worker()
+    await setSettings(via)
+    const id = '01900000-0000-7000-8000-0000000000a1'
+    await w.d1
+      .prepare(
+        "insert into identities (id, kind, value, own, created_by, created_at, updated_at) values (?, 'email', 'ori@makelinks.co', 1, ?, '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+      )
+      .bind(id, owner.userId)
+      .run()
+    await w.d1
+      .prepare(
+        "insert into connections (id, provider, account_id, identity_id, owner_id, status, granted_scopes, connected_at, created_by, created_at, updated_at) values ('01900000-0000-7000-8000-0000000000a2', 'google', 'sub-ori', ?, ?, 'active', '[]', '2026-12-01T08:00:00.000Z', ?, '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+      )
+      .bind(id, owner.userId, owner.userId)
+      .run()
+    const personal: FakeAccount = {
+      id: 'a1b2c3d4-0000-4000-8000-000000000009',
+      mail: 'ori@makelinks.co',
+      userPrincipalName: 'ori@makelinks.co',
+    }
+    const back = new URL((await signIn(via, personal)).headers.get('location')!)
+    expect(back.searchParams.get('status'), back.toString()).toBe('connected')
+    const conns = await rows('select provider, identity_id, status from connections order by created_at')
+    expect(conns.map((c) => [c.provider, c.status])).toEqual([
+      ['google', 'active'],
+      ['microsoft', 'active'],
+    ])
+    expect(conns[0]!.identity_id).toBe(conns[1]!.identity_id)
+  })
+
   it('a person who unticked the mail permission is refused scope_missing and nothing is written', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})

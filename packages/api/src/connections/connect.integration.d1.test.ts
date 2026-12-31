@@ -1299,8 +1299,9 @@ describe('capture_owned: the callback beside a connector connection (D13)', () =
     const own = (await rows('identities')).find((i) => i.value === 'ann@example.test')
     const identity =
       own ?? (await e.insert('identities', { kind: 'email', value: 'ann@example.test', contact_id: null, own: true }))
+    // #1162 (CHN211 D25): the guard is per provider, so a connector connection blocks Google's callback only when it is a google-provider connector (a future Gmail connector); `provider: 'sandbox'` is the other-provider case below.
     return e.insert('connections', {
-      provider: 'sandbox',
+      provider: 'google',
       connector: 'sandbox',
       account_id: 'acct-ann',
       identity_id: identity.id,
@@ -1316,7 +1317,15 @@ describe('capture_owned: the callback beside a connector connection (D13)', () =
     await e.reset()
     await e.d1!.prepare("delete from connection_providers where provider <> 'google'").run()
   })
-  const google = () => rows('connections').then((all) => all.filter((c) => c.provider === 'google'))
+  const google = () =>
+    rows('connections').then((all) => all.filter((c) => c.provider === 'google' && c.connector === null))
+
+  it('#1162 (CHN211 D25): a connector of another provider capturing the address does not refuse Google’s connect', async () => {
+    await connectorOwner({ provider: 'sandbox', capabilities: ['capture', 'send'] })
+    const res = await connect()
+    expect(res.status).toBe(200)
+    expect(await google()).toHaveLength(1)
+  })
 
   it('refuses 409 capture_owned on the page, writes no connection and seals no credential (none is even attempted)', async () => {
     await connectorOwner()

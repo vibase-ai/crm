@@ -72,7 +72,7 @@ export async function complete(
   }
   const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
   const id = text(profile.id)
-  // #1162: the mailbox is `mail`, else the primary (`SMTP:`) proxy address; `userPrincipalName` is the sign-in name, which for an account signed in by an alias is not the mailbox, so it is the last resort.
+  // #1162, [[CHN211]] D26: the account's address is `mail`, else the primary (`SMTP:`) proxy address; `userPrincipalName` is the sign-in name, which for an account signed in by an alias is not the mailbox, so it is the last resort.
   const primaryProxy = Array.isArray(profile.proxyAddresses)
     ? text(profile.proxyAddresses.find((p) => typeof p === 'string' && p.startsWith('SMTP:'))?.slice(5))
     : undefined
