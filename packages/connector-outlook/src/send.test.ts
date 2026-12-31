@@ -77,6 +77,48 @@ describe('CHN1133 group 1: the send sequence (D21)', () => {
     expect(drafts(r)).toEqual([])
   })
 
+  // [[CHN1163]] D30: every send leaves from the authorised mailbox.
+  it('the patch carries from as a recipient equal to post.from, for new mail and for a reply', async () => {
+    const r = rig()
+    const out = await go(r, { from: 'ann@contoso.com' })
+    const id = (out as Extract<SendOutcome, { kind: 'sent' }>).result.provider_message_id as string
+    expect(r.mailbox.find(ANN.id, id)?.message.from).toEqual({ address: 'ann@contoso.com' })
+    const r2 = rig()
+    const anchor = message({ id: 'A1', from: { name: 'Bob', address: 'bob@example.test' } })
+    r2.mailbox.add(ANN.id, 'inbox', anchor)
+    const out2 = await go(r2, {
+      from: 'alias@outlook.com',
+      provider_anchor_id: 'A1',
+      provider_thread_id: anchor.conversationId,
+    })
+    const id2 = (out2 as Extract<SendOutcome, { kind: 'sent' }>).result.provider_message_id as string
+    expect(r2.mailbox.find(ANN.id, id2)?.message.from).toEqual({ address: 'alias@outlook.com' })
+  })
+
+  it('the fake refuses a from that is not the shape of a recipient, as the message type does', async () => {
+    const r = rig()
+    const made = await r.graph.request(r.host, 'c1', '/me/messages', {
+      method: 'POST',
+      body: '{}',
+      headers: { 'content-type': 'application/json' },
+    })
+    const { id } = (await made.json()) as { id: string }
+    for (const from of ['ann@contoso.com', { address: 'ann@contoso.com' }, {}]) {
+      const res = await r.graph.request(r.host, 'c1', `/me/messages/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ from }),
+        headers: { 'content-type': 'application/json' },
+      })
+      expect(res.status, JSON.stringify(from)).toBe(400)
+    }
+    const ok = await r.graph.request(r.host, 'c1', `/me/messages/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ from: { emailAddress: { address: 'ann@contoso.com' } } }),
+      headers: { 'content-type': 'application/json' },
+    })
+    expect(ok.status).toBe(200)
+  })
+
   it('names the property in the documented `String {guid} Name <name>` form', () => {
     expect(CLIENT_REF_PROPERTY).toMatch(/^String \{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\} Name [A-Za-z_]+$/)
     expect(CLIENT_REF_PROPERTY).not.toContain('00000000-0000')
@@ -166,20 +208,39 @@ describe('CHN1133 group 2: the outcomes of a send (D21, D15)', () => {
     noLeak(r, out)
   })
 
-  it('a 403 is permission_missing and the draft is deleted; a 403 ErrorAccessDenied (a revoked consent) is permission_missing too, with the connection set reauth_required', async () => {
+  it('a 403 ErrorAccessDenied (a revoked consent) is permission_missing with the connection set reauth_required, and another 403 code is permission_missing too, the draft deleted', async () => {
     const r = rig()
-    r.mailbox.fail(/^PATCH \/me\/messages/, { status: 403, code: 'ErrorSendAsDenied' })
-    const out = await go(r)
-    expect(out).toMatchObject({ kind: 'not_sent', code: 'permission_missing' })
-    expect(drafts(r)).toEqual([])
-    noLeak(r, out)
-    const r2 = rig()
-    r2.mailbox.fail(/^PATCH \/me\/messages/, { status: 403, code: 'ErrorAccessDenied' })
-    expect(await go(r2)).toMatchObject({ kind: 'not_sent', code: 'permission_missing' })
-    expect(r2.host.recorded.statuses).toEqual([
+    r.mailbox.fail(/^PATCH \/me\/messages/, { status: 403, code: 'ErrorAccessDenied' })
+    expect(await go(r)).toMatchObject({ kind: 'not_sent', code: 'permission_missing' })
+    expect(r.host.recorded.statuses).toEqual([
       { connection_id: 'c1', status: 'reauth_required', reason: 'microsoft_consent_revoked' },
     ])
+    expect(drafts(r)).toEqual([])
+    const r2 = rig()
+    r2.mailbox.fail(/^PATCH \/me\/messages/, { status: 403, code: 'ErrorItemNotFound' })
+    expect(await go(r2)).toMatchObject({ kind: 'not_sent', code: 'permission_missing' })
+    expect(r2.host.recorded.statuses).toEqual([])
     expect(drafts(r2)).toEqual([])
+  })
+
+  // [[CHN1163]] D30 (1163.6): the address is wrong, not the grant: provider_rejected naming send_as_denied, the draft gone, the status untouched.
+  it('ErrorSendAsDenied, at the patch or at send, as a 403 or a 400, is provider_rejected naming send_as_denied; no address or token, the draft deleted, no status set', async () => {
+    const cases: Array<[string, RegExp, number]> = [
+      ['patch 403', /^PATCH \/me\/messages/, 403],
+      ['patch 400', /^PATCH \/me\/messages/, 400],
+      ['send 403', SEND, 403],
+      ['send 400', SEND, 400],
+    ]
+    for (const [name, pattern, status] of cases) {
+      const r = rig()
+      r.mailbox.fail(pattern, { status, code: 'ErrorSendAsDenied' })
+      const out = await go(r)
+      expect(out, name).toMatchObject({ kind: 'not_sent', code: 'provider_rejected' })
+      expect((out as { message?: string }).message, name).toContain('send_as_denied')
+      noLeak(r, out)
+      expect(drafts(r), name).toEqual([])
+      expect(r.host.recorded.statuses, name).toEqual([])
+    }
   })
 
   it('an anchor that is gone (createReply 404) is anchor_missing, and nothing is left behind', async () => {

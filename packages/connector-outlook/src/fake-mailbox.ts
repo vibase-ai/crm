@@ -59,6 +59,7 @@ const canonicalPropertyId = (id: string): string => {
   return m ? `${m[1]!.toLowerCase()} ${m[2]!.toLowerCase()} ${m[3]} ${m[4]}` : id
 }
 const MESSAGE_WRITABLE = [
+  'from',
   'subject',
   'body',
   'toRecipients',
@@ -79,6 +80,13 @@ const toAddresses = (v: unknown): FakeAddress[] | undefined =>
 function applyDraftFields(m: FakeMessage, body: Record<string, unknown>): string | undefined {
   const unknown = Object.keys(body).find((k) => !MESSAGE_WRITABLE.includes(k))
   if (unknown !== undefined) return `Could not find a property named '${unknown}' on type 'microsoft.graph.message'.`
+  // `from` is a recipient (https://learn.microsoft.com/en-us/graph/api/resources/message): { emailAddress: { address, name? } }; a bare string or an unwrapped address is refused as Graph does.
+  if ('from' in body) {
+    const from = toAddresses([body.from])
+    if (from === undefined || from.length !== 1)
+      return "Property from has a value of an invalid type: expected a 'microsoft.graph.recipient' ({ emailAddress: { address } })."
+    m.from = from[0]!
+  }
   if (typeof body.subject === 'string') m.subject = body.subject
   const b = body.body as { contentType?: unknown; content?: unknown } | undefined
   if (b && typeof b.content === 'string')
@@ -363,7 +371,8 @@ export function createFakeMailbox(ms: FakeMicrosoft, options: { now?: () => numb
         ...d,
         id: moved,
         isDraft: false,
-        from: { name: account.displayName ?? '', address: account.mail ?? account.userPrincipalName },
+        // A draft's own `from` stays (CHN1163); without one Microsoft picks the mailbox's default sender.
+        from: d.from ?? { name: account.displayName ?? '', address: account.mail ?? account.userPrincipalName },
         internetMessageId: `<sent-${n}@fake.test>`,
         sentDateTime: at,
         receivedDateTime: at,
